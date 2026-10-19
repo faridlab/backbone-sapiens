@@ -21,7 +21,9 @@
 //! 1. **Deactivation** — [`UserDeactivationLifecycle`] watches every user
 //!    update through the CRUD service (the mounted `PATCH /users/:id` and the
 //!    `POST /users/:id/transitions/deactivate` verb both land there) and
-//!    emits `UserDeactivated` on the first transition into `Inactive`.
+//!    stages `UserDeactivated` on the first transition into `Inactive`, on the
+//!    write transaction the update runs in (ADR-0032), so the row commits or
+//!    rolls back with the user write it describes.
 //! 2. **Anonymization** — [`AnonymizationRecordOutboxPublisher`] emits
 //!    `UserAnonymized` when an anonymization record is created for a user
 //!    (the GDPR erasure write).
@@ -42,6 +44,26 @@ use crate::domain::entity::{AnonymizationRecord, User, UserDomainEvent, UserStat
 use super::user_created_outbox::{SAPIENS_OUTBOX_SCHEMA, SAPIENS_PLATFORM_COMPANY_ID};
 use super::EventBus;
 
+/// Build the outbox record for one lifecycle event (one wire shape for all
+/// three: aggregate `User`, platform-level nil-company sentinel).
+fn lifecycle_record(
+    event: &UserDomainEvent,
+    user_id: Uuid,
+    occurred_at: DateTime<Utc>,
+) -> Result<backbone_outbox::OutboxRecord, sqlx::Error> {
+    let payload = serde_json::to_value(event).map_err(|e| {
+        sqlx::Error::InvalidArgument(format!("serialize lifecycle event: {e}"))
+    })?;
+    Ok(backbone_outbox::OutboxRecord::new(
+        event.event_type(),
+        "User",
+        user_id.to_string(),
+        SAPIENS_PLATFORM_COMPANY_ID,
+        payload,
+        occurred_at,
+    ))
+}
+
 /// Stage one lifecycle event on the caller's OPEN transaction (in-transaction
 /// with the write that produced it). Idempotent on the event id.
 async fn stage_lifecycle_event(
@@ -50,17 +72,7 @@ async fn stage_lifecycle_event(
     user_id: Uuid,
     occurred_at: DateTime<Utc>,
 ) -> Result<(), sqlx::Error> {
-    let payload = serde_json::to_value(&event).map_err(|e| {
-        sqlx::Error::InvalidArgument(format!("serialize lifecycle event: {e}"))
-    })?;
-    let record = backbone_outbox::OutboxRecord::new(
-        event.event_type(),
-        "User",
-        user_id.to_string(),
-        SAPIENS_PLATFORM_COMPANY_ID,
-        payload,
-        occurred_at,
-    );
+    let record = lifecycle_record(&event, user_id, occurred_at)?;
     backbone_outbox::outbox::stage(conn, SAPIENS_OUTBOX_SCHEMA, &record)
         .await
         .map_err(|e| sqlx::Error::InvalidArgument(format!("outbox stage: {e}")))?;
@@ -123,10 +135,60 @@ pub async fn stage_user_deleted_event(
     .await
 }
 
-/// Post-commit emit: stage the event in its own transaction, then mirror it on
-/// the typed in-process bus when one is wired (silently dropped otherwise —
-/// the outbox row is the durable record the relay drains).
-async fn emit_post_commit(
+/// Emit one lifecycle event: staged on the write transaction of the current
+/// task when one is active, else in a transaction of its own.
+///
+/// The generic service runs `ServiceLifecycle::after_update` INSIDE its write
+/// transaction (backbone-core 3.14+, ADR-0032), so staging there makes the
+/// outbox row commit or roll back with the user write it describes: a
+/// rolled-back deactivation leaves no event behind, and a reader on another
+/// connection never sees the row before the write commits. A staging failure
+/// is returned — nothing has committed yet, and failing the write is the only
+/// outcome that leaves neither half of the effect behind.
+///
+/// With no write transaction active — a hand-written service that runs the
+/// hook outside the generic path, whose write already committed on its own —
+/// the event is staged and committed in a transaction of its own (the
+/// historical post-commit behaviour), warning and continuing on failure: the
+/// row is already durable and an error here cannot undo it.
+///
+/// Either way the event is mirrored on the typed in-process bus when one is
+/// wired (silently dropped otherwise — the outbox row is the durable record
+/// the relay drains). The bus publish is immediate and deliberately not
+/// transactional, the same semantics the self-registration path has always
+/// had.
+async fn emit_on_write_tx_or_own(
+    pool: &sqlx::PgPool,
+    bus: Option<&Arc<EventBus>>,
+    event: UserDomainEvent,
+    user_id: Uuid,
+    occurred_at: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    if backbone_orm::in_write_tx_scope() {
+        let record = lifecycle_record(&event, user_id, occurred_at)?;
+        backbone_outbox::outbox::stage_in_write_tx(SAPIENS_OUTBOX_SCHEMA, &record)
+            .await
+            .map_err(|e| sqlx::Error::InvalidArgument(format!("outbox stage in write tx: {e}")))?;
+        mirror_on_bus(bus, event).await;
+        return Ok(());
+    }
+    emit_in_own_transaction(pool, bus, event, user_id, occurred_at).await;
+    Ok(())
+}
+
+/// Fire-and-forget in-process delivery: if no bus is configured the event is
+/// silently dropped.
+async fn mirror_on_bus(bus: Option<&Arc<EventBus>>, event: UserDomainEvent) {
+    if let Some(bus) = bus {
+        let _ = bus.publish(event).await;
+    }
+}
+
+/// Post-commit emit for a caller with no write transaction: stage the event in
+/// a transaction of its own, then mirror it on the typed in-process bus when
+/// one is wired (silently dropped otherwise — the outbox row is the durable
+/// record the relay drains).
+async fn emit_in_own_transaction(
     pool: &sqlx::PgPool,
     bus: Option<&Arc<EventBus>>,
     event: UserDomainEvent,
@@ -160,9 +222,7 @@ async fn emit_post_commit(
         log::warn!("lifecycle outbox commit failed for user {user_id}: {e}");
         return;
     }
-    if let Some(bus) = bus {
-        let _ = bus.publish(event).await;
-    }
+    mirror_on_bus(bus, event).await;
 }
 
 /// Lifecycle hook that publishes `UserDeactivated` when a user's status first
@@ -232,7 +292,7 @@ impl backbone_core::ServiceLifecycle<User> for UserDeactivationLifecycle {
         if entity.status == UserStatus::Inactive {
             if self.take_mark(entity.id) {
                 let occurred_at = Utc::now();
-                emit_post_commit(
+                emit_on_write_tx_or_own(
                     &self.pool,
                     self.domain_event_bus.as_ref(),
                     UserDomainEvent::Deactivated {
@@ -243,7 +303,12 @@ impl backbone_core::ServiceLifecycle<User> for UserDeactivationLifecycle {
                     entity.id,
                     occurred_at,
                 )
-                .await;
+                .await
+                .map_err(|e| {
+                    backbone_core::ServiceError::Repository(
+                        backbone_core::persistence::RepositoryError::from_source(e),
+                    )
+                })?;
             }
         } else {
             // A different update consumed the slot: discard any stale mark.
@@ -274,7 +339,7 @@ impl CrudEventPublisher<AnonymizationRecord> for AnonymizationRecordOutboxPublis
             _ => return Ok(()),
         };
         let occurred_at = Utc::now();
-        emit_post_commit(
+        emit_on_write_tx_or_own(
             &self.pool,
             self.domain_event_bus.as_ref(),
             UserDomainEvent::Anonymized {
@@ -284,7 +349,8 @@ impl CrudEventPublisher<AnonymizationRecord> for AnonymizationRecordOutboxPublis
             entity.user_id,
             occurred_at,
         )
-        .await;
+        .await
+        .map_err(|e| EventError::PublishError(format!("UserAnonymized stage: {e}")))?;
         Ok(())
     }
 }
