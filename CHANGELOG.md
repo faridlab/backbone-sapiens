@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.4] - 2026-10-19
+
+### Fixed
+
+- A user deactivation through the generic service stages its `UserDeactivated` outbox row on the
+  write's own transaction, so a write that rolls back after the hook ran leaves no event behind and
+  the row is never visible before the write commits. The hook still emits in a transaction of its
+  own when no write transaction is active (a hand-written service outside the generic path).
+  Requires backbone-core, backbone-orm and backbone-outbox 3.18.0, with backbone-outbox's
+  `write-tx` feature enabled.
+
 ## [0.7.9] - 2026-10-12
 
 ### Fixed
