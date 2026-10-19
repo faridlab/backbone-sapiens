@@ -457,10 +457,20 @@ impl AuthService {
         let password_hash =
             crypto::hash_password(&input.password).map_err(|e| AuthError::Internal(e))?;
 
-        // Use full email as username (not just the local part)
-        let username = input
-            .username
-            .unwrap_or_else(|| input.email.clone());
+        // Derive the username from the email's local part when the caller
+        // did not choose one: the declared username pattern admits letters,
+        // digits, dot, underscore and hyphen only, so a full email is refused
+        // by the format check. A local part that does not fit, or one already
+        // taken, refuses with the username's own violations and the caller
+        // registers again with an explicit username.
+        let username = input.username.unwrap_or_else(|| {
+            input
+                .email
+                .split('@')
+                .next()
+                .unwrap_or(&input.email)
+                .to_string()
+        });
 
         // Build metadata WITHOUT first_name and last_name
         let metadata = now_metadata();

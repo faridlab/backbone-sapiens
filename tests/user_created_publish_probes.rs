@@ -41,8 +41,15 @@ use backbone_sapiens::infrastructure::persistence::{
 use backbone_sapiens::{internal_user_ids, is_internal_user};
 use backbone_sapiens::presentation::dto::CreateUserDto;
 
+/// Uniquify an identifier. For an email the suffix joins the LOCAL part —
+/// appending after the TLD (`user@example.com-a1b2c3d4`) fails the declared
+/// email pattern on every table that stores it.
 fn d(s: &str) -> String {
-    format!("{}-{}", s, &Uuid::new_v4().simple().to_string()[..8])
+    let suffix = &Uuid::new_v4().simple().to_string()[..8];
+    match s.split_once('@') {
+        Some((local, domain)) => format!("{local}-{suffix}@{domain}"),
+        None => format!("{s}-{suffix}"),
+    }
 }
 
 async fn pool() -> PgPool {

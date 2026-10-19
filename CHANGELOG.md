@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ## [0.14.4] - 2026-10-19
+- Register no longer derives a username from the full email address: the declared username pattern admits
+  letters, digits, dot, underscore and hyphen only, so every email-derived username was refused by the format
+  check and self-registration failed. The username now derives from the email's local part; a local part that
+  does not fit or is already taken refuses with the username's own violations.
 
 ### Fixed
 
