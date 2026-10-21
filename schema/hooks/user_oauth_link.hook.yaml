@@ -127,6 +127,46 @@ permissions:
 # =============================================================================
 # PRIORITY 4: Triggers (Side Effects)
 # =============================================================================
+# =============================================================================
+# Domain Events (staged in the write's transaction by the triggers below)
+# =============================================================================
+events:
+  OAuthLinkCreatedEvent:
+    description: "Emitted by the `after_create` trigger of UserOAuthLink"
+    aggregate: UserOAuthLink
+    version: 1
+    fields:
+      link_id: uuid
+      user_id: uuid
+      provider: string
+      provider_user_id: string
+  OAuthLinkMadePrimaryEvent:
+    description: "Emitted by the `after_update_is_primary_true` trigger of UserOAuthLink"
+    aggregate: UserOAuthLink
+    version: 1
+    fields:
+      link_id: uuid
+      user_id: uuid
+      provider: string
+  OAuthLinkDeletedEvent:
+    description: "Emitted by the `after_delete` trigger of UserOAuthLink"
+    aggregate: UserOAuthLink
+    version: 1
+    fields:
+      link_id: uuid
+      user_id: uuid
+      provider: string
+      provider_user_id: string
+  OAuthProfileSyncedEvent:
+    description: "Emitted by the `after_sync` trigger of UserOAuthLink"
+    aggregate: UserOAuthLink
+    version: 1
+    fields:
+      link_id: uuid
+      user_id: uuid
+      provider: string
+      synced_fields: string
+
 triggers:
   after_create:
     actions:

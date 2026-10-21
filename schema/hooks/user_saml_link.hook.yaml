@@ -116,6 +116,26 @@ permissions:
 # =============================================================================
 # PRIORITY 4: Triggers
 # =============================================================================
+# =============================================================================
+# Domain Events (staged in the write's transaction by the triggers below)
+# =============================================================================
+events:
+  SAMLLinkCreatedEvent:
+    description: "Emitted by the `after_create` trigger of UserSAMLLink"
+    aggregate: UserSAMLLink
+    version: 1
+    fields:
+      user_id: uuid
+      provider_id: uuid
+      saml_user_id: string
+  SAMLLinkDeactivatedEvent:
+    description: "Emitted by the `after_deactivate` trigger of UserSAMLLink"
+    aggregate: UserSAMLLink
+    version: 1
+    fields:
+      user_id: uuid
+      provider_id: uuid
+
 triggers:
   after_create:
     actions:

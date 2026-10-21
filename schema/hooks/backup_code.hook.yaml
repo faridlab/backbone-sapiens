@@ -75,6 +75,44 @@ permissions:
 # =============================================================================
 # PRIORITY 3: Triggers (Side Effects)
 # =============================================================================
+# =============================================================================
+# Domain Events (staged in the write's transaction by the triggers below)
+# =============================================================================
+events:
+  BackupCodesGeneratedEvent:
+    description: "Emitted by the `after_create_batch` trigger of BackupCode"
+    aggregate: BackupCode
+    version: 1
+    fields:
+      user_id: uuid
+      batch_id: string
+      code_count: int
+  BackupCodeUsedEvent:
+    description: "Emitted by the `after_verify` trigger of BackupCode"
+    aggregate: BackupCode
+    version: 1
+    fields:
+      code_id: uuid
+      user_id: uuid
+      batch_id: string
+      code_index: int
+      used_at: datetime
+  BackupCodesRegeneratedEvent:
+    description: "Emitted by the `after_regenerate` trigger of BackupCode"
+    aggregate: BackupCode
+    version: 1
+    fields:
+      user_id: uuid
+      old_batch_id: "uuid?"
+      new_batch_id: string
+  BackupCodesDeletedEvent:
+    description: "Emitted by the `after_delete_batch` trigger of BackupCode"
+    aggregate: BackupCode
+    version: 1
+    fields:
+      user_id: uuid
+      batch_id: string
+
 triggers:
   after_create_batch:
     actions:

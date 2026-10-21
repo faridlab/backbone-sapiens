@@ -71,9 +71,6 @@ config:
   generators:
     # Hand code lives in <name>.ext.rs beside the generated file (ADR-0031).
     extensions: true
-    # Hook triggers written before only set and emit compiled: their problems are
-    # warnings, not errors, until the declarations are rewritten.
-    legacy_triggers: true
     disabled:
       - graphql
       - grpc

@@ -120,6 +120,18 @@ permissions:
 # =============================================================================
 # PRIORITY 4: Triggers
 # =============================================================================
+# =============================================================================
+# Domain Events (staged in the write's transaction by the triggers below)
+# =============================================================================
+events:
+  SAMLProviderActivatedEvent:
+    description: "Emitted by the `after_activate` trigger of SAMLProvider"
+    aggregate: SAMLProvider
+    version: 1
+    fields:
+      provider_id: uuid
+      provider_name: string
+
 triggers:
   after_create:
     actions:

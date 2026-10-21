@@ -110,6 +110,18 @@ permissions:
 # =============================================================================
 # PRIORITY 4: Triggers
 # =============================================================================
+# =============================================================================
+# Domain Events (staged in the write's transaction by the triggers below)
+# =============================================================================
+events:
+  SessionRevokedEvent:
+    description: "Emitted by the `after_update_status` trigger of Session"
+    aggregate: Session
+    version: 1
+    fields:
+      session_id: uuid
+      user_id: uuid
+
 triggers:
   after_create:
     actions:

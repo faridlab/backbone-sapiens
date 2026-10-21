@@ -16,7 +16,7 @@ states:
       initial: true
       on_enter:
         - "log(data_export.requested, { user_id: user_id, requested_by: requested_by, format: format })"
-        - "emit: DataExportRequestedEvent(user_id: user_id, requested_by: requested_by, format: format)"
+        - "emit: DataExportRequestedEvent(user_id: user_id, requested_by: requested_by, format: format, includes: includes)"
 
     processing:
       on_enter:
@@ -143,6 +143,37 @@ permissions:
 # =============================================================================
 # PRIORITY 4: Triggers
 # =============================================================================
+# =============================================================================
+# Domain Events (staged in the write's transaction by the triggers below)
+# =============================================================================
+events:
+  DataExportRequestedEvent:
+    description: "Emitted by the `after_create` trigger of DataExport"
+    aggregate: DataExport
+    version: 1
+    fields:
+      user_id: uuid
+      requested_by: uuid
+      format: string
+      includes: string
+  DataExportCompletedEvent:
+    description: "Emitted by the `completed.on_enter` trigger of DataExport"
+    aggregate: DataExport
+    version: 1
+    fields:
+      user_id: uuid
+      export_id: uuid
+      file_url: "string?"
+      expires_at: datetime
+  DataExportFailedEvent:
+    description: "Emitted by the `failed.on_enter` trigger of DataExport"
+    aggregate: DataExport
+    version: 1
+    fields:
+      user_id: uuid
+      export_id: uuid
+      error: "string?"
+
 triggers:
   after_create:
     actions:

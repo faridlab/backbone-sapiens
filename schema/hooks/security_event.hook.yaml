@@ -113,6 +113,19 @@ permissions:
 # =============================================================================
 # PRIORITY 4: Triggers
 # =============================================================================
+# =============================================================================
+# Domain Events (staged in the write's transaction by the triggers below)
+# =============================================================================
+events:
+  SecurityEventResolvedEvent:
+    description: "Emitted by the `after_resolve` trigger of SecurityEvent"
+    aggregate: SecurityEvent
+    version: 1
+    fields:
+      event_id: uuid
+      resolved_by: string
+      resolution_note: string
+
 triggers:
   after_create:
     actions:

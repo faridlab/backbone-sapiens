@@ -94,6 +94,43 @@ permissions:
 # =============================================================================
 # PRIORITY 3: Triggers (Side Effects)
 # =============================================================================
+# =============================================================================
+# Domain Events (staged in the write's transaction by the triggers below)
+# =============================================================================
+events:
+  DeviceTrustedEvent:
+    description: "Emitted by the `after_create` trigger of DeviceTrust"
+    aggregate: DeviceTrust
+    version: 1
+    fields:
+      user_id: uuid
+      device_fingerprint: string
+      trust_level: string
+  DeviceVerifiedEvent:
+    description: "Emitted by the `after_verify` trigger of DeviceTrust"
+    aggregate: DeviceTrust
+    version: 1
+    fields:
+      user_id: uuid
+      device_fingerprint: string
+      verified_at: datetime
+  DeviceTrustLevelChangedEvent:
+    description: "Emitted by the `after_trust_level_change` trigger of DeviceTrust"
+    aggregate: DeviceTrust
+    version: 1
+    fields:
+      user_id: uuid
+      device_fingerprint: string
+      new_level: string
+  DeviceTrustRevokedEvent:
+    description: "Emitted by the `after_delete` trigger of DeviceTrust"
+    aggregate: DeviceTrust
+    version: 1
+    fields:
+      user_id: uuid
+      device_fingerprint: string
+      revoked_at: datetime
+
 triggers:
   after_create:
     actions:

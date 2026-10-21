@@ -143,6 +143,26 @@ permissions:
 # =============================================================================
 # PRIORITY 4: Triggers
 # =============================================================================
+# =============================================================================
+# Domain Events (staged in the write's transaction by the triggers below)
+# =============================================================================
+events:
+  LDAPDirectoryActivatedEvent:
+    description: "Emitted by the `after_activate` trigger of LDAPDirectory"
+    aggregate: LDAPDirectory
+    version: 1
+    fields:
+      directory_id: uuid
+      directory_name: string
+  LDAPDirectorySyncedEvent:
+    description: "Emitted by the `after_sync` trigger of LDAPDirectory"
+    aggregate: LDAPDirectory
+    version: 1
+    fields:
+      directory_id: uuid
+      users_synced: string
+      users_failed: string
+
 triggers:
   after_create:
     actions:

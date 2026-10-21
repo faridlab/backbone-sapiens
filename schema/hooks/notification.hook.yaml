@@ -91,6 +91,49 @@ permissions:
 # =============================================================================
 # PRIORITY 3: Triggers (Side Effects)
 # =============================================================================
+# =============================================================================
+# Domain Events (staged in the write's transaction by the triggers below)
+# =============================================================================
+events:
+  NotificationCreatedEvent:
+    description: "Emitted by the `after_create` trigger of Notification"
+    aggregate: Notification
+    version: 1
+    fields:
+      id: uuid
+      type: string
+      channel: string
+      recipient_type: string
+  NotificationSentEvent:
+    description: "Emitted by the `after_send` trigger of Notification"
+    aggregate: Notification
+    version: 1
+    fields:
+      id: uuid
+      sent_at: datetime
+      delivery_status: string
+  NotificationReadEvent:
+    description: "Emitted by the `after_read` trigger of Notification"
+    aggregate: Notification
+    version: 1
+    fields:
+      id: uuid
+      read_at: datetime
+  NotificationFailedEvent:
+    description: "Emitted by the `after_fail` trigger of Notification"
+    aggregate: Notification
+    version: 1
+    fields:
+      id: uuid
+      error_message: "string?"
+      failed_at: datetime
+  NotificationDeletedEvent:
+    description: "Emitted by the `after_delete` trigger of Notification"
+    aggregate: Notification
+    version: 1
+    fields:
+      id: string
+
 triggers:
   after_create:
     actions:

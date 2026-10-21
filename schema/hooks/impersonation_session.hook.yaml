@@ -142,6 +142,47 @@ permissions:
 # =============================================================================
 # PRIORITY 4: Triggers
 # =============================================================================
+# =============================================================================
+# Domain Events (staged in the write's transaction by the triggers below)
+# =============================================================================
+events:
+  ImpersonationStartedEvent:
+    description: "Emitted by the `active.on_enter` trigger of ImpersonationSession"
+    aggregate: ImpersonationSession
+    version: 1
+    fields:
+      admin_id: uuid
+      target_user_id: uuid
+      session_id: uuid
+      reason: string
+      max_duration_minutes: string
+  ImpersonationEndedEvent:
+    description: "Emitted by the `ended.on_enter` trigger of ImpersonationSession"
+    aggregate: ImpersonationSession
+    version: 1
+    fields:
+      admin_id: uuid
+      target_user_id: uuid
+      session_id: uuid
+      duration_minutes: int
+  ImpersonationExpiredEvent:
+    description: "Emitted by the `expired.on_enter` trigger of ImpersonationSession"
+    aggregate: ImpersonationSession
+    version: 1
+    fields:
+      admin_id: uuid
+      target_user_id: uuid
+      session_id: uuid
+  ImpersonationTerminatedEvent:
+    description: "Emitted by the `terminated.on_enter` trigger of ImpersonationSession"
+    aggregate: ImpersonationSession
+    version: 1
+    fields:
+      admin_id: uuid
+      target_user_id: uuid
+      terminated_by: "uuid?"
+      reason: "string?"
+
 triggers:
   after_create:
     actions:

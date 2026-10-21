@@ -108,16 +108,44 @@ permissions:
 # =============================================================================
 # PRIORITY 4: Triggers
 # =============================================================================
+# =============================================================================
+# Domain Events (staged in the write's transaction by the triggers below)
+# =============================================================================
+events:
+  UserPermissionGrantedEvent:
+    description: "Emitted by the `after_create` trigger of UserPermission"
+    aggregate: UserPermission
+    version: 1
+    fields:
+      user_id: uuid
+      permission_id: uuid
+      granted_by: uuid
+      expires_at: "datetime?"
+      resource_id: "string?"
+      resource_type: "string?"
+  UserPermissionRevokedEvent:
+    description: "Emitted by the `after_update_status_inactive` trigger of UserPermission"
+    aggregate: UserPermission
+    version: 1
+    fields:
+      user_id: uuid
+      permission_id: uuid
+      revoked_by: "uuid?"
+      reason: "string?"
+
 triggers:
   after_create:
     actions:
       - "notify([user], You have been granted permission: #{permission.name})"
       - "emit: UserPermissionGrantedEvent(user_id: user_id, permission_id: permission_id, granted_by: granted_by, expires_at: expires_at, resource_id: resource_id, resource_type: resource_type)"
 
-  after_update_is_active:
+  # The model's grant lifecycle is `status` (the legacy key spelled it
+  # `is_active`, a field the model has never had); revocation is the move into
+  # `inactive`, so the key names that value.
+  after_update_status_inactive:
     actions:
       - "emit: UserPermissionRevokedEvent(user_id: user_id, permission_id: permission_id, revoked_by: revoked_by, reason: revoked_reason)"
-    if: "is_active == false"
+    if: "status == 'inactive'"
 
 # =============================================================================
 # PRIORITY 5: Computed Fields

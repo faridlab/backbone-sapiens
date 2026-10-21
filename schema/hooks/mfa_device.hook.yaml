@@ -115,16 +115,39 @@ permissions:
 # =============================================================================
 # PRIORITY 4: Triggers
 # =============================================================================
+# =============================================================================
+# Domain Events (staged in the write's transaction by the triggers below)
+# =============================================================================
+events:
+  MFADeviceEnrolledEvent:
+    description: "Emitted by the `after_create` trigger of MFADevice"
+    aggregate: MFADevice
+    version: 1
+    fields:
+      user_id: uuid
+      device_type: string
+      device_name: "string?"
+  MFADeviceStatusChangedEvent:
+    description: "Emitted by the `after_update_status` trigger of MFADevice"
+    aggregate: MFADevice
+    version: 1
+    fields:
+      user_id: uuid
+      device_id: uuid
+      status: string
+
 triggers:
   after_create:
     actions:
       - "trigger: update_user_mfa_status"
       - "emit: MFADeviceEnrolledEvent(user_id: user_id, device_type: device_type, device_name: device_name)"
 
-  after_update_is_active:
+  # The model's lifecycle field is `status` (the legacy key spelled it
+  # `is_active`, a field the model has never had).
+  after_update_status:
     actions:
       - "trigger: update_user_mfa_status"
-      - "emit: MFADeviceStatusChangedEvent(user_id: user_id, device_id: id, is_active: is_active)"
+      - "emit: MFADeviceStatusChangedEvent(user_id: user_id, device_id: id, status: status)"
 
   after_update_last_used:
     actions:

@@ -181,6 +181,50 @@ permissions:
 # =============================================================================
 # PRIORITY 4: Triggers (Side Effects)
 # =============================================================================
+# =============================================================================
+# Domain Events (staged in the write's transaction by the triggers below)
+# =============================================================================
+events:
+  UserEmailChangedEvent:
+    description: "Emitted by the `after_update_email` trigger of User"
+    aggregate: User
+    version: 1
+    fields:
+      user_id: uuid
+      old_email: string
+      new_email: string
+  UserPasswordChangedEvent:
+    description: "Emitted by the `after_update_password_hash` trigger of User"
+    aggregate: User
+    version: 1
+    fields:
+      user_id: uuid
+      reason: "string?"
+  UserStatusChangedEvent:
+    description: "Emitted by the `after_update_status` trigger of User"
+    aggregate: User
+    version: 1
+    fields:
+      user_id: uuid
+      old_status: string
+      new_status: string
+  UserLoggedInEvent:
+    description: "Emitted by the `after_login` trigger of User"
+    aggregate: User
+    version: 1
+    fields:
+      user_id: uuid
+      session_id: "uuid?"
+      ip_address: "string?"
+  LoginFailedEvent:
+    description: "Emitted by the `after_login_failed` trigger of User"
+    aggregate: User
+    version: 1
+    fields:
+      email_or_username: "string?"
+      reason: "string?"
+      ip_address: "string?"
+
 triggers:
   after_create:
     actions:

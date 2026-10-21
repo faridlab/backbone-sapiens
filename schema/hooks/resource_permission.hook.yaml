@@ -16,7 +16,7 @@ states:
       initial: true
       on_enter:
         - "log(resource_permission.granted, { permission_id: permission_id, resource_type: resource_type, resource_id: resource_id, granted_to: granted_to_user_id ?? granted_to_role_id })"
-        - "emit: ResourcePermissionGrantedEvent(permission_id: permission_id, resource_type: resource_type, resource_id: resource_id, granted_to: granted_to_user_id ?? granted_to_role_id, granted_by: granted_by, expires_at: expires_at)"
+        - "emit: ResourcePermissionGrantedEvent(permission_id: permission_id, resource_type: resource_type, resource_id: resource_id, granted_to_user_id: granted_to_user_id, granted_to_role_id: granted_to_role_id, granted_by: granted_by, expires_at: expires_at)"
 
     expired:
       final: true
@@ -142,6 +142,42 @@ permissions:
 # =============================================================================
 # PRIORITY 4: Triggers
 # =============================================================================
+# =============================================================================
+# Domain Events (staged in the write's transaction by the triggers below)
+# =============================================================================
+events:
+  ResourcePermissionGrantedEvent:
+    description: "Emitted by the `after_create` trigger of ResourcePermission"
+    aggregate: ResourcePermission
+    version: 1
+    fields:
+      permission_id: uuid
+      resource_type: string
+      resource_id: string
+      granted_to_user_id: "uuid?"
+      granted_to_role_id: "uuid?"
+      granted_by: uuid
+      expires_at: "datetime?"
+  ResourcePermissionExpiredEvent:
+    description: "Emitted by the `expired.on_enter` trigger of ResourcePermission"
+    aggregate: ResourcePermission
+    version: 1
+    fields:
+      permission_id: uuid
+      resource_type: string
+      resource_id: string
+      granted_to: "uuid?"
+  ResourcePermissionRevokedEvent:
+    description: "Emitted by the `revoked.on_enter` trigger of ResourcePermission"
+    aggregate: ResourcePermission
+    version: 1
+    fields:
+      permission_id: uuid
+      resource_type: string
+      resource_id: string
+      granted_to: "uuid?"
+      revoked_by: uuid
+
 triggers:
   after_create:
     actions:

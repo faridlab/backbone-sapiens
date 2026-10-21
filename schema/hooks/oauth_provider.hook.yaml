@@ -79,16 +79,46 @@ permissions:
 # =============================================================================
 # PRIORITY 4: Triggers (Side Effects)
 # =============================================================================
+# =============================================================================
+# Domain Events (staged in the write's transaction by the triggers below)
+# =============================================================================
+events:
+  OAuthProviderCreatedEvent:
+    description: "Emitted by the `after_create` trigger of OAuthProvider"
+    aggregate: OAuthProvider
+    version: 1
+    fields:
+      provider_id: uuid
+      provider_name: string
+  OAuthProviderStatusChangedEvent:
+    description: "Emitted by the `after_update_status` trigger of OAuthProvider"
+    aggregate: OAuthProvider
+    version: 1
+    fields:
+      provider_id: uuid
+      provider_name: string
+      old_status: string
+      new_status: string
+  OAuthProviderDeletedEvent:
+    description: "Emitted by the `after_delete` trigger of OAuthProvider"
+    aggregate: OAuthProvider
+    version: 1
+    fields:
+      provider_id: uuid
+      provider_name: string
+
 triggers:
   after_create:
     actions:
       - "log(oauth_provider.created, { provider_name: provider_name, created_by: created_by })"
       - "emit: OAuthProviderCreatedEvent(provider_id: id, provider_name: provider_name })"
 
-  after_update_is_active:
+  # The model's enabled/disabled field is `status` (the legacy key spelled it
+  # `is_active`, a field the model has never had).
+  after_update_status:
     actions:
-      - "log(oauth_provider.status_changed, { provider_name: provider_name, old_status: $old.is_active, new_status: is_active })"
-      - "emit: OAuthProviderStatusChangedEvent(provider_id: id, provider_name: provider_name, old_status: $old.is_active, new_status: is_active })"
+      - "log(oauth_provider.status_changed, { provider_name: provider_name, old_status: $old.status, new_status: status })"
+      - "emit: OAuthProviderStatusChangedEvent(provider_id: id, provider_name: provider_name, old_status: $old.status, new_status: status)"
 
   before_delete:
     actions:

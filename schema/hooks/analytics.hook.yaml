@@ -95,6 +95,35 @@ permissions:
 # =============================================================================
 # PRIORITY 3: Triggers (Side Effects)
 # =============================================================================
+# =============================================================================
+# Domain Events (staged in the write's transaction by the triggers below)
+# =============================================================================
+events:
+  AnalyticsEventCreatedEvent:
+    description: "Emitted by the `after_event_create` trigger of AnalyticsEvent"
+    aggregate: AnalyticsEvent
+    version: 1
+    fields:
+      id: uuid
+      event_type: string
+      event_category: string
+  AnalyticsMetricUpdatedEvent:
+    description: "Emitted by the `after_metric_update` trigger of AnalyticsMetric"
+    aggregate: AnalyticsMetric
+    version: 1
+    fields:
+      id: uuid
+      metric_name: string
+      value: string
+  AnalyticsReportGeneratedEvent:
+    description: "Emitted by the `after_report_generate` trigger of AnalyticsReport"
+    aggregate: AnalyticsReport
+    version: 1
+    fields:
+      id: uuid
+      report_type: string
+      generated_at: datetime
+
 triggers:
   after_event_create:
     entity: AnalyticsEvent

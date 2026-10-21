@@ -24,7 +24,7 @@ states:
         - "set: verified_at = now()"
         - "update_user(email_verified: true) if token_type == 'account_creation'"
         - "log(email_verification.verified, { token_id: id, user_id: user_id, verified_by: $context.verified_by })"
-        - "emit: EmailVerifiedEvent(token_id: id, user_id: user_id, email: email)"
+        - "emit: EmailVerifiedEvent(token_id: id, user_id: user_id, email: email, type: token_type, verified_at: verified_at)"
 
     expired:
       final: true
@@ -142,6 +142,49 @@ permissions:
 # =============================================================================
 # PRIORITY 4: Triggers (Side Effects)
 # =============================================================================
+# =============================================================================
+# Domain Events (staged in the write's transaction by the triggers below)
+# =============================================================================
+events:
+  EmailVerificationCreatedEvent:
+    description: "Emitted by the `after_create` trigger of EmailVerificationToken"
+    aggregate: EmailVerificationToken
+    version: 1
+    fields:
+      token_id: uuid
+      user_id: uuid
+      email: string
+      type: string
+      expires_at: string
+  EmailVerifiedEvent:
+    description: "Emitted by the `after_verify` trigger of EmailVerificationToken"
+    aggregate: EmailVerificationToken
+    version: 1
+    fields:
+      token_id: uuid
+      user_id: uuid
+      email: string
+      type: string
+      verified_at: datetime
+  EmailVerificationFailedEvent:
+    description: "Emitted by the `after_failed_verification` trigger of EmailVerificationToken"
+    aggregate: EmailVerificationToken
+    version: 1
+    fields:
+      token_id: uuid
+      user_id: uuid
+      attempts: int
+      ip_address: "string?"
+      reason: string
+  EmailVerificationExpiredEvent:
+    description: "Emitted by the `after_expire` trigger of EmailVerificationToken"
+    aggregate: EmailVerificationToken
+    version: 1
+    fields:
+      token_id: uuid
+      user_id: uuid
+      email: string
+
 triggers:
   after_create:
     actions:

@@ -78,8 +78,10 @@ permissions:
 triggers:
   before_create:
     actions:
-      - "set: resource = name.split(':')[1]"
-      - "set: action = name.split(':')[0]"
+      # `name.split(':')[n]` is not a row-rule expression, so the fallback is
+      # the hand method `before_create__derive_resource_and_action` (it keeps
+      # this guard).
+      - "trigger: derive_resource_and_action"
     if: "resource == null"
 
   after_create:

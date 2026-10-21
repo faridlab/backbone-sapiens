@@ -134,6 +134,85 @@ permissions:
 # =============================================================================
 # PRIORITY 3: Triggers (Side Effects)
 # =============================================================================
+# =============================================================================
+# Domain Events (staged in the write's transaction by the triggers below)
+# =============================================================================
+events:
+  WorkflowDefinitionCreatedEvent:
+    description: "Emitted by the `after_workflow_definition_create` trigger of WorkflowDefinition"
+    aggregate: WorkflowDefinition
+    version: 1
+    fields:
+      id: uuid
+      workflow_type: string
+      trigger_type: string
+  WorkflowStartedEvent:
+    description: "Emitted by the `after_workflow_start` trigger of Workflow"
+    aggregate: Workflow
+    version: 1
+    fields:
+      id: uuid
+      workflow_type: string
+      initiator_id: uuid
+      started_at: datetime
+  WorkflowExecutionStartedEvent:
+    description: "Emitted by the `after_workflow_execution_start` trigger of WorkflowExecution"
+    aggregate: WorkflowExecution
+    version: 1
+    fields:
+      id: uuid
+      workflow_definition_id: uuid
+      started_at: datetime
+  WorkflowStepCompletedEvent:
+    description: "Emitted by the `after_step_complete` trigger of WorkflowStep"
+    aggregate: WorkflowStep
+    version: 1
+    fields:
+      id: uuid
+      workflow_id: uuid
+      step_number: int
+      completed_at: datetime
+  WorkflowActionExecutionCompletedEvent:
+    description: "Emitted by the `after_action_execution_complete` trigger of WorkflowActionExecution"
+    aggregate: WorkflowActionExecution
+    version: 1
+    fields:
+      id: uuid
+      action_type: string
+      completed_at: datetime
+  WorkflowCompletedEvent:
+    description: "Emitted by the `after_workflow_complete` trigger of Workflow"
+    aggregate: Workflow
+    version: 1
+    fields:
+      id: uuid
+      workflow_type: string
+      status: string
+      completed_at: datetime
+  WorkflowExecutionCompletedEvent:
+    description: "Emitted by the `after_workflow_execution_complete` trigger of WorkflowExecution"
+    aggregate: WorkflowExecution
+    version: 1
+    fields:
+      id: uuid
+      status: string
+      completed_at: datetime
+  WorkflowFailedEvent:
+    description: "Emitted by the `after_workflow_fail` trigger of Workflow"
+    aggregate: Workflow
+    version: 1
+    fields:
+      id: uuid
+      error_message: "string?"
+      failed_at: datetime
+  WorkflowTimeoutEvent:
+    description: "Emitted by the `after_workflow_timeout` trigger of Workflow"
+    aggregate: Workflow
+    version: 1
+    fields:
+      id: uuid
+      timed_out_at: datetime
+
 triggers:
   after_workflow_definition_create:
     entity: WorkflowDefinition
