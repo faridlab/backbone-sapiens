@@ -47,10 +47,14 @@ pub struct CreateWorkflowActionDto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conditions: Option<serde_json::Value>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "is_required")]
+    #[serde(default = "default_create_workflow_action_is_required", alias = "is_required")]
     pub is_required: bool,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "timeout_minutes")]
     pub timeout_minutes: Option<i32>,
+}
+
+fn default_create_workflow_action_is_required() -> bool {
+    true
 }
 
 // =============================================================================
@@ -109,20 +113,20 @@ pub struct PatchWorkflowActionDto {
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "action_name")]
     pub action_name: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub description: Option<Option<String>>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "step_order")]
     pub step_order: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub parameters: Option<serde_json::Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub conditions: Option<serde_json::Value>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub parameters: Option<Option<serde_json::Value>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub conditions: Option<Option<serde_json::Value>>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "is_required")]
     pub is_required: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "timeout_minutes")]
-    pub timeout_minutes: Option<i32>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "timeout_minutes")]
+    pub timeout_minutes: Option<Option<i32>>,
 }
 
 impl PatchWorkflowActionDto {
@@ -313,12 +317,4 @@ impl backbone_core::ApplyUpdateDto<UpdateWorkflowActionDto> for WorkflowAction {
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to WorkflowAction here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

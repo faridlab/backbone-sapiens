@@ -255,6 +255,13 @@ impl super::Entity for AnalyticsReport {
 }
 
 impl backbone_core::PersistentEntity for AnalyticsReport {
+    fn references() -> &'static [backbone_core::Reference] {
+        const REFERENCES: &[backbone_core::Reference] = &[
+            backbone_core::Reference::new("generated_by", "users", "id"),
+            backbone_core::Reference::new("generated_by", "users", "id"),
+        ];
+        REFERENCES
+    }
     fn entity_id(&self) -> String {
         self.id.to_string()
     }

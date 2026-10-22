@@ -491,6 +491,16 @@ impl super::Entity for MFADevice {
 }
 
 impl backbone_core::PersistentEntity for MFADevice {
+    fn state_fields() -> &'static [&'static str] {
+        &["status"]
+    }
+    fn references() -> &'static [backbone_core::Reference] {
+        const REFERENCES: &[backbone_core::Reference] = &[
+            backbone_core::Reference::new("user_id", "users", "id"),
+            backbone_core::Reference::new("enrolled_by", "users", "id"),
+        ];
+        REFERENCES
+    }
     fn entity_id(&self) -> String {
         self.id.to_string()
     }

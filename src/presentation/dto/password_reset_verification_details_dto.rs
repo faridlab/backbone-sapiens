@@ -33,7 +33,7 @@ pub struct CreatePasswordResetVerificationDetailsDto {
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "verification_ip")]
     pub verification_ip: Option<String>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "verification_attempts")]
+    #[serde(default, alias = "verification_attempts")]
     pub verification_attempts: i32,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "last_attempt_at")]
     pub last_attempt_at: Option<DateTime<Utc>>,
@@ -86,21 +86,21 @@ pub struct UpdatePasswordResetVerificationDetailsDto {
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PatchPasswordResetVerificationDetailsDto {
-    #[serde(skip_serializing_if = "Option::is_none", alias = "verified_at")]
-    pub verified_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "verification_ip")]
-    pub verification_ip: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "verified_at")]
+    pub verified_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "verification_ip")]
+    pub verification_ip: Option<Option<String>>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "verification_attempts")]
     pub verification_attempts: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "last_attempt_at")]
-    pub last_attempt_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "verification_method")]
-    pub verification_method: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "device_fingerprint")]
-    pub device_fingerprint: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub geolocation: Option<serde_json::Value>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "last_attempt_at")]
+    pub last_attempt_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "verification_method")]
+    pub verification_method: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "device_fingerprint")]
+    pub device_fingerprint: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub geolocation: Option<Option<serde_json::Value>>,
 }
 
 impl PatchPasswordResetVerificationDetailsDto {
@@ -278,12 +278,4 @@ impl backbone_core::ApplyUpdateDto<UpdatePasswordResetVerificationDetailsDto> fo
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to PasswordResetVerificationDetails here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

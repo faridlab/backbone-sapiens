@@ -78,6 +78,26 @@ impl SessionRepository {
             .await?;
         Ok(result.rows_affected())
     }
+    /// The same revocation as [`Self::revoke_all_user_sessions`], on the
+    /// caller's open write transaction (ADR-0032/0034): the user triggers'
+    /// `invalidate_all_sessions` port. An associated function on purpose —
+    /// the write hooks hold no repository, only the transaction the write
+    /// opened, so the revocation commits or rolls back with the user write
+    /// that raised it.
+    pub async fn revoke_all_user_sessions_on_tx(
+        conn: &mut sqlx::PgConnection,
+        user_id: Uuid,
+    ) -> Result<u64> {
+        let result =
+            sqlx::query(&format!(
+                "UPDATE {TABLE_NAME} SET revoked_at = NOW(), status = 'revoked' \
+                 WHERE user_id = $1 AND revoked_at IS NULL"
+            ))
+            .bind(user_id)
+            .execute(&mut *conn)
+            .await?;
+        Ok(result.rows_affected())
+    }
     /// Find a REVOKED session by its token hash — the replay signal. A hash
     /// that names a revoked row is a spent token being presented again,
     /// which [`crate::application::service::AuthService::refresh_token`]

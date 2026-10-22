@@ -42,6 +42,7 @@ pub struct CreateAnalyticsEventDto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub properties: Option<serde_json::Value>,
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
+    #[serde(default = "default_create_analytics_event_timestamp")]
     pub timestamp: DateTime<Utc>,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "ip_address")]
     pub ip_address: Option<String>,
@@ -50,7 +51,12 @@ pub struct CreateAnalyticsEventDto {
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "geographic_data")]
     pub geographic_data: Option<serde_json::Value>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
+    #[serde(default)]
     pub processed: bool,
+}
+
+fn default_create_analytics_event_timestamp() -> DateTime<Utc> {
+    Utc::now()
 }
 
 // =============================================================================
@@ -103,25 +109,25 @@ pub struct UpdateAnalyticsEventDto {
 pub struct PatchAnalyticsEventDto {
     #[serde(skip_serializing_if = "Option::is_none", alias = "event_type")]
     pub event_type: Option<AnalyticsEventType>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "user_id")]
-    pub user_id: Option<Uuid>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "session_id")]
-    pub session_id: Option<Uuid>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "resource_type")]
-    pub resource_type: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "resource_id")]
-    pub resource_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub properties: Option<serde_json::Value>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "user_id")]
+    pub user_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "session_id")]
+    pub session_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "resource_type")]
+    pub resource_type: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "resource_id")]
+    pub resource_id: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub properties: Option<Option<serde_json::Value>>,
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub timestamp: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "ip_address")]
-    pub ip_address: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "user_agent")]
-    pub user_agent: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "geographic_data")]
-    pub geographic_data: Option<serde_json::Value>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "ip_address")]
+    pub ip_address: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "user_agent")]
+    pub user_agent: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "geographic_data")]
+    pub geographic_data: Option<Option<serde_json::Value>>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub processed: Option<bool>,
@@ -323,12 +329,4 @@ impl backbone_core::ApplyUpdateDto<UpdateAnalyticsEventDto> for AnalyticsEvent {
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to AnalyticsEvent here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

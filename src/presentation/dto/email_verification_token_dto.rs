@@ -47,14 +47,19 @@ pub struct CreateEmailVerificationTokenDto {
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "verified_at")]
     pub verified_at: Option<DateTime<Utc>>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
+    #[serde(default)]
     pub attempts: i32,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "max_attempts")]
+    #[serde(default = "default_create_email_verification_token_max_attempts", alias = "max_attempts")]
     pub max_attempts: i32,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "ip_address")]
     pub ip_address: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "user_agent")]
     pub user_agent: Option<String>,
+}
+
+fn default_create_email_verification_token_max_attempts() -> i32 {
+    5
 }
 
 // =============================================================================
@@ -120,13 +125,13 @@ pub struct PatchEmailVerificationTokenDto {
     pub email: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none", alias = "token_type")]
     pub token_type: Option<EmailVerificationType>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "old_email")]
-    pub old_email: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "old_email")]
+    pub old_email: Option<Option<String>>,
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "expires_at")]
     pub expires_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "verified_at")]
-    pub verified_at: Option<DateTime<Utc>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "verified_at")]
+    pub verified_at: Option<Option<DateTime<Utc>>>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attempts: Option<i32>,
@@ -135,10 +140,10 @@ pub struct PatchEmailVerificationTokenDto {
     pub max_attempts: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<EmailVerificationTokenStatus>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "ip_address")]
-    pub ip_address: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "user_agent")]
-    pub user_agent: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "ip_address")]
+    pub ip_address: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "user_agent")]
+    pub user_agent: Option<Option<String>>,
 }
 
 impl PatchEmailVerificationTokenDto {
@@ -346,12 +351,4 @@ impl backbone_core::ApplyUpdateDto<UpdateEmailVerificationTokenDto> for EmailVer
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to EmailVerificationToken here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

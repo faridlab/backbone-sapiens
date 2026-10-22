@@ -29,10 +29,10 @@ use crate::domain::entity::AuditMetadata;
 #[serde(rename_all = "camelCase")]
 pub struct CreatePasswordResetSecurityDto {
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "max_attempts")]
+    #[serde(default = "default_create_password_reset_security_max_attempts", alias = "max_attempts")]
     pub max_attempts: i32,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "attempts_remaining")]
+    #[serde(default = "default_create_password_reset_security_attempts_remaining", alias = "attempts_remaining")]
     pub attempts_remaining: i32,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "last_attempt_at")]
     pub last_attempt_at: Option<DateTime<Utc>>,
@@ -40,13 +40,25 @@ pub struct CreatePasswordResetSecurityDto {
     #[serde(alias = "expires_at")]
     pub expires_at: DateTime<Utc>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "suspicious_activity")]
+    #[serde(default, alias = "suspicious_activity")]
     pub suspicious_activity: bool,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "risk_score")]
+    #[serde(default, alias = "risk_score")]
     pub risk_score: i32,
-    #[serde(alias = "security_flags")]
+    #[serde(default = "default_create_password_reset_security_security_flags", alias = "security_flags")]
     pub security_flags: serde_json::Value,
+}
+
+fn default_create_password_reset_security_max_attempts() -> i32 {
+    3
+}
+
+fn default_create_password_reset_security_attempts_remaining() -> i32 {
+    3
+}
+
+fn default_create_password_reset_security_security_flags() -> serde_json::Value {
+    serde_json::json!({})
 }
 
 // =============================================================================
@@ -100,8 +112,8 @@ pub struct PatchPasswordResetSecurityDto {
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "attempts_remaining")]
     pub attempts_remaining: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "last_attempt_at")]
-    pub last_attempt_at: Option<DateTime<Utc>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "last_attempt_at")]
+    pub last_attempt_at: Option<Option<DateTime<Utc>>>,
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "expires_at")]
     pub expires_at: Option<DateTime<Utc>>,
@@ -294,12 +306,4 @@ impl backbone_core::ApplyUpdateDto<UpdatePasswordResetSecurityDto> for PasswordR
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to PasswordResetSecurity here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

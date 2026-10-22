@@ -81,6 +81,13 @@ impl axum::response::IntoResponse for BulkOperationResultError {
 // Route Configuration
 // =============================================================================
 
+/// The permissions this entity's generic routes require: `bulk_operation_result:<action>` for `read`, `create`,
+/// `update`, `delete`, `restore` and `purge`, with any rename the schema's `requires:` declares.
+pub fn bulk_operation_result_permissions() -> backbone_core::http::CrudPermissions {
+    backbone_core::http::CrudPermissions::new("bulk_operation_result")
+        .in_module("sapiens")
+}
+
 /// Create Axum router with all 16 Backbone endpoints for BulkOperationResult.
 ///
 /// # Routes
@@ -110,21 +117,23 @@ impl axum::response::IntoResponse for BulkOperationResultError {
 /// let router = create_bulk_operation_result_routes(service);
 /// ```
 pub fn create_bulk_operation_result_routes(service: Arc<BulkOperationResultService>) -> Router {
-    BackboneCrudHandler::<BulkOperationResultService, BulkOperationResult, CreateBulkOperationResultDto, UpdateBulkOperationResultDto, BulkOperationResultResponseDto>::routes(
+    BackboneCrudHandler::<BulkOperationResultService, BulkOperationResult, CreateBulkOperationResultDto, UpdateBulkOperationResultDto, BulkOperationResultResponseDto>::routes_guarded(
         service,
         "/bulk_operation_results",
+        bulk_operation_result_permissions(),
     )
 }
 
 /// Create Axum router with only the read (GET) endpoints for BulkOperationResult.
 ///
-/// Safe for public, unauthenticated exposure (e.g., reference data).
+/// Each route requires the entity's `read` permission, so it needs an authenticated caller.
 /// Mutations must be served separately via `create_bulk_operation_result_write_routes`,
 /// typically wrapped in an auth middleware layer.
 pub fn create_bulk_operation_result_read_routes(service: Arc<BulkOperationResultService>) -> Router {
-    BackboneCrudHandler::<BulkOperationResultService, BulkOperationResult, CreateBulkOperationResultDto, UpdateBulkOperationResultDto, BulkOperationResultResponseDto>::read_routes(
+    BackboneCrudHandler::<BulkOperationResultService, BulkOperationResult, CreateBulkOperationResultDto, UpdateBulkOperationResultDto, BulkOperationResultResponseDto>::read_routes_guarded(
         service,
         "/bulk_operation_results",
+        bulk_operation_result_permissions(),
     )
 }
 
@@ -140,9 +149,10 @@ pub fn create_bulk_operation_result_read_routes(service: Arc<BulkOperationResult
 /// service (e.g. a command router over its domain engine), serve THAT instead
 /// for any mutation that must respect domain rules.
 pub fn create_bulk_operation_result_write_routes(service: Arc<BulkOperationResultService>) -> Router {
-    BackboneCrudHandler::<BulkOperationResultService, BulkOperationResult, CreateBulkOperationResultDto, UpdateBulkOperationResultDto, BulkOperationResultResponseDto>::write_routes(
+    BackboneCrudHandler::<BulkOperationResultService, BulkOperationResult, CreateBulkOperationResultDto, UpdateBulkOperationResultDto, BulkOperationResultResponseDto>::write_routes_guarded(
         service,
         "/bulk_operation_results",
+        bulk_operation_result_permissions(),
     )
 }
 

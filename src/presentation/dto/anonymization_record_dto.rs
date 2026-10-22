@@ -43,14 +43,28 @@ pub struct CreateAnonymizationRecordDto {
     #[serde(alias = "anonymized_by")]
     pub anonymized_by: Uuid,
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
-    #[serde(alias = "anonymized_at")]
+    #[serde(default = "default_create_anonymization_record_anonymized_at", alias = "anonymized_at")]
     pub anonymized_at: DateTime<Utc>,
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
     pub reason: String,
+    #[serde(default = "default_create_anonymization_record_method")]
     pub method: AnonymizationMethod,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "retention_period_days")]
     pub retention_period_days: Option<i32>,
+    #[serde(default = "default_create_anonymization_record_status")]
     pub status: AnonymizationStatus,
+}
+
+fn default_create_anonymization_record_anonymized_at() -> DateTime<Utc> {
+    Utc::now()
+}
+
+fn default_create_anonymization_record_method() -> AnonymizationMethod {
+    AnonymizationMethod::Full
+}
+
+fn default_create_anonymization_record_status() -> AnonymizationStatus {
+    AnonymizationStatus::Pending
 }
 
 // =============================================================================
@@ -120,8 +134,8 @@ pub struct PatchAnonymizationRecordDto {
     pub reason: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub method: Option<AnonymizationMethod>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "retention_period_days")]
-    pub retention_period_days: Option<i32>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "retention_period_days")]
+    pub retention_period_days: Option<Option<i32>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<AnonymizationStatus>,
 }
@@ -316,12 +330,4 @@ impl backbone_core::ApplyUpdateDto<UpdateAnonymizationRecordDto> for Anonymizati
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to AnonymizationRecord here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

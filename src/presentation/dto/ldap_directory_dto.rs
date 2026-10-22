@@ -37,12 +37,13 @@ pub struct CreateLDAPDirectoryDto {
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
     pub host: String,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
+    #[serde(default = "default_create_ldap_directory_port")]
     pub port: i32,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "use_ssl")]
+    #[serde(default = "default_create_ldap_directory_use_ssl", alias = "use_ssl")]
     pub use_ssl: bool,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "use_tls")]
+    #[serde(default, alias = "use_tls")]
     pub use_tls: bool,
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
     #[serde(alias = "bind_dn")]
@@ -54,12 +55,12 @@ pub struct CreateLDAPDirectoryDto {
     #[serde(alias = "search_base")]
     pub search_base: String,
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
-    #[serde(alias = "search_filter")]
+    #[serde(default = "default_create_ldap_directory_search_filter", alias = "search_filter")]
     pub search_filter: String,
     #[serde(alias = "attribute_mapping")]
     pub attribute_mapping: serde_json::Value,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "sync_enabled")]
+    #[serde(default, alias = "sync_enabled")]
     pub sync_enabled: bool,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "sync_interval_minutes")]
     pub sync_interval_minutes: Option<i32>,
@@ -67,6 +68,18 @@ pub struct CreateLDAPDirectoryDto {
     pub last_sync_at: Option<DateTime<Utc>>,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "last_sync_result")]
     pub last_sync_result: Option<serde_json::Value>,
+}
+
+fn default_create_ldap_directory_port() -> i32 {
+    389
+}
+
+fn default_create_ldap_directory_use_ssl() -> bool {
+    true
+}
+
+fn default_create_ldap_directory_search_filter() -> String {
+    "(uid={username}))".to_string()
 }
 
 // =============================================================================
@@ -169,12 +182,12 @@ pub struct PatchLDAPDirectoryDto {
     #[cfg_attr(feature = "openapi", schema(example = true))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "sync_enabled")]
     pub sync_enabled: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "sync_interval_minutes")]
-    pub sync_interval_minutes: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "last_sync_at")]
-    pub last_sync_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "last_sync_result")]
-    pub last_sync_result: Option<serde_json::Value>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "sync_interval_minutes")]
+    pub sync_interval_minutes: Option<Option<i32>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "last_sync_at")]
+    pub last_sync_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "last_sync_result")]
+    pub last_sync_result: Option<Option<serde_json::Value>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<LDAPDirectoryStatus>,
 }
@@ -409,12 +422,4 @@ impl backbone_core::ApplyUpdateDto<UpdateLDAPDirectoryDto> for LDAPDirectory {
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to LDAPDirectory here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

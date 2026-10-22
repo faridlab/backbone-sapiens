@@ -39,16 +39,17 @@ pub struct CreatePasswordResetDto {
     pub token_hash: String,
     #[cfg_attr(feature = "openapi", schema(example = "user@example.com"))]
     pub email: String,
+    #[serde(default = "default_create_password_reset_status")]
     pub status: PasswordResetStatus,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "max_attempts")]
+    #[serde(default = "default_create_password_reset_max_attempts", alias = "max_attempts")]
     pub max_attempts: i32,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "attempts_remaining")]
+    #[serde(default = "default_create_password_reset_attempts_remaining", alias = "attempts_remaining")]
     pub attempts_remaining: i32,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "last_attempt_at")]
     pub last_attempt_at: Option<DateTime<Utc>>,
-    #[serde(alias = "request_metadata")]
+    #[serde(default = "default_create_password_reset_request_metadata", alias = "request_metadata")]
     pub request_metadata: serde_json::Value,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "verification_details_id")]
     pub verification_details_id: Option<Uuid>,
@@ -69,6 +70,22 @@ pub struct CreatePasswordResetDto {
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
     #[serde(alias = "expires_at")]
     pub expires_at: DateTime<Utc>,
+}
+
+fn default_create_password_reset_status() -> PasswordResetStatus {
+    PasswordResetStatus::Pending
+}
+
+fn default_create_password_reset_max_attempts() -> i32 {
+    3
+}
+
+fn default_create_password_reset_attempts_remaining() -> i32 {
+    3
+}
+
+fn default_create_password_reset_request_metadata() -> serde_json::Value {
+    serde_json::json!({})
 }
 
 // =============================================================================
@@ -151,26 +168,26 @@ pub struct PatchPasswordResetDto {
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "attempts_remaining")]
     pub attempts_remaining: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "last_attempt_at")]
-    pub last_attempt_at: Option<DateTime<Utc>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "last_attempt_at")]
+    pub last_attempt_at: Option<Option<DateTime<Utc>>>,
     #[serde(skip_serializing_if = "Option::is_none", alias = "request_metadata")]
     pub request_metadata: Option<serde_json::Value>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "verification_details_id")]
-    pub verification_details_id: Option<Uuid>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "completion_details_id")]
-    pub completion_details_id: Option<Uuid>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "security_id")]
-    pub security_id: Option<Uuid>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "device_fingerprint")]
-    pub device_fingerprint: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "ip_address")]
-    pub ip_address: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "user_agent")]
-    pub user_agent: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "verified_at")]
-    pub verified_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "used_at")]
-    pub used_at: Option<DateTime<Utc>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "verification_details_id")]
+    pub verification_details_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "completion_details_id")]
+    pub completion_details_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "security_id")]
+    pub security_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "device_fingerprint")]
+    pub device_fingerprint: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "ip_address")]
+    pub ip_address: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "user_agent")]
+    pub user_agent: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "verified_at")]
+    pub verified_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "used_at")]
+    pub used_at: Option<Option<DateTime<Utc>>>,
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "expires_at")]
     pub expires_at: Option<DateTime<Utc>>,
@@ -411,12 +428,4 @@ impl backbone_core::ApplyUpdateDto<UpdatePasswordResetDto> for PasswordReset {
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to PasswordReset here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

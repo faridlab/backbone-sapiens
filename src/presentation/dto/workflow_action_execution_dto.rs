@@ -38,6 +38,7 @@ pub struct CreateWorkflowActionExecutionDto {
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(alias = "action_order")]
     pub action_order: i32,
+    #[serde(default = "default_create_workflow_action_execution_status")]
     pub status: WorkflowActionExecutionStatus,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "input_data")]
     pub input_data: Option<serde_json::Value>,
@@ -54,8 +55,12 @@ pub struct CreateWorkflowActionExecutionDto {
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "error_message")]
     pub error_message: Option<String>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "retry_count")]
+    #[serde(default, alias = "retry_count")]
     pub retry_count: i32,
+}
+
+fn default_create_workflow_action_execution_status() -> WorkflowActionExecutionStatus {
+    WorkflowActionExecutionStatus::Pending
 }
 
 // =============================================================================
@@ -122,20 +127,20 @@ pub struct PatchWorkflowActionExecutionDto {
     pub action_order: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<WorkflowActionExecutionStatus>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "input_data")]
-    pub input_data: Option<serde_json::Value>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "output_data")]
-    pub output_data: Option<serde_json::Value>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "started_at")]
-    pub started_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "completed_at")]
-    pub completed_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "failed_at")]
-    pub failed_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "duration_ms")]
-    pub duration_ms: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "error_message")]
-    pub error_message: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "input_data")]
+    pub input_data: Option<Option<serde_json::Value>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "output_data")]
+    pub output_data: Option<Option<serde_json::Value>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "started_at")]
+    pub started_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "completed_at")]
+    pub completed_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "failed_at")]
+    pub failed_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "duration_ms")]
+    pub duration_ms: Option<Option<i32>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "error_message")]
+    pub error_message: Option<Option<String>>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "retry_count")]
     pub retry_count: Option<i32>,
@@ -344,12 +349,4 @@ impl backbone_core::ApplyUpdateDto<UpdateWorkflowActionExecutionDto> for Workflo
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to WorkflowActionExecution here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

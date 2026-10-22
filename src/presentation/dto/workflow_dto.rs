@@ -32,6 +32,7 @@ use crate::domain::entity::WorkflowType;
 pub struct CreateWorkflowDto {
     #[serde(alias = "workflow_type")]
     pub workflow_type: WorkflowType,
+    #[serde(default = "default_create_workflow_status")]
     pub status: WorkflowStatus,
     #[cfg_attr(feature = "openapi", schema(example = "550e8400-e29b-41d4-a716-446655440000"))]
     #[serde(alias = "initiator_id")]
@@ -45,13 +46,13 @@ pub struct CreateWorkflowDto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context: Option<serde_json::Value>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "current_step")]
+    #[serde(default, alias = "current_step")]
     pub current_step: i32,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "total_steps")]
+    #[serde(default, alias = "total_steps")]
     pub total_steps: i32,
     #[cfg_attr(feature = "openapi", schema(example = 3.14))]
-    #[serde(alias = "progress_percentage")]
+    #[serde(default, alias = "progress_percentage")]
     pub progress_percentage: f64,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "started_at")]
     pub started_at: Option<DateTime<Utc>>,
@@ -62,13 +63,21 @@ pub struct CreateWorkflowDto {
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "expires_at")]
     pub expires_at: Option<DateTime<Utc>>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "retry_count")]
+    #[serde(default, alias = "retry_count")]
     pub retry_count: i32,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "max_retries")]
+    #[serde(default = "default_create_workflow_max_retries", alias = "max_retries")]
     pub max_retries: i32,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "error_message")]
     pub error_message: Option<String>,
+}
+
+fn default_create_workflow_status() -> WorkflowStatus {
+    WorkflowStatus::Pending
+}
+
+fn default_create_workflow_max_retries() -> i32 {
+    3
 }
 
 // =============================================================================
@@ -143,15 +152,15 @@ pub struct PatchWorkflowDto {
     #[cfg_attr(feature = "openapi", schema(example = "550e8400-e29b-41d4-a716-446655440000"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "initiator_id")]
     pub initiator_id: Option<Uuid>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "target_user_id")]
-    pub target_user_id: Option<Uuid>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "target_user_id")]
+    pub target_user_id: Option<Option<Uuid>>,
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub context: Option<serde_json::Value>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub description: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub context: Option<Option<serde_json::Value>>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "current_step")]
     pub current_step: Option<i32>,
@@ -161,22 +170,22 @@ pub struct PatchWorkflowDto {
     #[cfg_attr(feature = "openapi", schema(example = 3.14))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "progress_percentage")]
     pub progress_percentage: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "started_at")]
-    pub started_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "completed_at")]
-    pub completed_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "failed_at")]
-    pub failed_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "expires_at")]
-    pub expires_at: Option<DateTime<Utc>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "started_at")]
+    pub started_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "completed_at")]
+    pub completed_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "failed_at")]
+    pub failed_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "expires_at")]
+    pub expires_at: Option<Option<DateTime<Utc>>>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "retry_count")]
     pub retry_count: Option<i32>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "max_retries")]
     pub max_retries: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "error_message")]
-    pub error_message: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "error_message")]
+    pub error_message: Option<Option<String>>,
 }
 
 impl PatchWorkflowDto {
@@ -410,12 +419,4 @@ impl backbone_core::ApplyUpdateDto<UpdateWorkflowDto> for Workflow {
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to Workflow here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

@@ -102,6 +102,13 @@ pub mod temporary_permission_errors {
 // Route Configuration
 // =============================================================================
 
+/// The permissions this entity's generic routes require: `temporary_permission:<action>` for `read`, `create`,
+/// `update`, `delete`, `restore` and `purge`, with any rename the schema's `requires:` declares.
+pub fn temporary_permission_permissions() -> backbone_core::http::CrudPermissions {
+    backbone_core::http::CrudPermissions::new("temporary_permission")
+        .in_module("sapiens")
+}
+
 /// Create Axum router with all 16 Backbone endpoints for TemporaryPermission.
 ///
 /// # Routes
@@ -131,21 +138,23 @@ pub mod temporary_permission_errors {
 /// let router = create_temporary_permission_routes(service);
 /// ```
 pub fn create_temporary_permission_routes(service: Arc<TemporaryPermissionService>) -> Router {
-    BackboneCrudHandler::<TemporaryPermissionService, TemporaryPermission, CreateTemporaryPermissionDto, UpdateTemporaryPermissionDto, TemporaryPermissionResponseDto>::routes(
+    BackboneCrudHandler::<TemporaryPermissionService, TemporaryPermission, CreateTemporaryPermissionDto, UpdateTemporaryPermissionDto, TemporaryPermissionResponseDto>::routes_guarded(
         service,
         "/temporary_permissions",
+        temporary_permission_permissions(),
     )
 }
 
 /// Create Axum router with only the read (GET) endpoints for TemporaryPermission.
 ///
-/// Safe for public, unauthenticated exposure (e.g., reference data).
+/// Each route requires the entity's `read` permission, so it needs an authenticated caller.
 /// Mutations must be served separately via `create_temporary_permission_write_routes`,
 /// typically wrapped in an auth middleware layer.
 pub fn create_temporary_permission_read_routes(service: Arc<TemporaryPermissionService>) -> Router {
-    BackboneCrudHandler::<TemporaryPermissionService, TemporaryPermission, CreateTemporaryPermissionDto, UpdateTemporaryPermissionDto, TemporaryPermissionResponseDto>::read_routes(
+    BackboneCrudHandler::<TemporaryPermissionService, TemporaryPermission, CreateTemporaryPermissionDto, UpdateTemporaryPermissionDto, TemporaryPermissionResponseDto>::read_routes_guarded(
         service,
         "/temporary_permissions",
+        temporary_permission_permissions(),
     )
 }
 
@@ -161,9 +170,10 @@ pub fn create_temporary_permission_read_routes(service: Arc<TemporaryPermissionS
 /// service (e.g. a command router over its domain engine), serve THAT instead
 /// for any mutation that must respect domain rules.
 pub fn create_temporary_permission_write_routes(service: Arc<TemporaryPermissionService>) -> Router {
-    BackboneCrudHandler::<TemporaryPermissionService, TemporaryPermission, CreateTemporaryPermissionDto, UpdateTemporaryPermissionDto, TemporaryPermissionResponseDto>::write_routes(
+    BackboneCrudHandler::<TemporaryPermissionService, TemporaryPermission, CreateTemporaryPermissionDto, UpdateTemporaryPermissionDto, TemporaryPermissionResponseDto>::write_routes_guarded(
         service,
         "/temporary_permissions",
+        temporary_permission_permissions(),
     )
 }
 
@@ -220,33 +230,28 @@ pub async fn activate_transition(
     axum::extract::State(service): axum::extract::State<Arc<TemporaryPermissionService>>,
     axum::extract::Path(id): axum::extract::Path<String>,
     auth: Option<axum::Extension<AuthContext>>,
+    waiver: Option<axum::Extension<backbone_auth::PermissionWaiver>>,
 ) -> impl axum::response::IntoResponse {
     use axum::{http::StatusCode, Json};
+
+    // Check permission
+    let Some(axum::Extension(auth)) = auth else {
+        return backbone_core::http::unauthenticated_refusal::<TemporaryPermissionResponseDto>();
+    };
+    if waiver.is_none() {
+        let allowed_roles = TemporaryPermissionTransition::Activate.allowed_roles();
+        let has_role = auth.roles.iter().any(|r| allowed_roles.contains(&r.as_str()));
+        if let (false, Err(refused)) = (has_role, auth.require_with("temporary_permission:activate", &["sapiens:activate"])) {
+            return backbone_core::http::permission_refusal::<TemporaryPermissionResponseDto>(&refused);
+        }
+    }
 
     // Get current entity
     let entity = match service.get_by_id(&id).await {
         Ok(Some(e)) => e,
         Ok(None) => return (StatusCode::NOT_FOUND, Json(ApiResponse::<TemporaryPermissionResponseDto>::not_found("TemporaryPermission", &id))),
-        Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, Json(ApiResponse::<TemporaryPermissionResponseDto>::error(e.to_string()))),
+        Err(e) => return backbone_core::http::service_error_response::<TemporaryPermissionResponseDto>(&e),
     };
-
-    // Check permission
-    let Some(axum::Extension(auth)) = auth else {
-        return (StatusCode::UNAUTHORIZED, Json(ApiResponse::<TemporaryPermissionResponseDto>::error("A transition needs an authenticated caller")));
-    };
-    {
-        let allowed_roles = TemporaryPermissionTransition::Activate.allowed_roles();
-        let granted = |required: &str| auth.permissions.iter().any(|p| {
-            let (have, want): (Vec<&str>, Vec<&str>) = (p.split(':').collect(), required.split(':').collect());
-            have.iter().enumerate().all(|(i, h)| *h == "*" || want.get(i) == Some(h))
-                && (have.len() == want.len() || (have.len() < want.len() && have.last() == Some(&"*")))
-        });
-        let has_specific_perm = granted("temporary_permission:transition:activate");
-        let has_role = auth.roles.iter().any(|r| allowed_roles.contains(&r.as_str()));
-        if !has_specific_perm && !has_role {
-            return (StatusCode::FORBIDDEN, Json(ApiResponse::<TemporaryPermissionResponseDto>::error("activate needs temporary_permission:transition:activate or one of the roles admin")));
-        }
-    }
 
     // Create state machine from entity's actual status and validate transition
     let current_state: TemporaryPermissionState = match entity.status.to_string().parse() {
@@ -255,7 +260,11 @@ pub async fn activate_transition(
     };
     let sm = TemporaryPermissionStateMachine::from_state(current_state);
     if !sm.can_transition(TemporaryPermissionTransition::Activate) {
-        return (StatusCode::BAD_REQUEST, Json(ApiResponse::<TemporaryPermissionResponseDto>::error("Transition not allowed from current state")));
+        let refusal = backbone_core::service::ServiceError::Violations(vec![backbone_core::Violation::new("status", "transition_not_allowed", "activate is not allowed from the current state")
+            .with_param("transition", "activate")
+            .with_param("from", serde_json::to_value(&entity.status).unwrap_or_default())
+            .with_param("to", "active")]);
+        return backbone_core::http::service_error_response::<TemporaryPermissionResponseDto>(&refusal);
     }
 
     // Guard `effective_from == null || effective_from <= now()` not compiled (`effective_from` is not a field of TemporaryPermission); the transition is not checked against it.
@@ -269,7 +278,7 @@ pub async fn activate_transition(
             (StatusCode::OK, Json(ApiResponse::ok(response)))
         }
         Ok(None) => (StatusCode::NOT_FOUND, Json(ApiResponse::<TemporaryPermissionResponseDto>::not_found("TemporaryPermission", &id))),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(ApiResponse::<TemporaryPermissionResponseDto>::error(e.to_string()))),
+        Err(e) => backbone_core::http::service_error_response::<TemporaryPermissionResponseDto>(&e),
     }
 }
 
@@ -280,33 +289,28 @@ pub async fn revoke_transition(
     axum::extract::State(service): axum::extract::State<Arc<TemporaryPermissionService>>,
     axum::extract::Path(id): axum::extract::Path<String>,
     auth: Option<axum::Extension<AuthContext>>,
+    waiver: Option<axum::Extension<backbone_auth::PermissionWaiver>>,
 ) -> impl axum::response::IntoResponse {
     use axum::{http::StatusCode, Json};
+
+    // Check permission
+    let Some(axum::Extension(auth)) = auth else {
+        return backbone_core::http::unauthenticated_refusal::<TemporaryPermissionResponseDto>();
+    };
+    if waiver.is_none() {
+        let allowed_roles = TemporaryPermissionTransition::Revoke.allowed_roles();
+        let has_role = auth.roles.iter().any(|r| allowed_roles.contains(&r.as_str()));
+        if let (false, Err(refused)) = (has_role, auth.require_with("temporary_permission:revoke", &["sapiens:revoke"])) {
+            return backbone_core::http::permission_refusal::<TemporaryPermissionResponseDto>(&refused);
+        }
+    }
 
     // Get current entity
     let entity = match service.get_by_id(&id).await {
         Ok(Some(e)) => e,
         Ok(None) => return (StatusCode::NOT_FOUND, Json(ApiResponse::<TemporaryPermissionResponseDto>::not_found("TemporaryPermission", &id))),
-        Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, Json(ApiResponse::<TemporaryPermissionResponseDto>::error(e.to_string()))),
+        Err(e) => return backbone_core::http::service_error_response::<TemporaryPermissionResponseDto>(&e),
     };
-
-    // Check permission
-    let Some(axum::Extension(auth)) = auth else {
-        return (StatusCode::UNAUTHORIZED, Json(ApiResponse::<TemporaryPermissionResponseDto>::error("A transition needs an authenticated caller")));
-    };
-    {
-        let allowed_roles = TemporaryPermissionTransition::Revoke.allowed_roles();
-        let granted = |required: &str| auth.permissions.iter().any(|p| {
-            let (have, want): (Vec<&str>, Vec<&str>) = (p.split(':').collect(), required.split(':').collect());
-            have.iter().enumerate().all(|(i, h)| *h == "*" || want.get(i) == Some(h))
-                && (have.len() == want.len() || (have.len() < want.len() && have.last() == Some(&"*")))
-        });
-        let has_specific_perm = granted("temporary_permission:transition:revoke");
-        let has_role = auth.roles.iter().any(|r| allowed_roles.contains(&r.as_str()));
-        if !has_specific_perm && !has_role {
-            return (StatusCode::FORBIDDEN, Json(ApiResponse::<TemporaryPermissionResponseDto>::error("revoke needs temporary_permission:transition:revoke or one of the roles admin, granter")));
-        }
-    }
 
     // Create state machine from entity's actual status and validate transition
     let current_state: TemporaryPermissionState = match entity.status.to_string().parse() {
@@ -315,7 +319,11 @@ pub async fn revoke_transition(
     };
     let sm = TemporaryPermissionStateMachine::from_state(current_state);
     if !sm.can_transition(TemporaryPermissionTransition::Revoke) {
-        return (StatusCode::BAD_REQUEST, Json(ApiResponse::<TemporaryPermissionResponseDto>::error("Transition not allowed from current state")));
+        let refusal = backbone_core::service::ServiceError::Violations(vec![backbone_core::Violation::new("status", "transition_not_allowed", "revoke is not allowed from the current state")
+            .with_param("transition", "revoke")
+            .with_param("from", serde_json::to_value(&entity.status).unwrap_or_default())
+            .with_param("to", "revoked")]);
+        return backbone_core::http::service_error_response::<TemporaryPermissionResponseDto>(&refusal);
     }
 
     // Guard `$actor.id == granted_by || $actor.has_role('admin')` not compiled (reads the writer, the time or the row before the write); the transition is not checked against it.
@@ -329,7 +337,7 @@ pub async fn revoke_transition(
             (StatusCode::OK, Json(ApiResponse::ok(response)))
         }
         Ok(None) => (StatusCode::NOT_FOUND, Json(ApiResponse::<TemporaryPermissionResponseDto>::not_found("TemporaryPermission", &id))),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(ApiResponse::<TemporaryPermissionResponseDto>::error(e.to_string()))),
+        Err(e) => backbone_core::http::service_error_response::<TemporaryPermissionResponseDto>(&e),
     }
 }
 
@@ -340,33 +348,28 @@ pub async fn auto_expire_transition(
     axum::extract::State(service): axum::extract::State<Arc<TemporaryPermissionService>>,
     axum::extract::Path(id): axum::extract::Path<String>,
     auth: Option<axum::Extension<AuthContext>>,
+    waiver: Option<axum::Extension<backbone_auth::PermissionWaiver>>,
 ) -> impl axum::response::IntoResponse {
     use axum::{http::StatusCode, Json};
+
+    // Check permission
+    let Some(axum::Extension(auth)) = auth else {
+        return backbone_core::http::unauthenticated_refusal::<TemporaryPermissionResponseDto>();
+    };
+    if waiver.is_none() {
+        let allowed_roles = TemporaryPermissionTransition::AutoExpire.allowed_roles();
+        let has_role = auth.roles.iter().any(|r| allowed_roles.contains(&r.as_str()));
+        if let (false, Err(refused)) = (has_role, auth.require_with("temporary_permission:auto_expire", &["sapiens:auto_expire"])) {
+            return backbone_core::http::permission_refusal::<TemporaryPermissionResponseDto>(&refused);
+        }
+    }
 
     // Get current entity
     let entity = match service.get_by_id(&id).await {
         Ok(Some(e)) => e,
         Ok(None) => return (StatusCode::NOT_FOUND, Json(ApiResponse::<TemporaryPermissionResponseDto>::not_found("TemporaryPermission", &id))),
-        Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, Json(ApiResponse::<TemporaryPermissionResponseDto>::error(e.to_string()))),
+        Err(e) => return backbone_core::http::service_error_response::<TemporaryPermissionResponseDto>(&e),
     };
-
-    // Check permission
-    let Some(axum::Extension(auth)) = auth else {
-        return (StatusCode::UNAUTHORIZED, Json(ApiResponse::<TemporaryPermissionResponseDto>::error("A transition needs an authenticated caller")));
-    };
-    {
-        let allowed_roles = TemporaryPermissionTransition::AutoExpire.allowed_roles();
-        let granted = |required: &str| auth.permissions.iter().any(|p| {
-            let (have, want): (Vec<&str>, Vec<&str>) = (p.split(':').collect(), required.split(':').collect());
-            have.iter().enumerate().all(|(i, h)| *h == "*" || want.get(i) == Some(h))
-                && (have.len() == want.len() || (have.len() < want.len() && have.last() == Some(&"*")))
-        });
-        let has_specific_perm = granted("temporary_permission:transition:auto_expire");
-        let has_role = auth.roles.iter().any(|r| allowed_roles.contains(&r.as_str()));
-        if !has_specific_perm && !has_role {
-            return (StatusCode::FORBIDDEN, Json(ApiResponse::<TemporaryPermissionResponseDto>::error("auto_expire needs temporary_permission:transition:auto_expire or one of the roles system")));
-        }
-    }
 
     // Create state machine from entity's actual status and validate transition
     let current_state: TemporaryPermissionState = match entity.status.to_string().parse() {
@@ -375,7 +378,11 @@ pub async fn auto_expire_transition(
     };
     let sm = TemporaryPermissionStateMachine::from_state(current_state);
     if !sm.can_transition(TemporaryPermissionTransition::AutoExpire) {
-        return (StatusCode::BAD_REQUEST, Json(ApiResponse::<TemporaryPermissionResponseDto>::error("Transition not allowed from current state")));
+        let refusal = backbone_core::service::ServiceError::Violations(vec![backbone_core::Violation::new("status", "transition_not_allowed", "auto_expire is not allowed from the current state")
+            .with_param("transition", "auto_expire")
+            .with_param("from", serde_json::to_value(&entity.status).unwrap_or_default())
+            .with_param("to", "expired")]);
+        return backbone_core::http::service_error_response::<TemporaryPermissionResponseDto>(&refusal);
     }
 
     // Guard `expires_at <= now()` not compiled (reads the writer, the time or the row before the write); the transition is not checked against it.
@@ -389,7 +396,7 @@ pub async fn auto_expire_transition(
             (StatusCode::OK, Json(ApiResponse::ok(response)))
         }
         Ok(None) => (StatusCode::NOT_FOUND, Json(ApiResponse::<TemporaryPermissionResponseDto>::not_found("TemporaryPermission", &id))),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(ApiResponse::<TemporaryPermissionResponseDto>::error(e.to_string()))),
+        Err(e) => backbone_core::http::service_error_response::<TemporaryPermissionResponseDto>(&e),
     }
 }
 
@@ -402,5 +409,6 @@ pub fn create_temporary_permission_transition_routes(service: Arc<TemporaryPermi
         .route("/temporary_permissions/:id/transitions/revoke", post(revoke_transition))
         .route("/temporary_permissions/:id/transitions/auto_expire", post(auto_expire_transition))
         .with_state(service)
+        .layer(axum::middleware::from_fn(backbone_core::http::correlation_middleware))
 }
 

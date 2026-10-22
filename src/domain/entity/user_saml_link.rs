@@ -224,6 +224,16 @@ impl super::Entity for UserSAMLLink {
 }
 
 impl backbone_core::PersistentEntity for UserSAMLLink {
+    fn state_fields() -> &'static [&'static str] {
+        &["status"]
+    }
+    fn references() -> &'static [backbone_core::Reference] {
+        const REFERENCES: &[backbone_core::Reference] = &[
+            backbone_core::Reference::new("user_id", "users", "id"),
+            backbone_core::Reference::new("provider_id", "sapiens.saml_providers", "id"),
+        ];
+        REFERENCES
+    }
     fn entity_id(&self) -> String {
         self.id.to_string()
     }

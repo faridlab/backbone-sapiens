@@ -436,15 +436,15 @@ impl SapiensModuleBuilder {
 
         // AnalyticsEvent service
         let analytics_event_repository = Arc::new(AnalyticsEventRepository::new(db_pool.clone()));
-        let analytics_event_service = Arc::new(AnalyticsEventService::with_repository(analytics_event_repository.clone()).with_guard(Arc::new(crate::application::service::analytics_event_service::AnalyticsEventRowRules)));
+        let analytics_event_service = Arc::new(crate::application::service::build_analytics_event_service(analytics_event_repository.clone()));
 
         // AnalyticsMetric service
         let analytics_metric_repository = Arc::new(AnalyticsMetricRepository::new(db_pool.clone()));
-        let analytics_metric_service = Arc::new(AnalyticsMetricService::with_repository(analytics_metric_repository.clone()).with_guard(Arc::new(crate::application::service::analytics_metric_service::AnalyticsMetricRowRules)));
+        let analytics_metric_service = Arc::new(crate::application::service::build_analytics_metric_service(analytics_metric_repository.clone()));
 
         // AnalyticsReport service
         let analytics_report_repository = Arc::new(AnalyticsReportRepository::new(db_pool.clone()));
-        let analytics_report_service = Arc::new(AnalyticsReportService::with_repository(analytics_report_repository.clone()).with_guard(Arc::new(crate::application::service::analytics_report_service::AnalyticsReportRowRules)));
+        let analytics_report_service = Arc::new(crate::application::service::build_analytics_report_service(analytics_report_repository.clone()));
 
         // AnonymizationRecord service
         let anonymization_record_repository = Arc::new(AnonymizationRecordRepository::new(db_pool.clone()));
@@ -463,7 +463,7 @@ impl SapiensModuleBuilder {
 
         // BackupCode service
         let backup_code_repository = Arc::new(BackupCodeRepository::new(db_pool.clone()));
-        let backup_code_service = Arc::new(BackupCodeService::with_repository(backup_code_repository.clone()).with_guard(Arc::new(crate::application::service::backup_code_service::BackupCodeRowRules)));
+        let backup_code_service = Arc::new(crate::application::service::build_backup_code_service(backup_code_repository.clone()));
 
         // BulkOperation service
         let bulk_operation_repository = Arc::new(BulkOperationRepository::new(db_pool.clone()));
@@ -475,11 +475,11 @@ impl SapiensModuleBuilder {
 
         // DataExport service
         let data_export_repository = Arc::new(DataExportRepository::new(db_pool.clone()));
-        let data_export_service = Arc::new(DataExportService::with_repository(data_export_repository.clone()).with_guard(Arc::new(crate::application::service::data_export_service::DataExportRowRules)));
+        let data_export_service = Arc::new(crate::application::service::build_data_export_service(data_export_repository.clone()));
 
         // DeviceTrust service
         let device_trust_repository = Arc::new(DeviceTrustRepository::new(db_pool.clone()));
-        let device_trust_service = Arc::new(DeviceTrustService::with_repository(device_trust_repository.clone()).with_guard(Arc::new(crate::application::service::device_trust_service::DeviceTrustRowRules)));
+        let device_trust_service = Arc::new(crate::application::service::build_device_trust_service(device_trust_repository.clone()));
 
         // DirectPermissionGrant service
         let direct_permission_grant_repository = Arc::new(DirectPermissionGrantRepository::new(db_pool.clone()));
@@ -491,15 +491,15 @@ impl SapiensModuleBuilder {
 
         // EmailVerificationToken service
         let email_verification_token_repository = Arc::new(EmailVerificationTokenRepository::new(db_pool.clone()));
-        let email_verification_token_service = Arc::new(EmailVerificationTokenService::with_repository(email_verification_token_repository.clone()).with_guard(Arc::new(crate::application::service::email_verification_token_service::EmailVerificationTokenRowRules)));
+        let email_verification_token_service = Arc::new(crate::application::service::build_email_verification_token_service(email_verification_token_repository.clone()));
 
         // ImpersonationSession service
         let impersonation_session_repository = Arc::new(ImpersonationSessionRepository::new(db_pool.clone()));
-        let impersonation_session_service = Arc::new(ImpersonationSessionService::with_repository(impersonation_session_repository.clone()).with_guard(Arc::new(crate::application::service::impersonation_session_service::ImpersonationSessionRowRules)));
+        let impersonation_session_service = Arc::new(crate::application::service::build_impersonation_session_service(impersonation_session_repository.clone()));
 
         // LDAPDirectory service
         let ldap_directory_repository = Arc::new(LDAPDirectoryRepository::new(db_pool.clone()));
-        let ldap_directory_service = Arc::new(LDAPDirectoryService::with_repository(ldap_directory_repository.clone()).with_guard(Arc::new(crate::application::service::ldap_directory_service::LDAPDirectoryRowRules)));
+        let ldap_directory_service = Arc::new(crate::application::service::build_ldap_directory_service(ldap_directory_repository.clone()));
 
         // MFABackupCode service
         let mfa_backup_code_repository = Arc::new(MFABackupCodeRepository::new(db_pool.clone()));
@@ -507,7 +507,7 @@ impl SapiensModuleBuilder {
 
         // MFADevice service
         let mfa_device_repository = Arc::new(MFADeviceRepository::new(db_pool.clone()));
-        let mfa_device_service = Arc::new(MFADeviceService::with_repository(mfa_device_repository.clone()).with_guard(Arc::new(crate::application::service::mfa_device_service::MFADeviceRowRules)));
+        let mfa_device_service = Arc::new(crate::application::service::build_mfa_device_service(mfa_device_repository.clone()));
 
         // MFASession service
         let mfa_session_repository = Arc::new(MFASessionRepository::new(db_pool.clone()));
@@ -515,11 +515,11 @@ impl SapiensModuleBuilder {
 
         // Notification service
         let notification_repository = Arc::new(NotificationRepository::new(db_pool.clone()));
-        let notification_service = Arc::new(NotificationService::with_repository(notification_repository.clone()).with_guard(Arc::new(crate::application::service::notification_service::NotificationRowRules)));
+        let notification_service = Arc::new(crate::application::service::build_notification_service(notification_repository.clone()));
 
         // NotificationTemplate service
         let notification_template_repository = Arc::new(NotificationTemplateRepository::new(db_pool.clone()));
-        let notification_template_service = Arc::new(NotificationTemplateService::with_repository(notification_template_repository.clone()).with_guard(Arc::new(crate::application::service::notification_template_service::NotificationTemplateRowRules)));
+        let notification_template_service = Arc::new(crate::application::service::build_notification_template_service(notification_template_repository.clone()));
 
         // NotificationLog service
         let notification_log_repository = Arc::new(NotificationLogRepository::new(db_pool.clone()));
@@ -527,15 +527,15 @@ impl SapiensModuleBuilder {
 
         // NotificationPreference service
         let notification_preference_repository = Arc::new(NotificationPreferenceRepository::new(db_pool.clone()));
-        let notification_preference_service = Arc::new(NotificationPreferenceService::with_repository(notification_preference_repository.clone()).with_guard(Arc::new(crate::application::service::notification_preference_service::NotificationPreferenceRowRules)));
+        let notification_preference_service = Arc::new(crate::application::service::build_notification_preference_service(notification_preference_repository.clone()));
 
         // OAuthProvider service
         let o_auth_provider_repository = Arc::new(OAuthProviderRepository::new(db_pool.clone()));
-        let o_auth_provider_service = Arc::new(OAuthProviderService::with_repository(o_auth_provider_repository.clone()).with_guard(Arc::new(crate::application::service::o_auth_provider_service::OAuthProviderRowRules)));
+        let o_auth_provider_service = Arc::new(crate::application::service::build_o_auth_provider_service(o_auth_provider_repository.clone()));
 
         // UserOAuthLink service
         let user_o_auth_link_repository = Arc::new(UserOAuthLinkRepository::new(db_pool.clone()));
-        let user_o_auth_link_service = Arc::new(UserOAuthLinkService::with_repository(user_o_auth_link_repository.clone()).with_guard(Arc::new(crate::application::service::user_o_auth_link_service::UserOAuthLinkRowRules)));
+        let user_o_auth_link_service = Arc::new(crate::application::service::build_user_o_auth_link_service(user_o_auth_link_repository.clone()));
 
         // OrganizationPermission service
         let organization_permission_repository = Arc::new(OrganizationPermissionRepository::new(db_pool.clone()));
@@ -583,7 +583,7 @@ impl SapiensModuleBuilder {
 
         // PasswordResetToken service
         let password_reset_token_repository = Arc::new(PasswordResetTokenRepository::new(db_pool.clone()));
-        let password_reset_token_service = Arc::new(PasswordResetTokenService::with_repository(password_reset_token_repository.clone()).with_guard(Arc::new(crate::application::service::password_reset_token_service::PasswordResetTokenRowRules)));
+        let password_reset_token_service = Arc::new(crate::application::service::build_password_reset_token_service(password_reset_token_repository.clone()));
 
         // PasswordResetVerificationDetails service
         let password_reset_verification_details_repository = Arc::new(PasswordResetVerificationDetailsRepository::new(db_pool.clone()));
@@ -591,7 +591,7 @@ impl SapiensModuleBuilder {
 
         // Permission service
         let permission_repository = Arc::new(PermissionRepository::new(db_pool.clone()));
-        let permission_service = Arc::new(PermissionService::with_repository(permission_repository.clone()).with_guard(Arc::new(crate::application::service::permission_service::PermissionRowRules)));
+        let permission_service = Arc::new(crate::application::service::build_permission_service(permission_repository.clone()));
 
         // PermissionConflict service
         let permission_conflict_repository = Arc::new(PermissionConflictRepository::new(db_pool.clone()));
@@ -599,11 +599,11 @@ impl SapiensModuleBuilder {
 
         // ResourcePermission service
         let resource_permission_repository = Arc::new(ResourcePermissionRepository::new(db_pool.clone()));
-        let resource_permission_service = Arc::new(ResourcePermissionService::with_repository(resource_permission_repository.clone()).with_guard(Arc::new(crate::application::service::resource_permission_service::ResourcePermissionRowRules)));
+        let resource_permission_service = Arc::new(crate::application::service::build_resource_permission_service(resource_permission_repository.clone()));
 
         // Role service
         let role_repository = Arc::new(RoleRepository::new(db_pool.clone()));
-        let role_service = Arc::new(RoleService::with_repository(role_repository.clone()).with_guard(Arc::new(crate::application::service::role_service::RoleRowRules)));
+        let role_service = Arc::new(crate::application::service::build_role_service(role_repository.clone()));
 
         // RoleAssignment service
         let role_assignment_repository = Arc::new(RoleAssignmentRepository::new(db_pool.clone()));
@@ -615,19 +615,19 @@ impl SapiensModuleBuilder {
 
         // SAMLProvider service
         let saml_provider_repository = Arc::new(SAMLProviderRepository::new(db_pool.clone()));
-        let saml_provider_service = Arc::new(SAMLProviderService::with_repository(saml_provider_repository.clone()).with_guard(Arc::new(crate::application::service::saml_provider_service::SAMLProviderRowRules)));
+        let saml_provider_service = Arc::new(crate::application::service::build_saml_provider_service(saml_provider_repository.clone()));
 
         // SecurityEvent service
         let security_event_repository = Arc::new(SecurityEventRepository::new(db_pool.clone()));
-        let security_event_service = Arc::new(SecurityEventService::with_repository(security_event_repository.clone()).with_guard(Arc::new(crate::application::service::security_event_service::SecurityEventRowRules)));
+        let security_event_service = Arc::new(crate::application::service::build_security_event_service(security_event_repository.clone()));
 
         // Session service
         let session_repository = Arc::new(SessionRepository::new(db_pool.clone()));
-        let session_service = Arc::new(SessionService::with_repository(session_repository.clone()).with_guard(Arc::new(crate::application::service::session_service::SessionRowRules)));
+        let session_service = Arc::new(crate::application::service::build_session_service(session_repository.clone()));
 
         // SessionLimit service
         let session_limit_repository = Arc::new(SessionLimitRepository::new(db_pool.clone()));
-        let session_limit_service = Arc::new(SessionLimitService::with_repository(session_limit_repository.clone()).with_guard(Arc::new(crate::application::service::session_limit_service::SessionLimitRowRules)));
+        let session_limit_service = Arc::new(crate::application::service::build_session_limit_service(session_limit_repository.clone()));
 
         // SystemSettings service
         let system_settings_repository = Arc::new(SystemSettingsRepository::new(db_pool.clone()));
@@ -635,7 +635,7 @@ impl SapiensModuleBuilder {
 
         // TemporaryPermission service
         let temporary_permission_repository = Arc::new(TemporaryPermissionRepository::new(db_pool.clone()));
-        let temporary_permission_service = Arc::new(TemporaryPermissionService::with_repository(temporary_permission_repository.clone()).with_guard(Arc::new(crate::application::service::temporary_permission_service::TemporaryPermissionRowRules)));
+        let temporary_permission_service = Arc::new(crate::application::service::build_temporary_permission_service(temporary_permission_repository.clone()));
 
         // <<< CUSTOM: Typed UserDomainEvent bus — see the top of build(); the
         // binding is constructed before the first service that consumes it.
@@ -660,16 +660,21 @@ impl SapiensModuleBuilder {
                 user_domain_event_bus.clone(),
             )),
         )
-        .with_guard(Arc::new(crate::application::service::user_service::UserRowRules)));
+        .with_guard(Arc::new(crate::application::service::user_service::UserRowRules))
+        // The compiled triggers of the User hook file (ADR-0034) ride the same
+        // write transaction the lifecycle hook above stages on.
+        .with_write_hooks(Arc::new(crate::application::service::UserWriteHooks::new(Arc::new(
+            crate::application::triggers::UserTriggersImpl::default(),
+        )))));
         // >>> END CUSTOM
 
         // Profile service
         let profile_repository = Arc::new(ProfileRepository::new(db_pool.clone()));
-        let profile_service = Arc::new(ProfileService::with_repository(profile_repository.clone()).with_guard(Arc::new(crate::application::service::profile_service::ProfileRowRules)));
+        let profile_service = Arc::new(crate::application::service::build_profile_service(profile_repository.clone()));
 
         // UserPermission service
         let user_permission_repository = Arc::new(UserPermissionRepository::new(db_pool.clone()));
-        let user_permission_service = Arc::new(UserPermissionService::with_repository(user_permission_repository.clone()).with_guard(Arc::new(crate::application::service::user_permission_service::UserPermissionRowRules)));
+        let user_permission_service = Arc::new(crate::application::service::build_user_permission_service(user_permission_repository.clone()));
 
         // UserRole service
         let user_role_repository = Arc::new(UserRoleRepository::new(db_pool.clone()));
@@ -677,7 +682,7 @@ impl SapiensModuleBuilder {
 
         // UserSAMLLink service
         let user_saml_link_repository = Arc::new(UserSAMLLinkRepository::new(db_pool.clone()));
-        let user_saml_link_service = Arc::new(UserSAMLLinkService::with_repository(user_saml_link_repository.clone()).with_guard(Arc::new(crate::application::service::user_saml_link_service::UserSAMLLinkRowRules)));
+        let user_saml_link_service = Arc::new(crate::application::service::build_user_saml_link_service(user_saml_link_repository.clone()));
 
         // UserSettings service
         let user_settings_repository = Arc::new(UserSettingsRepository::new(db_pool.clone()));
@@ -685,15 +690,15 @@ impl SapiensModuleBuilder {
 
         // Workflow service
         let workflow_repository = Arc::new(WorkflowRepository::new(db_pool.clone()));
-        let workflow_service = Arc::new(WorkflowService::with_repository(workflow_repository.clone()).with_guard(Arc::new(crate::application::service::workflow_service::WorkflowRowRules)));
+        let workflow_service = Arc::new(crate::application::service::build_workflow_service(workflow_repository.clone()));
 
         // WorkflowStep service
         let workflow_step_repository = Arc::new(WorkflowStepRepository::new(db_pool.clone()));
-        let workflow_step_service = Arc::new(WorkflowStepService::with_repository(workflow_step_repository.clone()).with_guard(Arc::new(crate::application::service::workflow_step_service::WorkflowStepRowRules)));
+        let workflow_step_service = Arc::new(crate::application::service::build_workflow_step_service(workflow_step_repository.clone()));
 
         // WorkflowDefinition service
         let workflow_definition_repository = Arc::new(WorkflowDefinitionRepository::new(db_pool.clone()));
-        let workflow_definition_service = Arc::new(WorkflowDefinitionService::with_repository(workflow_definition_repository.clone()).with_guard(Arc::new(crate::application::service::workflow_definition_service::WorkflowDefinitionRowRules)));
+        let workflow_definition_service = Arc::new(crate::application::service::build_workflow_definition_service(workflow_definition_repository.clone()));
 
         // WorkflowAction service
         let workflow_action_repository = Arc::new(WorkflowActionRepository::new(db_pool.clone()));
@@ -701,11 +706,11 @@ impl SapiensModuleBuilder {
 
         // WorkflowExecution service
         let workflow_execution_repository = Arc::new(WorkflowExecutionRepository::new(db_pool.clone()));
-        let workflow_execution_service = Arc::new(WorkflowExecutionService::with_repository(workflow_execution_repository.clone()).with_guard(Arc::new(crate::application::service::workflow_execution_service::WorkflowExecutionRowRules)));
+        let workflow_execution_service = Arc::new(crate::application::service::build_workflow_execution_service(workflow_execution_repository.clone()));
 
         // WorkflowActionExecution service
         let workflow_action_execution_repository = Arc::new(WorkflowActionExecutionRepository::new(db_pool.clone()));
-        let workflow_action_execution_service = Arc::new(WorkflowActionExecutionService::with_repository(workflow_action_execution_repository.clone()).with_guard(Arc::new(crate::application::service::workflow_action_execution_service::WorkflowActionExecutionRowRules)));
+        let workflow_action_execution_service = Arc::new(crate::application::service::build_workflow_action_execution_service(workflow_action_execution_repository.clone()));
 
         // <<< CUSTOM: Initialize auth_service
         let jwt_config = crate::infrastructure::auth::jwt::JwtConfig::from_env();

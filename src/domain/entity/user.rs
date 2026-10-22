@@ -258,6 +258,9 @@ impl backbone_core::PersistentEntity for User {
     fn write_protected_fields() -> &'static [&'static str] {
         &["password_hash"]
     }
+    fn state_fields() -> &'static [&'static str] {
+        &["status"]
+    }
     fn entity_id(&self) -> String {
         self.id.to_string()
     }

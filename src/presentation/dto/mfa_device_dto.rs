@@ -61,26 +61,26 @@ pub struct CreateMFADeviceDto {
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "app_version")]
     pub app_version: Option<String>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "is_primary")]
+    #[serde(default, alias = "is_primary")]
     pub is_primary: bool,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "is_backup")]
+    #[serde(default, alias = "is_backup")]
     pub is_backup: bool,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "requires_verification")]
+    #[serde(default = "default_create_mfa_device_requires_verification", alias = "requires_verification")]
     pub requires_verification: bool,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "auto_approval_enabled")]
+    #[serde(default, alias = "auto_approval_enabled")]
     pub auto_approval_enabled: bool,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "trusted_duration_hours")]
+    #[serde(default = "default_create_mfa_device_trusted_duration_hours", alias = "trusted_duration_hours")]
     pub trusted_duration_hours: i32,
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
-    #[serde(alias = "enrolled_at")]
+    #[serde(default = "default_create_mfa_device_enrolled_at", alias = "enrolled_at")]
     pub enrolled_at: DateTime<Utc>,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "enrolled_by")]
     pub enrolled_by: Option<Uuid>,
-    #[serde(alias = "enrollment_method")]
+    #[serde(default = "default_create_mfa_device_enrollment_method", alias = "enrollment_method")]
     pub enrollment_method: EnrollmentMethod,
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
     #[serde(alias = "enrollment_ip")]
@@ -88,10 +88,10 @@ pub struct CreateMFADeviceDto {
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "enrollment_user_agent")]
     pub enrollment_user_agent: Option<String>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "verification_attempts")]
+    #[serde(default, alias = "verification_attempts")]
     pub verification_attempts: i32,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "backup_codes_generated")]
+    #[serde(default, alias = "backup_codes_generated")]
     pub backup_codes_generated: bool,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "verified_at")]
     pub verified_at: Option<DateTime<Utc>>,
@@ -100,13 +100,13 @@ pub struct CreateMFADeviceDto {
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "last_used_at")]
     pub last_used_at: Option<DateTime<Utc>>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "usage_count")]
+    #[serde(default, alias = "usage_count")]
     pub usage_count: i32,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "successful_verifications")]
+    #[serde(default, alias = "successful_verifications")]
     pub successful_verifications: i32,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "failed_verifications")]
+    #[serde(default, alias = "failed_verifications")]
     pub failed_verifications: i32,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "locked_at")]
     pub locked_at: Option<DateTime<Utc>>,
@@ -115,10 +115,26 @@ pub struct CreateMFADeviceDto {
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "lock_reason")]
     pub lock_reason: Option<String>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "risk_score")]
+    #[serde(default, alias = "risk_score")]
     pub risk_score: i32,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "backup_codes_data")]
     pub backup_codes_data: Option<serde_json::Value>,
+}
+
+fn default_create_mfa_device_requires_verification() -> bool {
+    true
+}
+
+fn default_create_mfa_device_trusted_duration_hours() -> i32 {
+    24
+}
+
+fn default_create_mfa_device_enrolled_at() -> DateTime<Utc> {
+    Utc::now()
+}
+
+fn default_create_mfa_device_enrollment_method() -> EnrollmentMethod {
+    EnrollmentMethod::SelfService
 }
 
 // =============================================================================
@@ -241,30 +257,30 @@ pub struct PatchMFADeviceDto {
     pub user_id: Option<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none", alias = "device_type")]
     pub device_type: Option<MFADeviceType>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "device_name")]
-    pub device_name: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "phone_number")]
-    pub phone_number: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "email_address")]
-    pub email_address: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "totp_secret")]
-    pub totp_secret: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub secret: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "hardware_key_id")]
-    pub hardware_key_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "push_token")]
-    pub push_token: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "device_fingerprint")]
-    pub device_fingerprint: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub manufacturer: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub model: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "operating_system")]
-    pub operating_system: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "app_version")]
-    pub app_version: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "device_name")]
+    pub device_name: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "phone_number")]
+    pub phone_number: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "email_address")]
+    pub email_address: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "totp_secret")]
+    pub totp_secret: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub secret: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "hardware_key_id")]
+    pub hardware_key_id: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "push_token")]
+    pub push_token: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "device_fingerprint")]
+    pub device_fingerprint: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub manufacturer: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub model: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "operating_system")]
+    pub operating_system: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "app_version")]
+    pub app_version: Option<Option<String>>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "is_primary")]
     pub is_primary: Option<bool>,
@@ -283,27 +299,27 @@ pub struct PatchMFADeviceDto {
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "enrolled_at")]
     pub enrolled_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "enrolled_by")]
-    pub enrolled_by: Option<Uuid>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "enrolled_by")]
+    pub enrolled_by: Option<Option<Uuid>>,
     #[serde(skip_serializing_if = "Option::is_none", alias = "enrollment_method")]
     pub enrollment_method: Option<EnrollmentMethod>,
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "enrollment_ip")]
     pub enrollment_ip: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "enrollment_user_agent")]
-    pub enrollment_user_agent: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "enrollment_user_agent")]
+    pub enrollment_user_agent: Option<Option<String>>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "verification_attempts")]
     pub verification_attempts: Option<i32>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "backup_codes_generated")]
     pub backup_codes_generated: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "verified_at")]
-    pub verified_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "last_used")]
-    pub last_used: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "last_used_at")]
-    pub last_used_at: Option<DateTime<Utc>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "verified_at")]
+    pub verified_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "last_used")]
+    pub last_used: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "last_used_at")]
+    pub last_used_at: Option<Option<DateTime<Utc>>>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "usage_count")]
     pub usage_count: Option<i32>,
@@ -313,19 +329,19 @@ pub struct PatchMFADeviceDto {
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "failed_verifications")]
     pub failed_verifications: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "locked_at")]
-    pub locked_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "locked_until")]
-    pub locked_until: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "lock_reason")]
-    pub lock_reason: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "locked_at")]
+    pub locked_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "locked_until")]
+    pub locked_until: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "lock_reason")]
+    pub lock_reason: Option<Option<String>>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "risk_score")]
     pub risk_score: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<MFADeviceStatus>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "backup_codes_data")]
-    pub backup_codes_data: Option<serde_json::Value>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "backup_codes_data")]
+    pub backup_codes_data: Option<Option<serde_json::Value>>,
 }
 
 impl PatchMFADeviceDto {
@@ -671,12 +687,4 @@ impl backbone_core::ApplyUpdateDto<UpdateMFADeviceDto> for MFADevice {
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to MFADevice here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

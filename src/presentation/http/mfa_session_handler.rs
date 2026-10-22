@@ -81,6 +81,13 @@ impl axum::response::IntoResponse for MFASessionError {
 // Route Configuration
 // =============================================================================
 
+/// The permissions this entity's generic routes require: `mfa_session:<action>` for `read`, `create`,
+/// `update`, `delete`, `restore` and `purge`, with any rename the schema's `requires:` declares.
+pub fn mfa_session_permissions() -> backbone_core::http::CrudPermissions {
+    backbone_core::http::CrudPermissions::new("mfa_session")
+        .in_module("sapiens")
+}
+
 /// Create Axum router with all 16 Backbone endpoints for MFASession.
 ///
 /// # Routes
@@ -110,21 +117,23 @@ impl axum::response::IntoResponse for MFASessionError {
 /// let router = create_mfa_session_routes(service);
 /// ```
 pub fn create_mfa_session_routes(service: Arc<MFASessionService>) -> Router {
-    BackboneCrudHandler::<MFASessionService, MFASession, CreateMFASessionDto, UpdateMFASessionDto, MFASessionResponseDto>::routes(
+    BackboneCrudHandler::<MFASessionService, MFASession, CreateMFASessionDto, UpdateMFASessionDto, MFASessionResponseDto>::routes_guarded(
         service,
         "/mfa_sessions",
+        mfa_session_permissions(),
     )
 }
 
 /// Create Axum router with only the read (GET) endpoints for MFASession.
 ///
-/// Safe for public, unauthenticated exposure (e.g., reference data).
+/// Each route requires the entity's `read` permission, so it needs an authenticated caller.
 /// Mutations must be served separately via `create_mfa_session_write_routes`,
 /// typically wrapped in an auth middleware layer.
 pub fn create_mfa_session_read_routes(service: Arc<MFASessionService>) -> Router {
-    BackboneCrudHandler::<MFASessionService, MFASession, CreateMFASessionDto, UpdateMFASessionDto, MFASessionResponseDto>::read_routes(
+    BackboneCrudHandler::<MFASessionService, MFASession, CreateMFASessionDto, UpdateMFASessionDto, MFASessionResponseDto>::read_routes_guarded(
         service,
         "/mfa_sessions",
+        mfa_session_permissions(),
     )
 }
 
@@ -140,9 +149,10 @@ pub fn create_mfa_session_read_routes(service: Arc<MFASessionService>) -> Router
 /// service (e.g. a command router over its domain engine), serve THAT instead
 /// for any mutation that must respect domain rules.
 pub fn create_mfa_session_write_routes(service: Arc<MFASessionService>) -> Router {
-    BackboneCrudHandler::<MFASessionService, MFASession, CreateMFASessionDto, UpdateMFASessionDto, MFASessionResponseDto>::write_routes(
+    BackboneCrudHandler::<MFASessionService, MFASession, CreateMFASessionDto, UpdateMFASessionDto, MFASessionResponseDto>::write_routes_guarded(
         service,
         "/mfa_sessions",
+        mfa_session_permissions(),
     )
 }
 

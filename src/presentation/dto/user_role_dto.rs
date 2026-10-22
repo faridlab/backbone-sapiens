@@ -35,10 +35,14 @@ pub struct CreateUserRoleDto {
     #[serde(alias = "role_id")]
     pub role_id: Uuid,
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
-    #[serde(alias = "assigned_at")]
+    #[serde(default = "default_create_user_role_assigned_at", alias = "assigned_at")]
     pub assigned_at: DateTime<Utc>,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "assigned_by")]
     pub assigned_by: Option<Uuid>,
+}
+
+fn default_create_user_role_assigned_at() -> DateTime<Utc> {
+    Utc::now()
 }
 
 // =============================================================================
@@ -87,8 +91,8 @@ pub struct PatchUserRoleDto {
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "assigned_at")]
     pub assigned_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "assigned_by")]
-    pub assigned_by: Option<Uuid>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "assigned_by")]
+    pub assigned_by: Option<Option<Uuid>>,
 }
 
 impl PatchUserRoleDto {
@@ -253,12 +257,4 @@ impl backbone_core::ApplyUpdateDto<UpdateUserRoleDto> for UserRole {
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to UserRole here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

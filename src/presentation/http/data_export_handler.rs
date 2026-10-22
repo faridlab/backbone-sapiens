@@ -106,6 +106,13 @@ pub mod data_export_errors {
 // Route Configuration
 // =============================================================================
 
+/// The permissions this entity's generic routes require: `data_export:<action>` for `read`, `create`,
+/// `update`, `delete`, `restore` and `purge`, with any rename the schema's `requires:` declares.
+pub fn data_export_permissions() -> backbone_core::http::CrudPermissions {
+    backbone_core::http::CrudPermissions::new("data_export")
+        .in_module("sapiens")
+}
+
 /// Create Axum router with all 16 Backbone endpoints for DataExport.
 ///
 /// # Routes
@@ -135,21 +142,23 @@ pub mod data_export_errors {
 /// let router = create_data_export_routes(service);
 /// ```
 pub fn create_data_export_routes(service: Arc<DataExportService>) -> Router {
-    BackboneCrudHandler::<DataExportService, DataExport, CreateDataExportDto, UpdateDataExportDto, DataExportResponseDto>::routes(
+    BackboneCrudHandler::<DataExportService, DataExport, CreateDataExportDto, UpdateDataExportDto, DataExportResponseDto>::routes_guarded(
         service,
         "/data_exports",
+        data_export_permissions(),
     )
 }
 
 /// Create Axum router with only the read (GET) endpoints for DataExport.
 ///
-/// Safe for public, unauthenticated exposure (e.g., reference data).
+/// Each route requires the entity's `read` permission, so it needs an authenticated caller.
 /// Mutations must be served separately via `create_data_export_write_routes`,
 /// typically wrapped in an auth middleware layer.
 pub fn create_data_export_read_routes(service: Arc<DataExportService>) -> Router {
-    BackboneCrudHandler::<DataExportService, DataExport, CreateDataExportDto, UpdateDataExportDto, DataExportResponseDto>::read_routes(
+    BackboneCrudHandler::<DataExportService, DataExport, CreateDataExportDto, UpdateDataExportDto, DataExportResponseDto>::read_routes_guarded(
         service,
         "/data_exports",
+        data_export_permissions(),
     )
 }
 
@@ -165,9 +174,10 @@ pub fn create_data_export_read_routes(service: Arc<DataExportService>) -> Router
 /// service (e.g. a command router over its domain engine), serve THAT instead
 /// for any mutation that must respect domain rules.
 pub fn create_data_export_write_routes(service: Arc<DataExportService>) -> Router {
-    BackboneCrudHandler::<DataExportService, DataExport, CreateDataExportDto, UpdateDataExportDto, DataExportResponseDto>::write_routes(
+    BackboneCrudHandler::<DataExportService, DataExport, CreateDataExportDto, UpdateDataExportDto, DataExportResponseDto>::write_routes_guarded(
         service,
         "/data_exports",
+        data_export_permissions(),
     )
 }
 
@@ -224,33 +234,28 @@ pub async fn start_processing_transition(
     axum::extract::State(service): axum::extract::State<Arc<DataExportService>>,
     axum::extract::Path(id): axum::extract::Path<String>,
     auth: Option<axum::Extension<AuthContext>>,
+    waiver: Option<axum::Extension<backbone_auth::PermissionWaiver>>,
 ) -> impl axum::response::IntoResponse {
     use axum::{http::StatusCode, Json};
+
+    // Check permission
+    let Some(axum::Extension(auth)) = auth else {
+        return backbone_core::http::unauthenticated_refusal::<DataExportResponseDto>();
+    };
+    if waiver.is_none() {
+        let allowed_roles = DataExportTransition::StartProcessing.allowed_roles();
+        let has_role = auth.roles.iter().any(|r| allowed_roles.contains(&r.as_str()));
+        if let (false, Err(refused)) = (has_role, auth.require_with("data_export:start_processing", &["sapiens:start_processing"])) {
+            return backbone_core::http::permission_refusal::<DataExportResponseDto>(&refused);
+        }
+    }
 
     // Get current entity
     let entity = match service.get_by_id(&id).await {
         Ok(Some(e)) => e,
         Ok(None) => return (StatusCode::NOT_FOUND, Json(ApiResponse::<DataExportResponseDto>::not_found("DataExport", &id))),
-        Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, Json(ApiResponse::<DataExportResponseDto>::error(e.to_string()))),
+        Err(e) => return backbone_core::http::service_error_response::<DataExportResponseDto>(&e),
     };
-
-    // Check permission
-    let Some(axum::Extension(auth)) = auth else {
-        return (StatusCode::UNAUTHORIZED, Json(ApiResponse::<DataExportResponseDto>::error("A transition needs an authenticated caller")));
-    };
-    {
-        let allowed_roles = DataExportTransition::StartProcessing.allowed_roles();
-        let granted = |required: &str| auth.permissions.iter().any(|p| {
-            let (have, want): (Vec<&str>, Vec<&str>) = (p.split(':').collect(), required.split(':').collect());
-            have.iter().enumerate().all(|(i, h)| *h == "*" || want.get(i) == Some(h))
-                && (have.len() == want.len() || (have.len() < want.len() && have.last() == Some(&"*")))
-        });
-        let has_specific_perm = granted("data_export:transition:start_processing");
-        let has_role = auth.roles.iter().any(|r| allowed_roles.contains(&r.as_str()));
-        if !has_specific_perm && !has_role {
-            return (StatusCode::FORBIDDEN, Json(ApiResponse::<DataExportResponseDto>::error("start_processing needs data_export:transition:start_processing or one of the roles system")));
-        }
-    }
 
     // Create state machine from entity's actual status and validate transition
     let current_state: DataExportState = match entity.status.to_string().parse() {
@@ -259,7 +264,11 @@ pub async fn start_processing_transition(
     };
     let sm = DataExportStateMachine::from_state(current_state);
     if !sm.can_transition(DataExportTransition::StartProcessing) {
-        return (StatusCode::BAD_REQUEST, Json(ApiResponse::<DataExportResponseDto>::error("Transition not allowed from current state")));
+        let refusal = backbone_core::service::ServiceError::Violations(vec![backbone_core::Violation::new("status", "transition_not_allowed", "start_processing is not allowed from the current state")
+            .with_param("transition", "start_processing")
+            .with_param("from", serde_json::to_value(&entity.status).unwrap_or_default())
+            .with_param("to", "processing")]);
+        return backbone_core::http::service_error_response::<DataExportResponseDto>(&refusal);
     }
 
     // Apply transition via partial update
@@ -272,7 +281,7 @@ pub async fn start_processing_transition(
             (StatusCode::OK, Json(ApiResponse::ok(response)))
         }
         Ok(None) => (StatusCode::NOT_FOUND, Json(ApiResponse::<DataExportResponseDto>::not_found("DataExport", &id))),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(ApiResponse::<DataExportResponseDto>::error(e.to_string()))),
+        Err(e) => backbone_core::http::service_error_response::<DataExportResponseDto>(&e),
     }
 }
 
@@ -283,33 +292,28 @@ pub async fn complete_transition(
     axum::extract::State(service): axum::extract::State<Arc<DataExportService>>,
     axum::extract::Path(id): axum::extract::Path<String>,
     auth: Option<axum::Extension<AuthContext>>,
+    waiver: Option<axum::Extension<backbone_auth::PermissionWaiver>>,
 ) -> impl axum::response::IntoResponse {
     use axum::{http::StatusCode, Json};
+
+    // Check permission
+    let Some(axum::Extension(auth)) = auth else {
+        return backbone_core::http::unauthenticated_refusal::<DataExportResponseDto>();
+    };
+    if waiver.is_none() {
+        let allowed_roles = DataExportTransition::Complete.allowed_roles();
+        let has_role = auth.roles.iter().any(|r| allowed_roles.contains(&r.as_str()));
+        if let (false, Err(refused)) = (has_role, auth.require_with("data_export:complete", &["sapiens:complete"])) {
+            return backbone_core::http::permission_refusal::<DataExportResponseDto>(&refused);
+        }
+    }
 
     // Get current entity
     let entity = match service.get_by_id(&id).await {
         Ok(Some(e)) => e,
         Ok(None) => return (StatusCode::NOT_FOUND, Json(ApiResponse::<DataExportResponseDto>::not_found("DataExport", &id))),
-        Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, Json(ApiResponse::<DataExportResponseDto>::error(e.to_string()))),
+        Err(e) => return backbone_core::http::service_error_response::<DataExportResponseDto>(&e),
     };
-
-    // Check permission
-    let Some(axum::Extension(auth)) = auth else {
-        return (StatusCode::UNAUTHORIZED, Json(ApiResponse::<DataExportResponseDto>::error("A transition needs an authenticated caller")));
-    };
-    {
-        let allowed_roles = DataExportTransition::Complete.allowed_roles();
-        let granted = |required: &str| auth.permissions.iter().any(|p| {
-            let (have, want): (Vec<&str>, Vec<&str>) = (p.split(':').collect(), required.split(':').collect());
-            have.iter().enumerate().all(|(i, h)| *h == "*" || want.get(i) == Some(h))
-                && (have.len() == want.len() || (have.len() < want.len() && have.last() == Some(&"*")))
-        });
-        let has_specific_perm = granted("data_export:transition:complete");
-        let has_role = auth.roles.iter().any(|r| allowed_roles.contains(&r.as_str()));
-        if !has_specific_perm && !has_role {
-            return (StatusCode::FORBIDDEN, Json(ApiResponse::<DataExportResponseDto>::error("complete needs data_export:transition:complete or one of the roles system")));
-        }
-    }
 
     // Create state machine from entity's actual status and validate transition
     let current_state: DataExportState = match entity.status.to_string().parse() {
@@ -318,7 +322,11 @@ pub async fn complete_transition(
     };
     let sm = DataExportStateMachine::from_state(current_state);
     if !sm.can_transition(DataExportTransition::Complete) {
-        return (StatusCode::BAD_REQUEST, Json(ApiResponse::<DataExportResponseDto>::error("Transition not allowed from current state")));
+        let refusal = backbone_core::service::ServiceError::Violations(vec![backbone_core::Violation::new("status", "transition_not_allowed", "complete is not allowed from the current state")
+            .with_param("transition", "complete")
+            .with_param("from", serde_json::to_value(&entity.status).unwrap_or_default())
+            .with_param("to", "completed")]);
+        return backbone_core::http::service_error_response::<DataExportResponseDto>(&refusal);
     }
 
     // Apply transition via partial update
@@ -331,7 +339,7 @@ pub async fn complete_transition(
             (StatusCode::OK, Json(ApiResponse::ok(response)))
         }
         Ok(None) => (StatusCode::NOT_FOUND, Json(ApiResponse::<DataExportResponseDto>::not_found("DataExport", &id))),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(ApiResponse::<DataExportResponseDto>::error(e.to_string()))),
+        Err(e) => backbone_core::http::service_error_response::<DataExportResponseDto>(&e),
     }
 }
 
@@ -342,33 +350,28 @@ pub async fn fail_transition(
     axum::extract::State(service): axum::extract::State<Arc<DataExportService>>,
     axum::extract::Path(id): axum::extract::Path<String>,
     auth: Option<axum::Extension<AuthContext>>,
+    waiver: Option<axum::Extension<backbone_auth::PermissionWaiver>>,
 ) -> impl axum::response::IntoResponse {
     use axum::{http::StatusCode, Json};
+
+    // Check permission
+    let Some(axum::Extension(auth)) = auth else {
+        return backbone_core::http::unauthenticated_refusal::<DataExportResponseDto>();
+    };
+    if waiver.is_none() {
+        let allowed_roles = DataExportTransition::Fail.allowed_roles();
+        let has_role = auth.roles.iter().any(|r| allowed_roles.contains(&r.as_str()));
+        if let (false, Err(refused)) = (has_role, auth.require_with("data_export:fail", &["sapiens:fail"])) {
+            return backbone_core::http::permission_refusal::<DataExportResponseDto>(&refused);
+        }
+    }
 
     // Get current entity
     let entity = match service.get_by_id(&id).await {
         Ok(Some(e)) => e,
         Ok(None) => return (StatusCode::NOT_FOUND, Json(ApiResponse::<DataExportResponseDto>::not_found("DataExport", &id))),
-        Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, Json(ApiResponse::<DataExportResponseDto>::error(e.to_string()))),
+        Err(e) => return backbone_core::http::service_error_response::<DataExportResponseDto>(&e),
     };
-
-    // Check permission
-    let Some(axum::Extension(auth)) = auth else {
-        return (StatusCode::UNAUTHORIZED, Json(ApiResponse::<DataExportResponseDto>::error("A transition needs an authenticated caller")));
-    };
-    {
-        let allowed_roles = DataExportTransition::Fail.allowed_roles();
-        let granted = |required: &str| auth.permissions.iter().any(|p| {
-            let (have, want): (Vec<&str>, Vec<&str>) = (p.split(':').collect(), required.split(':').collect());
-            have.iter().enumerate().all(|(i, h)| *h == "*" || want.get(i) == Some(h))
-                && (have.len() == want.len() || (have.len() < want.len() && have.last() == Some(&"*")))
-        });
-        let has_specific_perm = granted("data_export:transition:fail");
-        let has_role = auth.roles.iter().any(|r| allowed_roles.contains(&r.as_str()));
-        if !has_specific_perm && !has_role {
-            return (StatusCode::FORBIDDEN, Json(ApiResponse::<DataExportResponseDto>::error("fail needs data_export:transition:fail or one of the roles system")));
-        }
-    }
 
     // Create state machine from entity's actual status and validate transition
     let current_state: DataExportState = match entity.status.to_string().parse() {
@@ -377,7 +380,11 @@ pub async fn fail_transition(
     };
     let sm = DataExportStateMachine::from_state(current_state);
     if !sm.can_transition(DataExportTransition::Fail) {
-        return (StatusCode::BAD_REQUEST, Json(ApiResponse::<DataExportResponseDto>::error("Transition not allowed from current state")));
+        let refusal = backbone_core::service::ServiceError::Violations(vec![backbone_core::Violation::new("status", "transition_not_allowed", "fail is not allowed from the current state")
+            .with_param("transition", "fail")
+            .with_param("from", serde_json::to_value(&entity.status).unwrap_or_default())
+            .with_param("to", "failed")]);
+        return backbone_core::http::service_error_response::<DataExportResponseDto>(&refusal);
     }
 
     // Apply transition via partial update
@@ -390,7 +397,7 @@ pub async fn fail_transition(
             (StatusCode::OK, Json(ApiResponse::ok(response)))
         }
         Ok(None) => (StatusCode::NOT_FOUND, Json(ApiResponse::<DataExportResponseDto>::not_found("DataExport", &id))),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(ApiResponse::<DataExportResponseDto>::error(e.to_string()))),
+        Err(e) => backbone_core::http::service_error_response::<DataExportResponseDto>(&e),
     }
 }
 
@@ -401,33 +408,28 @@ pub async fn expire_transition(
     axum::extract::State(service): axum::extract::State<Arc<DataExportService>>,
     axum::extract::Path(id): axum::extract::Path<String>,
     auth: Option<axum::Extension<AuthContext>>,
+    waiver: Option<axum::Extension<backbone_auth::PermissionWaiver>>,
 ) -> impl axum::response::IntoResponse {
     use axum::{http::StatusCode, Json};
+
+    // Check permission
+    let Some(axum::Extension(auth)) = auth else {
+        return backbone_core::http::unauthenticated_refusal::<DataExportResponseDto>();
+    };
+    if waiver.is_none() {
+        let allowed_roles = DataExportTransition::Expire.allowed_roles();
+        let has_role = auth.roles.iter().any(|r| allowed_roles.contains(&r.as_str()));
+        if let (false, Err(refused)) = (has_role, auth.require_with("data_export:expire", &["sapiens:expire"])) {
+            return backbone_core::http::permission_refusal::<DataExportResponseDto>(&refused);
+        }
+    }
 
     // Get current entity
     let entity = match service.get_by_id(&id).await {
         Ok(Some(e)) => e,
         Ok(None) => return (StatusCode::NOT_FOUND, Json(ApiResponse::<DataExportResponseDto>::not_found("DataExport", &id))),
-        Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, Json(ApiResponse::<DataExportResponseDto>::error(e.to_string()))),
+        Err(e) => return backbone_core::http::service_error_response::<DataExportResponseDto>(&e),
     };
-
-    // Check permission
-    let Some(axum::Extension(auth)) = auth else {
-        return (StatusCode::UNAUTHORIZED, Json(ApiResponse::<DataExportResponseDto>::error("A transition needs an authenticated caller")));
-    };
-    {
-        let allowed_roles = DataExportTransition::Expire.allowed_roles();
-        let granted = |required: &str| auth.permissions.iter().any(|p| {
-            let (have, want): (Vec<&str>, Vec<&str>) = (p.split(':').collect(), required.split(':').collect());
-            have.iter().enumerate().all(|(i, h)| *h == "*" || want.get(i) == Some(h))
-                && (have.len() == want.len() || (have.len() < want.len() && have.last() == Some(&"*")))
-        });
-        let has_specific_perm = granted("data_export:transition:expire");
-        let has_role = auth.roles.iter().any(|r| allowed_roles.contains(&r.as_str()));
-        if !has_specific_perm && !has_role {
-            return (StatusCode::FORBIDDEN, Json(ApiResponse::<DataExportResponseDto>::error("expire needs data_export:transition:expire or one of the roles system")));
-        }
-    }
 
     // Create state machine from entity's actual status and validate transition
     let current_state: DataExportState = match entity.status.to_string().parse() {
@@ -436,7 +438,11 @@ pub async fn expire_transition(
     };
     let sm = DataExportStateMachine::from_state(current_state);
     if !sm.can_transition(DataExportTransition::Expire) {
-        return (StatusCode::BAD_REQUEST, Json(ApiResponse::<DataExportResponseDto>::error("Transition not allowed from current state")));
+        let refusal = backbone_core::service::ServiceError::Violations(vec![backbone_core::Violation::new("status", "transition_not_allowed", "expire is not allowed from the current state")
+            .with_param("transition", "expire")
+            .with_param("from", serde_json::to_value(&entity.status).unwrap_or_default())
+            .with_param("to", "expired")]);
+        return backbone_core::http::service_error_response::<DataExportResponseDto>(&refusal);
     }
 
     // Guard `expires_at <= now()` not compiled (reads the writer, the time or the row before the write); the transition is not checked against it.
@@ -450,7 +456,7 @@ pub async fn expire_transition(
             (StatusCode::OK, Json(ApiResponse::ok(response)))
         }
         Ok(None) => (StatusCode::NOT_FOUND, Json(ApiResponse::<DataExportResponseDto>::not_found("DataExport", &id))),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(ApiResponse::<DataExportResponseDto>::error(e.to_string()))),
+        Err(e) => backbone_core::http::service_error_response::<DataExportResponseDto>(&e),
     }
 }
 
@@ -464,5 +470,6 @@ pub fn create_data_export_transition_routes(service: Arc<DataExportService>) -> 
         .route("/data_exports/:id/transitions/fail", post(fail_transition))
         .route("/data_exports/:id/transitions/expire", post(expire_transition))
         .with_state(service)
+        .layer(axum::middleware::from_fn(backbone_core::http::correlation_middleware))
 }
 

@@ -261,6 +261,14 @@ impl super::Entity for NotificationLog {
 }
 
 impl backbone_core::PersistentEntity for NotificationLog {
+    fn references() -> &'static [backbone_core::Reference] {
+        const REFERENCES: &[backbone_core::Reference] = &[
+            backbone_core::Reference::new("notification_id", "sapiens.notifications", "id"),
+            backbone_core::Reference::new("template_id", "sapiens.notification_templates", "id"),
+            backbone_core::Reference::new("recipient_id", "users", "id"),
+        ];
+        REFERENCES
+    }
     fn entity_id(&self) -> String {
         self.id.to_string()
     }

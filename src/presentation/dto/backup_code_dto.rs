@@ -41,7 +41,7 @@ pub struct CreateBackupCodeDto {
     #[serde(alias = "code_index")]
     pub code_index: i32,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "is_used")]
+    #[serde(default, alias = "is_used")]
     pub is_used: bool,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "used_at")]
     pub used_at: Option<DateTime<Utc>>,
@@ -119,12 +119,12 @@ pub struct PatchBackupCodeDto {
     #[cfg_attr(feature = "openapi", schema(example = true))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "is_used")]
     pub is_used: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "used_at")]
-    pub used_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "used_ip")]
-    pub used_ip: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "used_user_agent")]
-    pub used_user_agent: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "used_at")]
+    pub used_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "used_ip")]
+    pub used_ip: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "used_user_agent")]
+    pub used_user_agent: Option<Option<String>>,
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "expires_at")]
     pub expires_at: Option<DateTime<Utc>>,
@@ -320,12 +320,4 @@ impl backbone_core::ApplyUpdateDto<UpdateBackupCodeDto> for BackupCode {
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to BackupCode here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

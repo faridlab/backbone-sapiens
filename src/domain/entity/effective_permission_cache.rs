@@ -212,6 +212,12 @@ impl super::Entity for EffectivePermissionCache {
 }
 
 impl backbone_core::PersistentEntity for EffectivePermissionCache {
+    fn references() -> &'static [backbone_core::Reference] {
+        const REFERENCES: &[backbone_core::Reference] = &[
+            backbone_core::Reference::new("user_id", "users", "id"),
+        ];
+        REFERENCES
+    }
     fn entity_id(&self) -> String {
         self.id.to_string()
     }

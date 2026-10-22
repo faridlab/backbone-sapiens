@@ -103,20 +103,20 @@ pub struct PatchProfileDto {
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "first_name")]
     pub first_name: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "middle_name")]
-    pub middle_name: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "last_name")]
-    pub last_name: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub dob: Option<NaiveDate>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub pob: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub gender: Option<Gender>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "phone_number")]
-    pub phone_number: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "profile_picture_url")]
-    pub profile_picture_url: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "middle_name")]
+    pub middle_name: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "last_name")]
+    pub last_name: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub dob: Option<Option<NaiveDate>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub pob: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub gender: Option<Option<Gender>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "phone_number")]
+    pub phone_number: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "profile_picture_url")]
+    pub profile_picture_url: Option<Option<String>>,
 }
 
 impl PatchProfileDto {
@@ -300,12 +300,4 @@ impl backbone_core::ApplyUpdateDto<UpdateProfileDto> for Profile {
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to Profile here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

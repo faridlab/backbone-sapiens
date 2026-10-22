@@ -102,31 +102,31 @@ pub struct UpdateSecurityEventDto {
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PatchSecurityEventDto {
-    #[serde(skip_serializing_if = "Option::is_none", alias = "user_id")]
-    pub user_id: Option<Uuid>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "session_id")]
-    pub session_id: Option<Uuid>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "user_id")]
+    pub user_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "session_id")]
+    pub session_id: Option<Option<Uuid>>,
     #[serde(skip_serializing_if = "Option::is_none", alias = "event_type")]
     pub event_type: Option<SecurityEventType>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub severity: Option<SecurityEventSeverity>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "ip_address")]
-    pub ip_address: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "user_agent")]
-    pub user_agent: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub details: Option<serde_json::Value>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "ip_address")]
+    pub ip_address: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "user_agent")]
+    pub user_agent: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub description: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub details: Option<Option<serde_json::Value>>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resolved: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "resolved_at")]
-    pub resolved_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "resolved_by_user_id")]
-    pub resolved_by_user_id: Option<Uuid>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "resolution_notes")]
-    pub resolution_notes: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "resolved_at")]
+    pub resolved_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "resolved_by_user_id")]
+    pub resolved_by_user_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "resolution_notes")]
+    pub resolution_notes: Option<Option<String>>,
 }
 
 impl PatchSecurityEventDto {
@@ -329,12 +329,4 @@ impl backbone_core::ApplyUpdateDto<UpdateSecurityEventDto> for SecurityEvent {
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to SecurityEvent here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

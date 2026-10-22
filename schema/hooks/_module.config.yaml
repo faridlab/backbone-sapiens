@@ -140,36 +140,43 @@ events:
 
   # Profile events
   ProfileCreatedEvent:
+    aggregate: Profile
     fields:
       user_id: uuid
 
   ProfileUpdatedEvent:
+    aggregate: Profile
     fields:
       user_id: uuid
       updated_fields: string[]
 
   ProfileDeletedEvent:
+    aggregate: Profile
     fields:
       user_id: uuid
 
   # Role events
   RoleCreatedEvent:
+    aggregate: Role
     fields:
       role_id: uuid
       name: string
 
   RoleUpdatedEvent:
+    aggregate: Role
     fields:
       role_id: uuid
       name: string
       updated_fields: string[]
 
   RoleDeletedEvent:
+    aggregate: Role
     fields:
       role_id: uuid
       name: string
 
   RoleAssigned:
+    aggregate: UserRole
     fields:
       user_id: uuid
       role_id: uuid
@@ -177,6 +184,7 @@ events:
 
   # Permission events
   PermissionCreatedEvent:
+    aggregate: Permission
     fields:
       permission_id: uuid
       name: string
@@ -184,12 +192,14 @@ events:
       action: string
 
   PermissionDeletedEvent:
+    aggregate: Permission
     fields:
       permission_id: uuid
       name: string
 
   # Session events
   SessionCreatedEvent:
+    aggregate: Session
     fields:
       session_id: uuid
       user_id: uuid
@@ -230,6 +240,7 @@ events:
 
   # v2.0 Security Event events
   SecurityEventCreatedEvent:
+    aggregate: SecurityEvent
     fields:
       event_id: uuid
       event_type: string
@@ -241,6 +252,7 @@ events:
 
   # v2.0 SAML events
   SAMLProviderCreatedEvent:
+    aggregate: SAMLProvider
     fields:
       provider_id: uuid
       provider_name: string

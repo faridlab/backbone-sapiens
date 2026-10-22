@@ -80,6 +80,13 @@ impl axum::response::IntoResponse for PasswordExpirationSettingsError {
 // Route Configuration
 // =============================================================================
 
+/// The permissions this entity's generic routes require: `password_expiration_settings:<action>` for `read`, `create`,
+/// `update`, `delete`, `restore` and `purge`, with any rename the schema's `requires:` declares.
+pub fn password_expiration_settings_permissions() -> backbone_core::http::CrudPermissions {
+    backbone_core::http::CrudPermissions::new("password_expiration_settings")
+        .in_module("sapiens")
+}
+
 /// Create Axum router with all 16 Backbone endpoints for PasswordExpirationSettings.
 ///
 /// # Routes
@@ -109,21 +116,23 @@ impl axum::response::IntoResponse for PasswordExpirationSettingsError {
 /// let router = create_password_expiration_settings_routes(service);
 /// ```
 pub fn create_password_expiration_settings_routes(service: Arc<PasswordExpirationSettingsService>) -> Router {
-    BackboneCrudHandler::<PasswordExpirationSettingsService, PasswordExpirationSettings, CreatePasswordExpirationSettingsDto, UpdatePasswordExpirationSettingsDto, PasswordExpirationSettingsResponseDto>::routes(
+    BackboneCrudHandler::<PasswordExpirationSettingsService, PasswordExpirationSettings, CreatePasswordExpirationSettingsDto, UpdatePasswordExpirationSettingsDto, PasswordExpirationSettingsResponseDto>::routes_guarded(
         service,
         "/password_expiration_settingses",
+        password_expiration_settings_permissions(),
     )
 }
 
 /// Create Axum router with only the read (GET) endpoints for PasswordExpirationSettings.
 ///
-/// Safe for public, unauthenticated exposure (e.g., reference data).
+/// Each route requires the entity's `read` permission, so it needs an authenticated caller.
 /// Mutations must be served separately via `create_password_expiration_settings_write_routes`,
 /// typically wrapped in an auth middleware layer.
 pub fn create_password_expiration_settings_read_routes(service: Arc<PasswordExpirationSettingsService>) -> Router {
-    BackboneCrudHandler::<PasswordExpirationSettingsService, PasswordExpirationSettings, CreatePasswordExpirationSettingsDto, UpdatePasswordExpirationSettingsDto, PasswordExpirationSettingsResponseDto>::read_routes(
+    BackboneCrudHandler::<PasswordExpirationSettingsService, PasswordExpirationSettings, CreatePasswordExpirationSettingsDto, UpdatePasswordExpirationSettingsDto, PasswordExpirationSettingsResponseDto>::read_routes_guarded(
         service,
         "/password_expiration_settingses",
+        password_expiration_settings_permissions(),
     )
 }
 
@@ -139,9 +148,10 @@ pub fn create_password_expiration_settings_read_routes(service: Arc<PasswordExpi
 /// service (e.g. a command router over its domain engine), serve THAT instead
 /// for any mutation that must respect domain rules.
 pub fn create_password_expiration_settings_write_routes(service: Arc<PasswordExpirationSettingsService>) -> Router {
-    BackboneCrudHandler::<PasswordExpirationSettingsService, PasswordExpirationSettings, CreatePasswordExpirationSettingsDto, UpdatePasswordExpirationSettingsDto, PasswordExpirationSettingsResponseDto>::write_routes(
+    BackboneCrudHandler::<PasswordExpirationSettingsService, PasswordExpirationSettings, CreatePasswordExpirationSettingsDto, UpdatePasswordExpirationSettingsDto, PasswordExpirationSettingsResponseDto>::write_routes_guarded(
         service,
         "/password_expiration_settingses",
+        password_expiration_settings_permissions(),
     )
 }
 

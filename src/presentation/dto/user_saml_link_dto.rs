@@ -41,15 +41,23 @@ pub struct CreateUserSAMLLinkDto {
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "session_index")]
     pub session_index: Option<String>,
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
-    #[serde(alias = "first_login_at")]
+    #[serde(default = "default_create_user_saml_link_first_login_at", alias = "first_login_at")]
     pub first_login_at: DateTime<Utc>,
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
-    #[serde(alias = "last_login_at")]
+    #[serde(default = "default_create_user_saml_link_last_login_at", alias = "last_login_at")]
     pub last_login_at: DateTime<Utc>,
     pub attributes: serde_json::Value,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "is_primary")]
+    #[serde(default, alias = "is_primary")]
     pub is_primary: bool,
+}
+
+fn default_create_user_saml_link_first_login_at() -> DateTime<Utc> {
+    Utc::now()
+}
+
+fn default_create_user_saml_link_last_login_at() -> DateTime<Utc> {
+    Utc::now()
 }
 
 // =============================================================================
@@ -109,8 +117,8 @@ pub struct PatchUserSAMLLinkDto {
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "name_id")]
     pub name_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "session_index")]
-    pub session_index: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "session_index")]
+    pub session_index: Option<Option<String>>,
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "first_login_at")]
     pub first_login_at: Option<DateTime<Utc>>,
@@ -316,12 +324,4 @@ impl backbone_core::ApplyUpdateDto<UpdateUserSAMLLinkDto> for UserSAMLLink {
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to UserSAMLLink here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

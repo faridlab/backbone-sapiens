@@ -37,7 +37,7 @@ pub struct CreateDataExportDto {
     #[serde(alias = "requested_by")]
     pub requested_by: Uuid,
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
-    #[serde(alias = "requested_at")]
+    #[serde(default = "default_create_data_export_requested_at", alias = "requested_at")]
     pub requested_at: DateTime<Utc>,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "file_path")]
     pub file_path: Option<String>,
@@ -50,9 +50,18 @@ pub struct CreateDataExportDto {
     pub completed_at: Option<DateTime<Utc>>,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "record_count")]
     pub record_count: Option<i32>,
+    #[serde(default = "default_create_data_export_format")]
     pub format: DataExportFormat,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub justification: Option<String>,
+}
+
+fn default_create_data_export_requested_at() -> DateTime<Utc> {
+    Utc::now()
+}
+
+fn default_create_data_export_format() -> DataExportFormat {
+    DataExportFormat::Json
 }
 
 // =============================================================================
@@ -116,21 +125,21 @@ pub struct PatchDataExportDto {
     pub requested_at: Option<DateTime<Utc>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<DataExportStatus>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "file_path")]
-    pub file_path: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "file_url")]
-    pub file_url: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "file_path")]
+    pub file_path: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "file_url")]
+    pub file_url: Option<Option<String>>,
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "expires_at")]
     pub expires_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "completed_at")]
-    pub completed_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "record_count")]
-    pub record_count: Option<i32>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "completed_at")]
+    pub completed_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "record_count")]
+    pub record_count: Option<Option<i32>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub format: Option<DataExportFormat>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub justification: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub justification: Option<Option<String>>,
 }
 
 impl PatchDataExportDto {
@@ -331,12 +340,4 @@ impl backbone_core::ApplyUpdateDto<UpdateDataExportDto> for DataExport {
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to DataExport here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

@@ -110,6 +110,13 @@ pub mod device_trust_errors {
 // Route Configuration
 // =============================================================================
 
+/// The permissions this entity's generic routes require: `device_trust:<action>` for `read`, `create`,
+/// `update`, `delete`, `restore` and `purge`, with any rename the schema's `requires:` declares.
+pub fn device_trust_permissions() -> backbone_core::http::CrudPermissions {
+    backbone_core::http::CrudPermissions::new("device_trust")
+        .in_module("sapiens")
+}
+
 /// Create Axum router with all 16 Backbone endpoints for DeviceTrust.
 ///
 /// # Routes
@@ -139,21 +146,23 @@ pub mod device_trust_errors {
 /// let router = create_device_trust_routes(service);
 /// ```
 pub fn create_device_trust_routes(service: Arc<DeviceTrustService>) -> Router {
-    BackboneCrudHandler::<DeviceTrustService, DeviceTrust, CreateDeviceTrustDto, UpdateDeviceTrustDto, DeviceTrustResponseDto>::routes(
+    BackboneCrudHandler::<DeviceTrustService, DeviceTrust, CreateDeviceTrustDto, UpdateDeviceTrustDto, DeviceTrustResponseDto>::routes_guarded(
         service,
         "/device_trusts",
+        device_trust_permissions(),
     )
 }
 
 /// Create Axum router with only the read (GET) endpoints for DeviceTrust.
 ///
-/// Safe for public, unauthenticated exposure (e.g., reference data).
+/// Each route requires the entity's `read` permission, so it needs an authenticated caller.
 /// Mutations must be served separately via `create_device_trust_write_routes`,
 /// typically wrapped in an auth middleware layer.
 pub fn create_device_trust_read_routes(service: Arc<DeviceTrustService>) -> Router {
-    BackboneCrudHandler::<DeviceTrustService, DeviceTrust, CreateDeviceTrustDto, UpdateDeviceTrustDto, DeviceTrustResponseDto>::read_routes(
+    BackboneCrudHandler::<DeviceTrustService, DeviceTrust, CreateDeviceTrustDto, UpdateDeviceTrustDto, DeviceTrustResponseDto>::read_routes_guarded(
         service,
         "/device_trusts",
+        device_trust_permissions(),
     )
 }
 
@@ -169,9 +178,10 @@ pub fn create_device_trust_read_routes(service: Arc<DeviceTrustService>) -> Rout
 /// service (e.g. a command router over its domain engine), serve THAT instead
 /// for any mutation that must respect domain rules.
 pub fn create_device_trust_write_routes(service: Arc<DeviceTrustService>) -> Router {
-    BackboneCrudHandler::<DeviceTrustService, DeviceTrust, CreateDeviceTrustDto, UpdateDeviceTrustDto, DeviceTrustResponseDto>::write_routes(
+    BackboneCrudHandler::<DeviceTrustService, DeviceTrust, CreateDeviceTrustDto, UpdateDeviceTrustDto, DeviceTrustResponseDto>::write_routes_guarded(
         service,
         "/device_trusts",
+        device_trust_permissions(),
     )
 }
 

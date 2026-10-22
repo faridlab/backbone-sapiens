@@ -40,23 +40,6 @@ pub enum ProfileError {
     Database(String),
     #[error("Internal error: {0}")]
     Internal(String),
-    // Domain-specific errors from hook rules
-    #[error("First name is required: {0}")]
-    FirstNameRequired(String),
-    #[error("Phone number must be in E.164 format: {0}")]
-    InvalidPhoneFormat(String),
-    #[error("Profile picture URL must be a valid HTTP(S) URL: {0}")]
-    InvalidUrlFormat(String),
-    #[error("User not found or deleted: {0}")]
-    UserNotFound(String),
-    #[error("Profile already exists for this user: {0}")]
-    ProfileExists(String),
-    #[error("Gender must be 'male' or 'female': {0}")]
-    InvalidGender(String),
-    #[error("Date of birth must be in the past: {0}")]
-    DobInFuture(String),
-    #[error("Date of birth is unreasonably old: {0}")]
-    DobUnreasonable(String),
 }
 
 impl From<ServiceError> for ProfileError {
@@ -82,14 +65,6 @@ impl axum::response::IntoResponse for ProfileError {
             Self::Validation(_) => (StatusCode::BAD_REQUEST, "PROFILE_VALIDATION_ERROR"),
             Self::Database(_) => (StatusCode::INTERNAL_SERVER_ERROR, "PROFILE_DATABASE_ERROR"),
             Self::Internal(_) => (StatusCode::INTERNAL_SERVER_ERROR, "PROFILE_INTERNAL_ERROR"),
-            Self::FirstNameRequired(_) => (StatusCode::UNPROCESSABLE_ENTITY, "PROFILE_FIRST_NAME_REQUIRED"),
-            Self::InvalidPhoneFormat(_) => (StatusCode::UNPROCESSABLE_ENTITY, "PROFILE_INVALID_PHONE_FORMAT"),
-            Self::InvalidUrlFormat(_) => (StatusCode::UNPROCESSABLE_ENTITY, "PROFILE_INVALID_URL_FORMAT"),
-            Self::UserNotFound(_) => (StatusCode::UNPROCESSABLE_ENTITY, "PROFILE_USER_NOT_FOUND"),
-            Self::ProfileExists(_) => (StatusCode::UNPROCESSABLE_ENTITY, "PROFILE_PROFILE_EXISTS"),
-            Self::InvalidGender(_) => (StatusCode::UNPROCESSABLE_ENTITY, "PROFILE_INVALID_GENDER"),
-            Self::DobInFuture(_) => (StatusCode::UNPROCESSABLE_ENTITY, "PROFILE_DOB_IN_FUTURE"),
-            Self::DobUnreasonable(_) => (StatusCode::UNPROCESSABLE_ENTITY, "PROFILE_DOB_UNREASONABLE"),
         };
 
         let body = serde_json::json!({
@@ -102,21 +77,16 @@ impl axum::response::IntoResponse for ProfileError {
     }
 }
 
-/// Domain-specific error codes for Profile
-pub mod profile_errors {
-    pub const FIRST_NAME_REQUIRED: &str = "PROFILE_FIRST_NAME_REQUIRED";
-    pub const INVALID_PHONE_FORMAT: &str = "PROFILE_INVALID_PHONE_FORMAT";
-    pub const INVALID_URL_FORMAT: &str = "PROFILE_INVALID_URL_FORMAT";
-    pub const USER_NOT_FOUND: &str = "PROFILE_USER_NOT_FOUND";
-    pub const PROFILE_EXISTS: &str = "PROFILE_PROFILE_EXISTS";
-    pub const INVALID_GENDER: &str = "PROFILE_INVALID_GENDER";
-    pub const DOB_IN_FUTURE: &str = "PROFILE_DOB_IN_FUTURE";
-    pub const DOB_UNREASONABLE: &str = "PROFILE_DOB_UNREASONABLE";
-}
-
 // =============================================================================
 // Route Configuration
 // =============================================================================
+
+/// The permissions this entity's generic routes require: `profile:<action>` for `read`, `create`,
+/// `update`, `delete`, `restore` and `purge`, with any rename the schema's `requires:` declares.
+pub fn profile_permissions() -> backbone_core::http::CrudPermissions {
+    backbone_core::http::CrudPermissions::new("profile")
+        .in_module("sapiens")
+}
 
 /// Create Axum router with all 16 Backbone endpoints for Profile.
 ///
@@ -147,21 +117,23 @@ pub mod profile_errors {
 /// let router = create_profile_routes(service);
 /// ```
 pub fn create_profile_routes(service: Arc<ProfileService>) -> Router {
-    BackboneCrudHandler::<ProfileService, Profile, CreateProfileDto, UpdateProfileDto, ProfileResponseDto>::routes(
+    BackboneCrudHandler::<ProfileService, Profile, CreateProfileDto, UpdateProfileDto, ProfileResponseDto>::routes_guarded(
         service,
         "/profiles",
+        profile_permissions(),
     )
 }
 
 /// Create Axum router with only the read (GET) endpoints for Profile.
 ///
-/// Safe for public, unauthenticated exposure (e.g., reference data).
+/// Each route requires the entity's `read` permission, so it needs an authenticated caller.
 /// Mutations must be served separately via `create_profile_write_routes`,
 /// typically wrapped in an auth middleware layer.
 pub fn create_profile_read_routes(service: Arc<ProfileService>) -> Router {
-    BackboneCrudHandler::<ProfileService, Profile, CreateProfileDto, UpdateProfileDto, ProfileResponseDto>::read_routes(
+    BackboneCrudHandler::<ProfileService, Profile, CreateProfileDto, UpdateProfileDto, ProfileResponseDto>::read_routes_guarded(
         service,
         "/profiles",
+        profile_permissions(),
     )
 }
 
@@ -177,9 +149,10 @@ pub fn create_profile_read_routes(service: Arc<ProfileService>) -> Router {
 /// service (e.g. a command router over its domain engine), serve THAT instead
 /// for any mutation that must respect domain rules.
 pub fn create_profile_write_routes(service: Arc<ProfileService>) -> Router {
-    BackboneCrudHandler::<ProfileService, Profile, CreateProfileDto, UpdateProfileDto, ProfileResponseDto>::write_routes(
+    BackboneCrudHandler::<ProfileService, Profile, CreateProfileDto, UpdateProfileDto, ProfileResponseDto>::write_routes_guarded(
         service,
         "/profiles",
+        profile_permissions(),
     )
 }
 

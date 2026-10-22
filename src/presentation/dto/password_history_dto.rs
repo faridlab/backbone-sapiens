@@ -41,10 +41,15 @@ pub struct CreatePasswordHistoryDto {
     pub password_metadata: serde_json::Value,
     #[serde(alias = "creation_context")]
     pub creation_context: serde_json::Value,
+    #[serde(default = "default_create_password_history_status")]
     pub status: PasswordHistoryStatus,
     pub usage: serde_json::Value,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expiry: Option<serde_json::Value>,
+}
+
+fn default_create_password_history_status() -> PasswordHistoryStatus {
+    PasswordHistoryStatus::Active
 }
 
 // =============================================================================
@@ -99,8 +104,8 @@ pub struct PatchPasswordHistoryDto {
     pub status: Option<PasswordHistoryStatus>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub usage: Option<serde_json::Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub expiry: Option<serde_json::Value>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub expiry: Option<Option<serde_json::Value>>,
 }
 
 impl PatchPasswordHistoryDto {
@@ -283,12 +288,4 @@ impl backbone_core::ApplyUpdateDto<UpdatePasswordHistoryDto> for PasswordHistory
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to PasswordHistory here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

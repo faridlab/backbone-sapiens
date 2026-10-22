@@ -35,8 +35,12 @@ pub struct CreateRolePermissionDto {
     #[serde(alias = "permission_id")]
     pub permission_id: Uuid,
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
-    #[serde(alias = "granted_at")]
+    #[serde(default = "default_create_role_permission_granted_at", alias = "granted_at")]
     pub granted_at: DateTime<Utc>,
+}
+
+fn default_create_role_permission_granted_at() -> DateTime<Utc> {
+    Utc::now()
 }
 
 // =============================================================================
@@ -242,12 +246,4 @@ impl backbone_core::ApplyUpdateDto<UpdateRolePermissionDto> for RolePermission {
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to RolePermission here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

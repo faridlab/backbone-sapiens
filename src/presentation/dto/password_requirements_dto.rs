@@ -29,32 +29,68 @@ use crate::domain::entity::AuditMetadata;
 #[serde(rename_all = "camelCase")]
 pub struct CreatePasswordRequirementsDto {
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "min_length")]
+    #[serde(default = "default_create_password_requirements_min_length", alias = "min_length")]
     pub min_length: i32,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "max_length")]
+    #[serde(default = "default_create_password_requirements_max_length", alias = "max_length")]
     pub max_length: i32,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "require_uppercase")]
+    #[serde(default = "default_create_password_requirements_require_uppercase", alias = "require_uppercase")]
     pub require_uppercase: bool,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "require_lowercase")]
+    #[serde(default = "default_create_password_requirements_require_lowercase", alias = "require_lowercase")]
     pub require_lowercase: bool,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "require_digits")]
+    #[serde(default = "default_create_password_requirements_require_digits", alias = "require_digits")]
     pub require_digits: bool,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "require_special_characters")]
+    #[serde(default = "default_create_password_requirements_require_special_characters", alias = "require_special_characters")]
     pub require_special_characters: bool,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "require_no_common_passwords")]
+    #[serde(default = "default_create_password_requirements_require_no_common_passwords", alias = "require_no_common_passwords")]
     pub require_no_common_passwords: bool,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "require_no_user_info")]
+    #[serde(default = "default_create_password_requirements_require_no_user_info", alias = "require_no_user_info")]
     pub require_no_user_info: bool,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "min_entropy_bits")]
+    #[serde(default = "default_create_password_requirements_min_entropy_bits", alias = "min_entropy_bits")]
     pub min_entropy_bits: i32,
+}
+
+fn default_create_password_requirements_min_length() -> i32 {
+    12
+}
+
+fn default_create_password_requirements_max_length() -> i32 {
+    128
+}
+
+fn default_create_password_requirements_require_uppercase() -> bool {
+    true
+}
+
+fn default_create_password_requirements_require_lowercase() -> bool {
+    true
+}
+
+fn default_create_password_requirements_require_digits() -> bool {
+    true
+}
+
+fn default_create_password_requirements_require_special_characters() -> bool {
+    true
+}
+
+fn default_create_password_requirements_require_no_common_passwords() -> bool {
+    true
+}
+
+fn default_create_password_requirements_require_no_user_info() -> bool {
+    true
+}
+
+fn default_create_password_requirements_min_entropy_bits() -> i32 {
+    50
 }
 
 // =============================================================================
@@ -332,12 +368,4 @@ impl backbone_core::ApplyUpdateDto<UpdatePasswordRequirementsDto> for PasswordRe
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to PasswordRequirements here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

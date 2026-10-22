@@ -41,32 +41,48 @@ pub struct CreateDeviceTrustDto {
     pub device_name: String,
     #[serde(alias = "device_type")]
     pub device_type: DeviceTrustType,
-    #[serde(alias = "trust_level")]
+    #[serde(default = "default_create_device_trust_trust_level", alias = "trust_level")]
     pub trust_level: TrustLevel,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "is_trusted")]
+    #[serde(default = "default_create_device_trust_is_trusted", alias = "is_trusted")]
     pub is_trusted: bool,
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
-    #[serde(alias = "trusted_at")]
+    #[serde(default = "default_create_device_trust_trusted_at", alias = "trusted_at")]
     pub trusted_at: DateTime<Utc>,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "expires_at")]
     pub expires_at: Option<DateTime<Utc>>,
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
-    #[serde(alias = "last_used_at")]
+    #[serde(default = "default_create_device_trust_last_used_at", alias = "last_used_at")]
     pub last_used_at: DateTime<Utc>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "usage_count")]
+    #[serde(default, alias = "usage_count")]
     pub usage_count: i32,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "ip_address")]
     pub ip_address: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<serde_json::Value>,
     #[cfg_attr(feature = "openapi", schema(example = 3.14))]
-    #[serde(alias = "risk_score")]
+    #[serde(default, alias = "risk_score")]
     pub risk_score: f64,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "requires_mfa")]
+    #[serde(default, alias = "requires_mfa")]
     pub requires_mfa: bool,
+}
+
+fn default_create_device_trust_trust_level() -> TrustLevel {
+    TrustLevel::Standard
+}
+
+fn default_create_device_trust_is_trusted() -> bool {
+    true
+}
+
+fn default_create_device_trust_trusted_at() -> DateTime<Utc> {
+    Utc::now()
+}
+
+fn default_create_device_trust_last_used_at() -> DateTime<Utc> {
+    Utc::now()
 }
 
 // =============================================================================
@@ -151,18 +167,18 @@ pub struct PatchDeviceTrustDto {
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "trusted_at")]
     pub trusted_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "expires_at")]
-    pub expires_at: Option<DateTime<Utc>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "expires_at")]
+    pub expires_at: Option<Option<DateTime<Utc>>>,
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "last_used_at")]
     pub last_used_at: Option<DateTime<Utc>>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "usage_count")]
     pub usage_count: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "ip_address")]
-    pub ip_address: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub location: Option<serde_json::Value>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "ip_address")]
+    pub ip_address: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub location: Option<Option<serde_json::Value>>,
     #[cfg_attr(feature = "openapi", schema(example = 3.14))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "risk_score")]
     pub risk_score: Option<f64>,
@@ -389,12 +405,4 @@ impl backbone_core::ApplyUpdateDto<UpdateDeviceTrustDto> for DeviceTrust {
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to DeviceTrust here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

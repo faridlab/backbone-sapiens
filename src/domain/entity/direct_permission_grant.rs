@@ -286,6 +286,17 @@ impl super::Entity for DirectPermissionGrant {
 }
 
 impl backbone_core::PersistentEntity for DirectPermissionGrant {
+    fn references() -> &'static [backbone_core::Reference] {
+        const REFERENCES: &[backbone_core::Reference] = &[
+            backbone_core::Reference::new("user_id", "users", "id"),
+            backbone_core::Reference::new("permission_id", "permissions", "id"),
+            backbone_core::Reference::new("granted_by", "users", "id"),
+            backbone_core::Reference::new("revoked_by", "users", "id"),
+            backbone_core::Reference::new("granted_by", "users", "id"),
+            backbone_core::Reference::new("revoked_by", "users", "id"),
+        ];
+        REFERENCES
+    }
     fn entity_id(&self) -> String {
         self.id.to_string()
     }

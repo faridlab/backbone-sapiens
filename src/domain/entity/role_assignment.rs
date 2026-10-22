@@ -332,6 +332,18 @@ impl super::Entity for RoleAssignment {
 }
 
 impl backbone_core::PersistentEntity for RoleAssignment {
+    fn references() -> &'static [backbone_core::Reference] {
+        const REFERENCES: &[backbone_core::Reference] = &[
+            backbone_core::Reference::new("user_id", "users", "id"),
+            backbone_core::Reference::new("role_id", "roles", "id"),
+            backbone_core::Reference::new("assigned_by", "users", "id"),
+            backbone_core::Reference::new("parent_assignment_id", "sapiens.role_assignments", "id"),
+            backbone_core::Reference::new("inherited_from", "sapiens.role_assignments", "id"),
+            backbone_core::Reference::new("assigned_by", "users", "id"),
+            backbone_core::Reference::new("inherited_from", "sapiens.role_assignments", "id"),
+        ];
+        REFERENCES
+    }
     fn entity_id(&self) -> String {
         self.id.to_string()
     }

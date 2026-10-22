@@ -106,6 +106,13 @@ pub mod analytics_event_errors {
 // Route Configuration
 // =============================================================================
 
+/// The permissions this entity's generic routes require: `analytics_event:<action>` for `read`, `create`,
+/// `update`, `delete`, `restore` and `purge`, with any rename the schema's `requires:` declares.
+pub fn analytics_event_permissions() -> backbone_core::http::CrudPermissions {
+    backbone_core::http::CrudPermissions::new("analytics_event")
+        .in_module("sapiens")
+}
+
 /// Create Axum router with all 16 Backbone endpoints for AnalyticsEvent.
 ///
 /// # Routes
@@ -135,21 +142,23 @@ pub mod analytics_event_errors {
 /// let router = create_analytics_event_routes(service);
 /// ```
 pub fn create_analytics_event_routes(service: Arc<AnalyticsEventService>) -> Router {
-    BackboneCrudHandler::<AnalyticsEventService, AnalyticsEvent, CreateAnalyticsEventDto, UpdateAnalyticsEventDto, AnalyticsEventResponseDto>::routes(
+    BackboneCrudHandler::<AnalyticsEventService, AnalyticsEvent, CreateAnalyticsEventDto, UpdateAnalyticsEventDto, AnalyticsEventResponseDto>::routes_guarded(
         service,
         "/analytics_events",
+        analytics_event_permissions(),
     )
 }
 
 /// Create Axum router with only the read (GET) endpoints for AnalyticsEvent.
 ///
-/// Safe for public, unauthenticated exposure (e.g., reference data).
+/// Each route requires the entity's `read` permission, so it needs an authenticated caller.
 /// Mutations must be served separately via `create_analytics_event_write_routes`,
 /// typically wrapped in an auth middleware layer.
 pub fn create_analytics_event_read_routes(service: Arc<AnalyticsEventService>) -> Router {
-    BackboneCrudHandler::<AnalyticsEventService, AnalyticsEvent, CreateAnalyticsEventDto, UpdateAnalyticsEventDto, AnalyticsEventResponseDto>::read_routes(
+    BackboneCrudHandler::<AnalyticsEventService, AnalyticsEvent, CreateAnalyticsEventDto, UpdateAnalyticsEventDto, AnalyticsEventResponseDto>::read_routes_guarded(
         service,
         "/analytics_events",
+        analytics_event_permissions(),
     )
 }
 
@@ -165,9 +174,10 @@ pub fn create_analytics_event_read_routes(service: Arc<AnalyticsEventService>) -
 /// service (e.g. a command router over its domain engine), serve THAT instead
 /// for any mutation that must respect domain rules.
 pub fn create_analytics_event_write_routes(service: Arc<AnalyticsEventService>) -> Router {
-    BackboneCrudHandler::<AnalyticsEventService, AnalyticsEvent, CreateAnalyticsEventDto, UpdateAnalyticsEventDto, AnalyticsEventResponseDto>::write_routes(
+    BackboneCrudHandler::<AnalyticsEventService, AnalyticsEvent, CreateAnalyticsEventDto, UpdateAnalyticsEventDto, AnalyticsEventResponseDto>::write_routes_guarded(
         service,
         "/analytics_events",
+        analytics_event_permissions(),
     )
 }
 

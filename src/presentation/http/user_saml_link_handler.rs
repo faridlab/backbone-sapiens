@@ -106,6 +106,13 @@ pub mod user_saml_link_errors {
 // Route Configuration
 // =============================================================================
 
+/// The permissions this entity's generic routes require: `user_saml_link:<action>` for `read`, `create`,
+/// `update`, `delete`, `restore` and `purge`, with any rename the schema's `requires:` declares.
+pub fn user_saml_link_permissions() -> backbone_core::http::CrudPermissions {
+    backbone_core::http::CrudPermissions::new("user_saml_link")
+        .in_module("sapiens")
+}
+
 /// Create Axum router with all 16 Backbone endpoints for UserSAMLLink.
 ///
 /// # Routes
@@ -135,21 +142,23 @@ pub mod user_saml_link_errors {
 /// let router = create_user_saml_link_routes(service);
 /// ```
 pub fn create_user_saml_link_routes(service: Arc<UserSAMLLinkService>) -> Router {
-    BackboneCrudHandler::<UserSAMLLinkService, UserSAMLLink, CreateUserSAMLLinkDto, UpdateUserSAMLLinkDto, UserSAMLLinkResponseDto>::routes(
+    BackboneCrudHandler::<UserSAMLLinkService, UserSAMLLink, CreateUserSAMLLinkDto, UpdateUserSAMLLinkDto, UserSAMLLinkResponseDto>::routes_guarded(
         service,
         "/user_saml_links",
+        user_saml_link_permissions(),
     )
 }
 
 /// Create Axum router with only the read (GET) endpoints for UserSAMLLink.
 ///
-/// Safe for public, unauthenticated exposure (e.g., reference data).
+/// Each route requires the entity's `read` permission, so it needs an authenticated caller.
 /// Mutations must be served separately via `create_user_saml_link_write_routes`,
 /// typically wrapped in an auth middleware layer.
 pub fn create_user_saml_link_read_routes(service: Arc<UserSAMLLinkService>) -> Router {
-    BackboneCrudHandler::<UserSAMLLinkService, UserSAMLLink, CreateUserSAMLLinkDto, UpdateUserSAMLLinkDto, UserSAMLLinkResponseDto>::read_routes(
+    BackboneCrudHandler::<UserSAMLLinkService, UserSAMLLink, CreateUserSAMLLinkDto, UpdateUserSAMLLinkDto, UserSAMLLinkResponseDto>::read_routes_guarded(
         service,
         "/user_saml_links",
+        user_saml_link_permissions(),
     )
 }
 
@@ -165,9 +174,10 @@ pub fn create_user_saml_link_read_routes(service: Arc<UserSAMLLinkService>) -> R
 /// service (e.g. a command router over its domain engine), serve THAT instead
 /// for any mutation that must respect domain rules.
 pub fn create_user_saml_link_write_routes(service: Arc<UserSAMLLinkService>) -> Router {
-    BackboneCrudHandler::<UserSAMLLinkService, UserSAMLLink, CreateUserSAMLLinkDto, UpdateUserSAMLLinkDto, UserSAMLLinkResponseDto>::write_routes(
+    BackboneCrudHandler::<UserSAMLLinkService, UserSAMLLink, CreateUserSAMLLinkDto, UpdateUserSAMLLinkDto, UserSAMLLinkResponseDto>::write_routes_guarded(
         service,
         "/user_saml_links",
+        user_saml_link_permissions(),
     )
 }
 
@@ -224,33 +234,28 @@ pub async fn deactivate_transition(
     axum::extract::State(service): axum::extract::State<Arc<UserSAMLLinkService>>,
     axum::extract::Path(id): axum::extract::Path<String>,
     auth: Option<axum::Extension<AuthContext>>,
+    waiver: Option<axum::Extension<backbone_auth::PermissionWaiver>>,
 ) -> impl axum::response::IntoResponse {
     use axum::{http::StatusCode, Json};
+
+    // Check permission
+    let Some(axum::Extension(auth)) = auth else {
+        return backbone_core::http::unauthenticated_refusal::<UserSAMLLinkResponseDto>();
+    };
+    if waiver.is_none() {
+        let allowed_roles = UserSAMLLinkTransition::Deactivate.allowed_roles();
+        let has_role = auth.roles.iter().any(|r| allowed_roles.contains(&r.as_str()));
+        if let (false, Err(refused)) = (has_role, auth.require_with("user_saml_link:deactivate", &["sapiens:deactivate"])) {
+            return backbone_core::http::permission_refusal::<UserSAMLLinkResponseDto>(&refused);
+        }
+    }
 
     // Get current entity
     let entity = match service.get_by_id(&id).await {
         Ok(Some(e)) => e,
         Ok(None) => return (StatusCode::NOT_FOUND, Json(ApiResponse::<UserSAMLLinkResponseDto>::not_found("UserSAMLLink", &id))),
-        Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, Json(ApiResponse::<UserSAMLLinkResponseDto>::error(e.to_string()))),
+        Err(e) => return backbone_core::http::service_error_response::<UserSAMLLinkResponseDto>(&e),
     };
-
-    // Check permission
-    let Some(axum::Extension(auth)) = auth else {
-        return (StatusCode::UNAUTHORIZED, Json(ApiResponse::<UserSAMLLinkResponseDto>::error("A transition needs an authenticated caller")));
-    };
-    {
-        let allowed_roles = UserSAMLLinkTransition::Deactivate.allowed_roles();
-        let granted = |required: &str| auth.permissions.iter().any(|p| {
-            let (have, want): (Vec<&str>, Vec<&str>) = (p.split(':').collect(), required.split(':').collect());
-            have.iter().enumerate().all(|(i, h)| *h == "*" || want.get(i) == Some(h))
-                && (have.len() == want.len() || (have.len() < want.len() && have.last() == Some(&"*")))
-        });
-        let has_specific_perm = granted("user_saml_link:transition:deactivate");
-        let has_role = auth.roles.iter().any(|r| allowed_roles.contains(&r.as_str()));
-        if !has_specific_perm && !has_role {
-            return (StatusCode::FORBIDDEN, Json(ApiResponse::<UserSAMLLinkResponseDto>::error("deactivate needs user_saml_link:transition:deactivate or one of the roles admin, owner")));
-        }
-    }
 
     // Create state machine from entity's actual status and validate transition
     let current_state: UserSAMLLinkState = match entity.status.to_string().parse() {
@@ -259,7 +264,11 @@ pub async fn deactivate_transition(
     };
     let sm = UserSAMLLinkStateMachine::from_state(current_state);
     if !sm.can_transition(UserSAMLLinkTransition::Deactivate) {
-        return (StatusCode::BAD_REQUEST, Json(ApiResponse::<UserSAMLLinkResponseDto>::error("Transition not allowed from current state")));
+        let refusal = backbone_core::service::ServiceError::Violations(vec![backbone_core::Violation::new("status", "transition_not_allowed", "deactivate is not allowed from the current state")
+            .with_param("transition", "deactivate")
+            .with_param("from", serde_json::to_value(&entity.status).unwrap_or_default())
+            .with_param("to", "inactive")]);
+        return backbone_core::http::service_error_response::<UserSAMLLinkResponseDto>(&refusal);
     }
 
     // Guard `$actor.id == user_id || $actor.has_role('admin')` not compiled (reads the writer, the time or the row before the write); the transition is not checked against it.
@@ -273,7 +282,7 @@ pub async fn deactivate_transition(
             (StatusCode::OK, Json(ApiResponse::ok(response)))
         }
         Ok(None) => (StatusCode::NOT_FOUND, Json(ApiResponse::<UserSAMLLinkResponseDto>::not_found("UserSAMLLink", &id))),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(ApiResponse::<UserSAMLLinkResponseDto>::error(e.to_string()))),
+        Err(e) => backbone_core::http::service_error_response::<UserSAMLLinkResponseDto>(&e),
     }
 }
 
@@ -284,33 +293,28 @@ pub async fn reactivate_transition(
     axum::extract::State(service): axum::extract::State<Arc<UserSAMLLinkService>>,
     axum::extract::Path(id): axum::extract::Path<String>,
     auth: Option<axum::Extension<AuthContext>>,
+    waiver: Option<axum::Extension<backbone_auth::PermissionWaiver>>,
 ) -> impl axum::response::IntoResponse {
     use axum::{http::StatusCode, Json};
+
+    // Check permission
+    let Some(axum::Extension(auth)) = auth else {
+        return backbone_core::http::unauthenticated_refusal::<UserSAMLLinkResponseDto>();
+    };
+    if waiver.is_none() {
+        let allowed_roles = UserSAMLLinkTransition::Reactivate.allowed_roles();
+        let has_role = auth.roles.iter().any(|r| allowed_roles.contains(&r.as_str()));
+        if let (false, Err(refused)) = (has_role, auth.require_with("user_saml_link:reactivate", &["sapiens:reactivate"])) {
+            return backbone_core::http::permission_refusal::<UserSAMLLinkResponseDto>(&refused);
+        }
+    }
 
     // Get current entity
     let entity = match service.get_by_id(&id).await {
         Ok(Some(e)) => e,
         Ok(None) => return (StatusCode::NOT_FOUND, Json(ApiResponse::<UserSAMLLinkResponseDto>::not_found("UserSAMLLink", &id))),
-        Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, Json(ApiResponse::<UserSAMLLinkResponseDto>::error(e.to_string()))),
+        Err(e) => return backbone_core::http::service_error_response::<UserSAMLLinkResponseDto>(&e),
     };
-
-    // Check permission
-    let Some(axum::Extension(auth)) = auth else {
-        return (StatusCode::UNAUTHORIZED, Json(ApiResponse::<UserSAMLLinkResponseDto>::error("A transition needs an authenticated caller")));
-    };
-    {
-        let allowed_roles = UserSAMLLinkTransition::Reactivate.allowed_roles();
-        let granted = |required: &str| auth.permissions.iter().any(|p| {
-            let (have, want): (Vec<&str>, Vec<&str>) = (p.split(':').collect(), required.split(':').collect());
-            have.iter().enumerate().all(|(i, h)| *h == "*" || want.get(i) == Some(h))
-                && (have.len() == want.len() || (have.len() < want.len() && have.last() == Some(&"*")))
-        });
-        let has_specific_perm = granted("user_saml_link:transition:reactivate");
-        let has_role = auth.roles.iter().any(|r| allowed_roles.contains(&r.as_str()));
-        if !has_specific_perm && !has_role {
-            return (StatusCode::FORBIDDEN, Json(ApiResponse::<UserSAMLLinkResponseDto>::error("reactivate needs user_saml_link:transition:reactivate or one of the roles admin")));
-        }
-    }
 
     // Create state machine from entity's actual status and validate transition
     let current_state: UserSAMLLinkState = match entity.status.to_string().parse() {
@@ -319,7 +323,11 @@ pub async fn reactivate_transition(
     };
     let sm = UserSAMLLinkStateMachine::from_state(current_state);
     if !sm.can_transition(UserSAMLLinkTransition::Reactivate) {
-        return (StatusCode::BAD_REQUEST, Json(ApiResponse::<UserSAMLLinkResponseDto>::error("Transition not allowed from current state")));
+        let refusal = backbone_core::service::ServiceError::Violations(vec![backbone_core::Violation::new("status", "transition_not_allowed", "reactivate is not allowed from the current state")
+            .with_param("transition", "reactivate")
+            .with_param("from", serde_json::to_value(&entity.status).unwrap_or_default())
+            .with_param("to", "active")]);
+        return backbone_core::http::service_error_response::<UserSAMLLinkResponseDto>(&refusal);
     }
 
     // Apply transition via partial update
@@ -332,7 +340,7 @@ pub async fn reactivate_transition(
             (StatusCode::OK, Json(ApiResponse::ok(response)))
         }
         Ok(None) => (StatusCode::NOT_FOUND, Json(ApiResponse::<UserSAMLLinkResponseDto>::not_found("UserSAMLLink", &id))),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(ApiResponse::<UserSAMLLinkResponseDto>::error(e.to_string()))),
+        Err(e) => backbone_core::http::service_error_response::<UserSAMLLinkResponseDto>(&e),
     }
 }
 
@@ -344,5 +352,6 @@ pub fn create_user_saml_link_transition_routes(service: Arc<UserSAMLLinkService>
         .route("/user_saml_links/:id/transitions/deactivate", post(deactivate_transition))
         .route("/user_saml_links/:id/transitions/reactivate", post(reactivate_transition))
         .with_state(service)
+        .layer(axum::middleware::from_fn(backbone_core::http::correlation_middleware))
 }
 

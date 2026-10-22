@@ -47,17 +47,17 @@ pub struct CreateMFABackupCodeDto {
     #[serde(alias = "code_index")]
     pub code_index: i32,
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
-    #[serde(alias = "generated_at")]
+    #[serde(default = "default_create_mfa_backup_code_generated_at", alias = "generated_at")]
     pub generated_at: DateTime<Utc>,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "generated_by")]
     pub generated_by: Option<Uuid>,
-    #[serde(alias = "generation_method")]
+    #[serde(default = "default_create_mfa_backup_code_generation_method", alias = "generation_method")]
     pub generation_method: GenerationMethod,
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
     #[serde(alias = "generation_ip")]
     pub generation_ip: String,
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
-    #[serde(alias = "algorithm_version")]
+    #[serde(default = "default_create_mfa_backup_code_algorithm_version", alias = "algorithm_version")]
     pub algorithm_version: String,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "used_at")]
     pub used_at: Option<DateTime<Utc>>,
@@ -74,16 +74,16 @@ pub struct CreateMFABackupCodeDto {
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "usage_risk_score")]
     pub usage_risk_score: Option<i32>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "is_consumed")]
+    #[serde(default, alias = "is_consumed")]
     pub is_consumed: bool,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "consumption_attempts")]
+    #[serde(default, alias = "consumption_attempts")]
     pub consumption_attempts: i32,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "successful_verification")]
+    #[serde(default, alias = "successful_verification")]
     pub successful_verification: bool,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "is_revoked")]
+    #[serde(default, alias = "is_revoked")]
     pub is_revoked: bool,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "revoked_at")]
     pub revoked_at: Option<DateTime<Utc>>,
@@ -92,6 +92,7 @@ pub struct CreateMFABackupCodeDto {
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "revocation_reason")]
     pub revocation_reason: Option<String>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
+    #[serde(default)]
     pub compromised: bool,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "compromised_detected_at")]
     pub compromised_detected_at: Option<DateTime<Utc>>,
@@ -101,42 +102,70 @@ pub struct CreateMFABackupCodeDto {
     #[serde(alias = "expires_at")]
     pub expires_at: DateTime<Utc>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "created_with_expiry")]
+    #[serde(default = "default_create_mfa_backup_code_created_with_expiry", alias = "created_with_expiry")]
     pub created_with_expiry: bool,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "grace_period_hours")]
+    #[serde(default, alias = "grace_period_hours")]
     pub grace_period_hours: i32,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "auto_renew_enabled")]
+    #[serde(default, alias = "auto_renew_enabled")]
     pub auto_renew_enabled: bool,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "renewal_reminder_sent")]
+    #[serde(default, alias = "renewal_reminder_sent")]
     pub renewal_reminder_sent: bool,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "last_access_before_expiry")]
     pub last_access_before_expiry: Option<DateTime<Utc>>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "creation_notification_sent")]
+    #[serde(default, alias = "creation_notification_sent")]
     pub creation_notification_sent: bool,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "expiry_warning_sent")]
+    #[serde(default, alias = "expiry_warning_sent")]
     pub expiry_warning_sent: bool,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "usage_notification_sent")]
+    #[serde(default, alias = "usage_notification_sent")]
     pub usage_notification_sent: bool,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "security_alert_sent")]
+    #[serde(default, alias = "security_alert_sent")]
     pub security_alert_sent: bool,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "last_notification_at")]
     pub last_notification_at: Option<DateTime<Utc>>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "gdpr_compliant")]
+    #[serde(default = "default_create_mfa_backup_code_gdpr_compliant", alias = "gdpr_compliant")]
     pub gdpr_compliant: bool,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "audit_log_required")]
+    #[serde(default = "default_create_mfa_backup_code_audit_log_required", alias = "audit_log_required")]
     pub audit_log_required: bool,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "data_retention_days")]
+    #[serde(default = "default_create_mfa_backup_code_data_retention_days", alias = "data_retention_days")]
     pub data_retention_days: i32,
+}
+
+fn default_create_mfa_backup_code_generated_at() -> DateTime<Utc> {
+    Utc::now()
+}
+
+fn default_create_mfa_backup_code_generation_method() -> GenerationMethod {
+    GenerationMethod::UserInitiated
+}
+
+fn default_create_mfa_backup_code_algorithm_version() -> String {
+    "v1.0".to_string()
+}
+
+fn default_create_mfa_backup_code_created_with_expiry() -> bool {
+    true
+}
+
+fn default_create_mfa_backup_code_gdpr_compliant() -> bool {
+    true
+}
+
+fn default_create_mfa_backup_code_audit_log_required() -> bool {
+    true
+}
+
+fn default_create_mfa_backup_code_data_retention_days() -> i32 {
+    365
 }
 
 // =============================================================================
@@ -272,8 +301,8 @@ pub struct PatchMFABackupCodeDto {
     #[cfg_attr(feature = "openapi", schema(example = "550e8400-e29b-41d4-a716-446655440000"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "user_id")]
     pub user_id: Option<Uuid>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "device_id")]
-    pub device_id: Option<Uuid>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "device_id")]
+    pub device_id: Option<Option<Uuid>>,
     #[cfg_attr(feature = "openapi", schema(example = "550e8400-e29b-41d4-a716-446655440000"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "batch_id")]
     pub batch_id: Option<Uuid>,
@@ -286,8 +315,8 @@ pub struct PatchMFABackupCodeDto {
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "generated_at")]
     pub generated_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "generated_by")]
-    pub generated_by: Option<Uuid>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "generated_by")]
+    pub generated_by: Option<Option<Uuid>>,
     #[serde(skip_serializing_if = "Option::is_none", alias = "generation_method")]
     pub generation_method: Option<GenerationMethod>,
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
@@ -296,20 +325,20 @@ pub struct PatchMFABackupCodeDto {
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "algorithm_version")]
     pub algorithm_version: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "used_at")]
-    pub used_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "used_ip")]
-    pub used_ip: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "used_user_agent")]
-    pub used_user_agent: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "session_id")]
-    pub session_id: Option<Uuid>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "verification_attempt")]
-    pub verification_attempt: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "time_since_generation")]
-    pub time_since_generation: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "usage_risk_score")]
-    pub usage_risk_score: Option<i32>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "used_at")]
+    pub used_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "used_ip")]
+    pub used_ip: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "used_user_agent")]
+    pub used_user_agent: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "session_id")]
+    pub session_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "verification_attempt")]
+    pub verification_attempt: Option<Option<i32>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "time_since_generation")]
+    pub time_since_generation: Option<Option<i32>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "usage_risk_score")]
+    pub usage_risk_score: Option<Option<i32>>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "is_consumed")]
     pub is_consumed: Option<bool>,
@@ -322,19 +351,19 @@ pub struct PatchMFABackupCodeDto {
     #[cfg_attr(feature = "openapi", schema(example = true))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "is_revoked")]
     pub is_revoked: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "revoked_at")]
-    pub revoked_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "revoked_by")]
-    pub revoked_by: Option<Uuid>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "revocation_reason")]
-    pub revocation_reason: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "revoked_at")]
+    pub revoked_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "revoked_by")]
+    pub revoked_by: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "revocation_reason")]
+    pub revocation_reason: Option<Option<String>>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub compromised: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "compromised_detected_at")]
-    pub compromised_detected_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "compromise_detection_method")]
-    pub compromise_detection_method: Option<CompromiseDetectionMethod>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "compromised_detected_at")]
+    pub compromised_detected_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "compromise_detection_method")]
+    pub compromise_detection_method: Option<Option<CompromiseDetectionMethod>>,
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "expires_at")]
     pub expires_at: Option<DateTime<Utc>>,
@@ -350,8 +379,8 @@ pub struct PatchMFABackupCodeDto {
     #[cfg_attr(feature = "openapi", schema(example = true))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "renewal_reminder_sent")]
     pub renewal_reminder_sent: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "last_access_before_expiry")]
-    pub last_access_before_expiry: Option<DateTime<Utc>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "last_access_before_expiry")]
+    pub last_access_before_expiry: Option<Option<DateTime<Utc>>>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "creation_notification_sent")]
     pub creation_notification_sent: Option<bool>,
@@ -364,8 +393,8 @@ pub struct PatchMFABackupCodeDto {
     #[cfg_attr(feature = "openapi", schema(example = true))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "security_alert_sent")]
     pub security_alert_sent: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "last_notification_at")]
-    pub last_notification_at: Option<DateTime<Utc>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "last_notification_at")]
+    pub last_notification_at: Option<Option<DateTime<Utc>>>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "gdpr_compliant")]
     pub gdpr_compliant: Option<bool>,
@@ -750,12 +779,4 @@ impl backbone_core::ApplyUpdateDto<UpdateMFABackupCodeDto> for MFABackupCode {
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to MFABackupCode here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

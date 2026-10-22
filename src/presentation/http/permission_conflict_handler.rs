@@ -81,6 +81,13 @@ impl axum::response::IntoResponse for PermissionConflictError {
 // Route Configuration
 // =============================================================================
 
+/// The permissions this entity's generic routes require: `permission_conflict:<action>` for `read`, `create`,
+/// `update`, `delete`, `restore` and `purge`, with any rename the schema's `requires:` declares.
+pub fn permission_conflict_permissions() -> backbone_core::http::CrudPermissions {
+    backbone_core::http::CrudPermissions::new("permission_conflict")
+        .in_module("sapiens")
+}
+
 /// Create Axum router with all 16 Backbone endpoints for PermissionConflict.
 ///
 /// # Routes
@@ -110,21 +117,23 @@ impl axum::response::IntoResponse for PermissionConflictError {
 /// let router = create_permission_conflict_routes(service);
 /// ```
 pub fn create_permission_conflict_routes(service: Arc<PermissionConflictService>) -> Router {
-    BackboneCrudHandler::<PermissionConflictService, PermissionConflict, CreatePermissionConflictDto, UpdatePermissionConflictDto, PermissionConflictResponseDto>::routes(
+    BackboneCrudHandler::<PermissionConflictService, PermissionConflict, CreatePermissionConflictDto, UpdatePermissionConflictDto, PermissionConflictResponseDto>::routes_guarded(
         service,
         "/permission_conflicts",
+        permission_conflict_permissions(),
     )
 }
 
 /// Create Axum router with only the read (GET) endpoints for PermissionConflict.
 ///
-/// Safe for public, unauthenticated exposure (e.g., reference data).
+/// Each route requires the entity's `read` permission, so it needs an authenticated caller.
 /// Mutations must be served separately via `create_permission_conflict_write_routes`,
 /// typically wrapped in an auth middleware layer.
 pub fn create_permission_conflict_read_routes(service: Arc<PermissionConflictService>) -> Router {
-    BackboneCrudHandler::<PermissionConflictService, PermissionConflict, CreatePermissionConflictDto, UpdatePermissionConflictDto, PermissionConflictResponseDto>::read_routes(
+    BackboneCrudHandler::<PermissionConflictService, PermissionConflict, CreatePermissionConflictDto, UpdatePermissionConflictDto, PermissionConflictResponseDto>::read_routes_guarded(
         service,
         "/permission_conflicts",
+        permission_conflict_permissions(),
     )
 }
 
@@ -140,9 +149,10 @@ pub fn create_permission_conflict_read_routes(service: Arc<PermissionConflictSer
 /// service (e.g. a command router over its domain engine), serve THAT instead
 /// for any mutation that must respect domain rules.
 pub fn create_permission_conflict_write_routes(service: Arc<PermissionConflictService>) -> Router {
-    BackboneCrudHandler::<PermissionConflictService, PermissionConflict, CreatePermissionConflictDto, UpdatePermissionConflictDto, PermissionConflictResponseDto>::write_routes(
+    BackboneCrudHandler::<PermissionConflictService, PermissionConflict, CreatePermissionConflictDto, UpdatePermissionConflictDto, PermissionConflictResponseDto>::write_routes_guarded(
         service,
         "/permission_conflicts",
+        permission_conflict_permissions(),
     )
 }
 

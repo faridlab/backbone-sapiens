@@ -81,6 +81,13 @@ impl axum::response::IntoResponse for PasswordResetError {
 // Route Configuration
 // =============================================================================
 
+/// The permissions this entity's generic routes require: `password_reset:<action>` for `read`, `create`,
+/// `update`, `delete`, `restore` and `purge`, with any rename the schema's `requires:` declares.
+pub fn password_reset_permissions() -> backbone_core::http::CrudPermissions {
+    backbone_core::http::CrudPermissions::new("password_reset")
+        .in_module("sapiens")
+}
+
 /// Create Axum router with all 16 Backbone endpoints for PasswordReset.
 ///
 /// # Routes
@@ -110,21 +117,23 @@ impl axum::response::IntoResponse for PasswordResetError {
 /// let router = create_password_reset_routes(service);
 /// ```
 pub fn create_password_reset_routes(service: Arc<PasswordResetService>) -> Router {
-    BackboneCrudHandler::<PasswordResetService, PasswordReset, CreatePasswordResetDto, UpdatePasswordResetDto, PasswordResetResponseDto>::routes(
+    BackboneCrudHandler::<PasswordResetService, PasswordReset, CreatePasswordResetDto, UpdatePasswordResetDto, PasswordResetResponseDto>::routes_guarded(
         service,
         "/password_resets",
+        password_reset_permissions(),
     )
 }
 
 /// Create Axum router with only the read (GET) endpoints for PasswordReset.
 ///
-/// Safe for public, unauthenticated exposure (e.g., reference data).
+/// Each route requires the entity's `read` permission, so it needs an authenticated caller.
 /// Mutations must be served separately via `create_password_reset_write_routes`,
 /// typically wrapped in an auth middleware layer.
 pub fn create_password_reset_read_routes(service: Arc<PasswordResetService>) -> Router {
-    BackboneCrudHandler::<PasswordResetService, PasswordReset, CreatePasswordResetDto, UpdatePasswordResetDto, PasswordResetResponseDto>::read_routes(
+    BackboneCrudHandler::<PasswordResetService, PasswordReset, CreatePasswordResetDto, UpdatePasswordResetDto, PasswordResetResponseDto>::read_routes_guarded(
         service,
         "/password_resets",
+        password_reset_permissions(),
     )
 }
 
@@ -140,9 +149,10 @@ pub fn create_password_reset_read_routes(service: Arc<PasswordResetService>) -> 
 /// service (e.g. a command router over its domain engine), serve THAT instead
 /// for any mutation that must respect domain rules.
 pub fn create_password_reset_write_routes(service: Arc<PasswordResetService>) -> Router {
-    BackboneCrudHandler::<PasswordResetService, PasswordReset, CreatePasswordResetDto, UpdatePasswordResetDto, PasswordResetResponseDto>::write_routes(
+    BackboneCrudHandler::<PasswordResetService, PasswordReset, CreatePasswordResetDto, UpdatePasswordResetDto, PasswordResetResponseDto>::write_routes_guarded(
         service,
         "/password_resets",
+        password_reset_permissions(),
     )
 }
 

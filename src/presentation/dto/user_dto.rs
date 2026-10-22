@@ -37,10 +37,10 @@ pub struct CreateUserDto {
     #[serde(alias = "password_hash")]
     pub password_hash: String,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "email_verified")]
+    #[serde(default, alias = "email_verified")]
     pub email_verified: bool,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "failed_login_attempts")]
+    #[serde(default, alias = "failed_login_attempts")]
     pub failed_login_attempts: i32,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "locked_until")]
     pub locked_until: Option<DateTime<Utc>>,
@@ -109,10 +109,10 @@ pub struct PatchUserDto {
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "failed_login_attempts")]
     pub failed_login_attempts: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "locked_until")]
-    pub locked_until: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "last_login")]
-    pub last_login: Option<DateTime<Utc>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "locked_until")]
+    pub locked_until: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "last_login")]
+    pub last_login: Option<Option<DateTime<Utc>>>,
 }
 
 impl PatchUserDto {
@@ -299,12 +299,4 @@ impl backbone_core::ApplyUpdateDto<UpdateUserDto> for User {
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to User here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

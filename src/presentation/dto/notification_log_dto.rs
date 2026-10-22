@@ -100,29 +100,29 @@ pub struct UpdateNotificationLogDto {
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PatchNotificationLogDto {
-    #[serde(skip_serializing_if = "Option::is_none", alias = "notification_id")]
-    pub notification_id: Option<Uuid>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "template_id")]
-    pub template_id: Option<Uuid>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "notification_id")]
+    pub notification_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "template_id")]
+    pub template_id: Option<Option<Uuid>>,
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "recipient_type")]
     pub recipient_type: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "recipient_id")]
-    pub recipient_id: Option<Uuid>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "recipient_id")]
+    pub recipient_id: Option<Option<Uuid>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel: Option<NotificationChannel>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<NotificationLogStatus>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "sent_at")]
-    pub sent_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "delivered_at")]
-    pub delivered_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "failed_at")]
-    pub failed_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "error_message")]
-    pub error_message: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "external_id")]
-    pub external_id: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "sent_at")]
+    pub sent_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "delivered_at")]
+    pub delivered_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "failed_at")]
+    pub failed_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "error_message")]
+    pub error_message: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "external_id")]
+    pub external_id: Option<Option<String>>,
 }
 
 impl PatchNotificationLogDto {
@@ -320,12 +320,4 @@ impl backbone_core::ApplyUpdateDto<UpdateNotificationLogDto> for NotificationLog
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to NotificationLog here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

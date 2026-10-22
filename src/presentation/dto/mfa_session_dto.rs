@@ -54,25 +54,25 @@ pub struct CreateMFASessionDto {
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "mfa_enforced_at")]
     pub mfa_enforced_at: Option<DateTime<Utc>>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "risk_score")]
+    #[serde(default, alias = "risk_score")]
     pub risk_score: i32,
-    #[serde(alias = "trust_level")]
+    #[serde(default = "default_create_mfa_session_trust_level", alias = "trust_level")]
     pub trust_level: MfaTrustLevel,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "adaptive_authentication_triggered")]
+    #[serde(default, alias = "adaptive_authentication_triggered")]
     pub adaptive_authentication_triggered: bool,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "additional_factors_required")]
+    #[serde(default, alias = "additional_factors_required")]
     pub additional_factors_required: i32,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "ip_risk_score")]
     pub ip_risk_score: Option<i32>,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "device_risk_score")]
     pub device_risk_score: Option<i32>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "location_anomaly")]
+    #[serde(default, alias = "location_anomaly")]
     pub location_anomaly: bool,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "time_anomaly")]
+    #[serde(default, alias = "time_anomaly")]
     pub time_anomaly: bool,
     #[serde(alias = "verification_method")]
     pub verification_method: MFAVerificationMethod,
@@ -82,19 +82,19 @@ pub struct CreateMFASessionDto {
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "verification_completed_at")]
     pub verification_completed_at: Option<DateTime<Utc>>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "verification_attempts")]
+    #[serde(default, alias = "verification_attempts")]
     pub verification_attempts: i32,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "max_attempts_allowed")]
+    #[serde(default = "default_create_mfa_session_max_attempts_allowed", alias = "max_attempts_allowed")]
     pub max_attempts_allowed: i32,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "verification_success")]
     pub verification_success: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "verification_time_ms")]
     pub verification_time_ms: Option<i32>,
-    #[serde(alias = "device_trust_status")]
+    #[serde(default = "default_create_mfa_session_device_trust_status", alias = "device_trust_status")]
     pub device_trust_status: DeviceTrustStatus,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "is_terminated")]
+    #[serde(default, alias = "is_terminated")]
     pub is_terminated: bool,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "terminated_at")]
     pub terminated_at: Option<DateTime<Utc>>,
@@ -121,19 +121,19 @@ pub struct CreateMFASessionDto {
     #[serde(alias = "expires_at")]
     pub expires_at: DateTime<Utc>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "max_duration_minutes")]
+    #[serde(default = "default_create_mfa_session_max_duration_minutes", alias = "max_duration_minutes")]
     pub max_duration_minutes: i32,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "idle_timeout_minutes")]
+    #[serde(default = "default_create_mfa_session_idle_timeout_minutes", alias = "idle_timeout_minutes")]
     pub idle_timeout_minutes: i32,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "auto_renew_enabled")]
+    #[serde(default, alias = "auto_renew_enabled")]
     pub auto_renew_enabled: bool,
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
-    #[serde(alias = "last_activity_at")]
+    #[serde(default = "default_create_mfa_session_last_activity_at", alias = "last_activity_at")]
     pub last_activity_at: DateTime<Utc>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "extension_count")]
+    #[serde(default, alias = "extension_count")]
     pub extension_count: i32,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(alias = "initiation_time_ms")]
@@ -142,15 +142,56 @@ pub struct CreateMFASessionDto {
     pub total_session_time_ms: Option<i32>,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "device_performance_score")]
     pub device_performance_score: Option<i32>,
-    #[serde(alias = "network_quality")]
+    #[serde(default = "default_create_mfa_session_network_quality", alias = "network_quality")]
     pub network_quality: NetworkQuality,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "audit_log_required")]
+    #[serde(default = "default_create_mfa_session_audit_log_required", alias = "audit_log_required")]
     pub audit_log_required: bool,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "data_retention_hours")]
+    #[serde(default = "default_create_mfa_session_data_retention_hours", alias = "data_retention_hours")]
     pub data_retention_hours: i32,
+    #[serde(default = "default_create_mfa_session_status")]
     pub status: MFASessionStatus,
+}
+
+fn default_create_mfa_session_trust_level() -> MfaTrustLevel {
+    MfaTrustLevel::Medium
+}
+
+fn default_create_mfa_session_max_attempts_allowed() -> i32 {
+    5
+}
+
+fn default_create_mfa_session_device_trust_status() -> DeviceTrustStatus {
+    DeviceTrustStatus::Untrusted
+}
+
+fn default_create_mfa_session_max_duration_minutes() -> i32 {
+    30
+}
+
+fn default_create_mfa_session_idle_timeout_minutes() -> i32 {
+    15
+}
+
+fn default_create_mfa_session_last_activity_at() -> DateTime<Utc> {
+    Utc::now()
+}
+
+fn default_create_mfa_session_network_quality() -> NetworkQuality {
+    NetworkQuality::Unknown
+}
+
+fn default_create_mfa_session_audit_log_required() -> bool {
+    true
+}
+
+fn default_create_mfa_session_data_retention_hours() -> i32 {
+    8760
+}
+
+fn default_create_mfa_session_status() -> MFASessionStatus {
+    MFASessionStatus::Initiated
 }
 
 // =============================================================================
@@ -301,8 +342,8 @@ pub struct PatchMFASessionDto {
     #[cfg_attr(feature = "openapi", schema(example = true))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "mfa_required")]
     pub mfa_required: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "mfa_enforced_at")]
-    pub mfa_enforced_at: Option<DateTime<Utc>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "mfa_enforced_at")]
+    pub mfa_enforced_at: Option<Option<DateTime<Utc>>>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "risk_score")]
     pub risk_score: Option<i32>,
@@ -314,10 +355,10 @@ pub struct PatchMFASessionDto {
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "additional_factors_required")]
     pub additional_factors_required: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "ip_risk_score")]
-    pub ip_risk_score: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "device_risk_score")]
-    pub device_risk_score: Option<i32>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "ip_risk_score")]
+    pub ip_risk_score: Option<Option<i32>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "device_risk_score")]
+    pub device_risk_score: Option<Option<i32>>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "location_anomaly")]
     pub location_anomaly: Option<bool>,
@@ -329,44 +370,44 @@ pub struct PatchMFASessionDto {
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "verification_initiated_at")]
     pub verification_initiated_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "verification_completed_at")]
-    pub verification_completed_at: Option<DateTime<Utc>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "verification_completed_at")]
+    pub verification_completed_at: Option<Option<DateTime<Utc>>>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "verification_attempts")]
     pub verification_attempts: Option<i32>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "max_attempts_allowed")]
     pub max_attempts_allowed: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "verification_success")]
-    pub verification_success: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "verification_time_ms")]
-    pub verification_time_ms: Option<i32>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "verification_success")]
+    pub verification_success: Option<Option<bool>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "verification_time_ms")]
+    pub verification_time_ms: Option<Option<i32>>,
     #[serde(skip_serializing_if = "Option::is_none", alias = "device_trust_status")]
     pub device_trust_status: Option<DeviceTrustStatus>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "is_terminated")]
     pub is_terminated: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "terminated_at")]
-    pub terminated_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "termination_reason")]
-    pub termination_reason: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "terminated_at")]
+    pub terminated_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "termination_reason")]
+    pub termination_reason: Option<Option<String>>,
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "ip_address")]
     pub ip_address: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "user_agent")]
-    pub user_agent: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "device_fingerprint")]
-    pub device_fingerprint: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub country: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub region: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub city: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub latitude: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub longitude: Option<f64>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "user_agent")]
+    pub user_agent: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "device_fingerprint")]
+    pub device_fingerprint: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub country: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub region: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub city: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub latitude: Option<Option<f64>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub longitude: Option<Option<f64>>,
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "expires_at")]
     pub expires_at: Option<DateTime<Utc>>,
@@ -388,10 +429,10 @@ pub struct PatchMFASessionDto {
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "initiation_time_ms")]
     pub initiation_time_ms: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "total_session_time_ms")]
-    pub total_session_time_ms: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "device_performance_score")]
-    pub device_performance_score: Option<i32>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "total_session_time_ms")]
+    pub total_session_time_ms: Option<Option<i32>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "device_performance_score")]
+    pub device_performance_score: Option<Option<i32>>,
     #[serde(skip_serializing_if = "Option::is_none", alias = "network_quality")]
     pub network_quality: Option<NetworkQuality>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
@@ -800,12 +841,4 @@ impl backbone_core::ApplyUpdateDto<UpdateMFASessionDto> for MFASession {
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to MFASession here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

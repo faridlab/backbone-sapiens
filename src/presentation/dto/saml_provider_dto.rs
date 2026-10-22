@@ -50,10 +50,14 @@ pub struct CreateSAMLProviderDto {
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "sls_url")]
     pub sls_url: Option<String>,
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
-    #[serde(alias = "name_id_format")]
+    #[serde(default = "default_create_saml_provider_name_id_format", alias = "name_id_format")]
     pub name_id_format: String,
     #[serde(alias = "attribute_mapping")]
     pub attribute_mapping: serde_json::Value,
+}
+
+fn default_create_saml_provider_name_id_format() -> String {
+    "oasis:names:tc:SAML:1.1:nameid-format:unspecified".to_string()
 }
 
 // =============================================================================
@@ -120,16 +124,16 @@ pub struct PatchSAMLProviderDto {
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "sso_url")]
     pub sso_url: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "slo_url")]
-    pub slo_url: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "slo_url")]
+    pub slo_url: Option<Option<String>>,
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub certificate: Option<String>,
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "acs_url")]
     pub acs_url: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "sls_url")]
-    pub sls_url: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "sls_url")]
+    pub sls_url: Option<Option<String>>,
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "name_id_format")]
     pub name_id_format: Option<String>,
@@ -340,12 +344,4 @@ impl backbone_core::ApplyUpdateDto<UpdateSAMLProviderDto> for SAMLProvider {
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to SAMLProvider here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

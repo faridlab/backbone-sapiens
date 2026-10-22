@@ -81,6 +81,13 @@ impl axum::response::IntoResponse for RoleAssignmentError {
 // Route Configuration
 // =============================================================================
 
+/// The permissions this entity's generic routes require: `role_assignment:<action>` for `read`, `create`,
+/// `update`, `delete`, `restore` and `purge`, with any rename the schema's `requires:` declares.
+pub fn role_assignment_permissions() -> backbone_core::http::CrudPermissions {
+    backbone_core::http::CrudPermissions::new("role_assignment")
+        .in_module("sapiens")
+}
+
 /// Create Axum router with all 16 Backbone endpoints for RoleAssignment.
 ///
 /// # Routes
@@ -110,21 +117,23 @@ impl axum::response::IntoResponse for RoleAssignmentError {
 /// let router = create_role_assignment_routes(service);
 /// ```
 pub fn create_role_assignment_routes(service: Arc<RoleAssignmentService>) -> Router {
-    BackboneCrudHandler::<RoleAssignmentService, RoleAssignment, CreateRoleAssignmentDto, UpdateRoleAssignmentDto, RoleAssignmentResponseDto>::routes(
+    BackboneCrudHandler::<RoleAssignmentService, RoleAssignment, CreateRoleAssignmentDto, UpdateRoleAssignmentDto, RoleAssignmentResponseDto>::routes_guarded(
         service,
         "/role_assignments",
+        role_assignment_permissions(),
     )
 }
 
 /// Create Axum router with only the read (GET) endpoints for RoleAssignment.
 ///
-/// Safe for public, unauthenticated exposure (e.g., reference data).
+/// Each route requires the entity's `read` permission, so it needs an authenticated caller.
 /// Mutations must be served separately via `create_role_assignment_write_routes`,
 /// typically wrapped in an auth middleware layer.
 pub fn create_role_assignment_read_routes(service: Arc<RoleAssignmentService>) -> Router {
-    BackboneCrudHandler::<RoleAssignmentService, RoleAssignment, CreateRoleAssignmentDto, UpdateRoleAssignmentDto, RoleAssignmentResponseDto>::read_routes(
+    BackboneCrudHandler::<RoleAssignmentService, RoleAssignment, CreateRoleAssignmentDto, UpdateRoleAssignmentDto, RoleAssignmentResponseDto>::read_routes_guarded(
         service,
         "/role_assignments",
+        role_assignment_permissions(),
     )
 }
 
@@ -140,9 +149,10 @@ pub fn create_role_assignment_read_routes(service: Arc<RoleAssignmentService>) -
 /// service (e.g. a command router over its domain engine), serve THAT instead
 /// for any mutation that must respect domain rules.
 pub fn create_role_assignment_write_routes(service: Arc<RoleAssignmentService>) -> Router {
-    BackboneCrudHandler::<RoleAssignmentService, RoleAssignment, CreateRoleAssignmentDto, UpdateRoleAssignmentDto, RoleAssignmentResponseDto>::write_routes(
+    BackboneCrudHandler::<RoleAssignmentService, RoleAssignment, CreateRoleAssignmentDto, UpdateRoleAssignmentDto, RoleAssignmentResponseDto>::write_routes_guarded(
         service,
         "/role_assignments",
+        role_assignment_permissions(),
     )
 }
 

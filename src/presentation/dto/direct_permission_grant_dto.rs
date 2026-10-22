@@ -39,7 +39,7 @@ pub struct CreateDirectPermissionGrantDto {
     #[serde(alias = "granted_by")]
     pub granted_by: Uuid,
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
-    #[serde(alias = "granted_at")]
+    #[serde(default = "default_create_direct_permission_grant_granted_at", alias = "granted_at")]
     pub granted_at: DateTime<Utc>,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "expires_at")]
     pub expires_at: Option<DateTime<Utc>>,
@@ -52,10 +52,11 @@ pub struct CreateDirectPermissionGrantDto {
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "last_used_at")]
     pub last_used_at: Option<DateTime<Utc>>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "usage_count")]
+    #[serde(default, alias = "usage_count")]
     pub usage_count: i32,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "access_log")]
     pub access_log: Option<serde_json::Value>,
+    #[serde(default = "default_create_direct_permission_grant_status")]
     pub status: DirectPermissionGrantStatus,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "revoked_at")]
     pub revoked_at: Option<DateTime<Utc>>,
@@ -63,6 +64,14 @@ pub struct CreateDirectPermissionGrantDto {
     pub revoked_by: Option<Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "revocation_reason")]
     pub revocation_reason: Option<String>,
+}
+
+fn default_create_direct_permission_grant_granted_at() -> DateTime<Utc> {
+    Utc::now()
+}
+
+fn default_create_direct_permission_grant_status() -> DirectPermissionGrantStatus {
+    DirectPermissionGrantStatus::Active
 }
 
 // =============================================================================
@@ -137,29 +146,29 @@ pub struct PatchDirectPermissionGrantDto {
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "granted_at")]
     pub granted_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "expires_at")]
-    pub expires_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reason: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub scope: Option<serde_json::Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub conditions: Option<serde_json::Value>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "last_used_at")]
-    pub last_used_at: Option<DateTime<Utc>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "expires_at")]
+    pub expires_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub reason: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub scope: Option<Option<serde_json::Value>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub conditions: Option<Option<serde_json::Value>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "last_used_at")]
+    pub last_used_at: Option<Option<DateTime<Utc>>>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "usage_count")]
     pub usage_count: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "access_log")]
-    pub access_log: Option<serde_json::Value>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "access_log")]
+    pub access_log: Option<Option<serde_json::Value>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<DirectPermissionGrantStatus>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "revoked_at")]
-    pub revoked_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "revoked_by")]
-    pub revoked_by: Option<Uuid>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "revocation_reason")]
-    pub revocation_reason: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "revoked_at")]
+    pub revoked_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "revoked_by")]
+    pub revoked_by: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "revocation_reason")]
+    pub revocation_reason: Option<Option<String>>,
 }
 
 impl PatchDirectPermissionGrantDto {
@@ -381,12 +390,4 @@ impl backbone_core::ApplyUpdateDto<UpdateDirectPermissionGrantDto> for DirectPer
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to DirectPermissionGrant here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

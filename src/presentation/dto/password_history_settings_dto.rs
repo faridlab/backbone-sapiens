@@ -29,17 +29,33 @@ use crate::domain::entity::AuditMetadata;
 #[serde(rename_all = "camelCase")]
 pub struct CreatePasswordHistorySettingsDto {
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "track_history")]
+    #[serde(default = "default_create_password_history_settings_track_history", alias = "track_history")]
     pub track_history: bool,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "history_count")]
+    #[serde(default = "default_create_password_history_settings_history_count", alias = "history_count")]
     pub history_count: i32,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "prevent_reuse")]
+    #[serde(default = "default_create_password_history_settings_prevent_reuse", alias = "prevent_reuse")]
     pub prevent_reuse: bool,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "prevent_similar")]
+    #[serde(default = "default_create_password_history_settings_prevent_similar", alias = "prevent_similar")]
     pub prevent_similar: bool,
+}
+
+fn default_create_password_history_settings_track_history() -> bool {
+    true
+}
+
+fn default_create_password_history_settings_history_count() -> i32 {
+    5
+}
+
+fn default_create_password_history_settings_prevent_reuse() -> bool {
+    true
+}
+
+fn default_create_password_history_settings_prevent_similar() -> bool {
+    true
 }
 
 // =============================================================================
@@ -257,12 +273,4 @@ impl backbone_core::ApplyUpdateDto<UpdatePasswordHistorySettingsDto> for Passwor
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to PasswordHistorySettings here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

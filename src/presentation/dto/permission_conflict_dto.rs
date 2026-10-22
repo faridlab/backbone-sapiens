@@ -33,16 +33,25 @@ pub struct CreatePermissionConflictDto {
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
     #[serde(alias = "conflict_type")]
     pub conflict_type: String,
+    #[serde(default = "default_create_permission_conflict_severity")]
     pub severity: ConflictSeverity,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     #[cfg_attr(feature = "openapi", schema(example = "550e8400-e29b-41d4-a716-446655440000"))]
     #[serde(alias = "conflicting_entity_id")]
     pub conflicting_entity_id: Uuid,
-    #[serde(alias = "resolution_status")]
+    #[serde(default = "default_create_permission_conflict_resolution_status", alias = "resolution_status")]
     pub resolution_status: ConflictResolutionStatus,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "resolved_at")]
     pub resolved_at: Option<DateTime<Utc>>,
+}
+
+fn default_create_permission_conflict_severity() -> ConflictSeverity {
+    ConflictSeverity::Medium
+}
+
+fn default_create_permission_conflict_resolution_status() -> ConflictResolutionStatus {
+    ConflictResolutionStatus::Pending
 }
 
 // =============================================================================
@@ -89,15 +98,15 @@ pub struct PatchPermissionConflictDto {
     pub conflict_type: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub severity: Option<ConflictSeverity>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub description: Option<Option<String>>,
     #[cfg_attr(feature = "openapi", schema(example = "550e8400-e29b-41d4-a716-446655440000"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "conflicting_entity_id")]
     pub conflicting_entity_id: Option<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none", alias = "resolution_status")]
     pub resolution_status: Option<ConflictResolutionStatus>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "resolved_at")]
-    pub resolved_at: Option<DateTime<Utc>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "resolved_at")]
+    pub resolved_at: Option<Option<DateTime<Utc>>>,
 }
 
 impl PatchPermissionConflictDto {
@@ -271,12 +280,4 @@ impl backbone_core::ApplyUpdateDto<UpdatePermissionConflictDto> for PermissionCo
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to PermissionConflict here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

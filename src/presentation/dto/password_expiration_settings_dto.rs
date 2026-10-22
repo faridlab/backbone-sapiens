@@ -29,14 +29,26 @@ use crate::domain::entity::AuditMetadata;
 #[serde(rename_all = "camelCase")]
 pub struct CreatePasswordExpirationSettingsDto {
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "max_age_days")]
+    #[serde(default = "default_create_password_expiration_settings_max_age_days", alias = "max_age_days")]
     pub max_age_days: i32,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "warning_days")]
+    #[serde(default = "default_create_password_expiration_settings_warning_days", alias = "warning_days")]
     pub warning_days: i32,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "grace_logins")]
+    #[serde(default = "default_create_password_expiration_settings_grace_logins", alias = "grace_logins")]
     pub grace_logins: i32,
+}
+
+fn default_create_password_expiration_settings_max_age_days() -> i32 {
+    90
+}
+
+fn default_create_password_expiration_settings_warning_days() -> i32 {
+    7
+}
+
+fn default_create_password_expiration_settings_grace_logins() -> i32 {
+    3
 }
 
 // =============================================================================
@@ -242,12 +254,4 @@ impl backbone_core::ApplyUpdateDto<UpdatePasswordExpirationSettingsDto> for Pass
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to PasswordExpirationSettings here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

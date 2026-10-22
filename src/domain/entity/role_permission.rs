@@ -161,6 +161,13 @@ impl super::Entity for RolePermission {
 }
 
 impl backbone_core::PersistentEntity for RolePermission {
+    fn references() -> &'static [backbone_core::Reference] {
+        const REFERENCES: &[backbone_core::Reference] = &[
+            backbone_core::Reference::new("role_id", "roles", "id"),
+            backbone_core::Reference::new("permission_id", "permissions", "id"),
+        ];
+        REFERENCES
+    }
     fn entity_id(&self) -> String {
         self.id.to_string()
     }

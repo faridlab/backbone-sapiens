@@ -112,18 +112,18 @@ pub struct PatchBulkOperationResultDto {
     pub record_type: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<BulkOperationResultStatus>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "input_data")]
-    pub input_data: Option<serde_json::Value>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "output_data")]
-    pub output_data: Option<serde_json::Value>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "error_message")]
-    pub error_message: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "warning_message")]
-    pub warning_message: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "processed_at")]
-    pub processed_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "processing_duration_ms")]
-    pub processing_duration_ms: Option<i32>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "input_data")]
+    pub input_data: Option<Option<serde_json::Value>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "output_data")]
+    pub output_data: Option<Option<serde_json::Value>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "error_message")]
+    pub error_message: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "warning_message")]
+    pub warning_message: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "processed_at")]
+    pub processed_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "processing_duration_ms")]
+    pub processing_duration_ms: Option<Option<i32>>,
 }
 
 impl PatchBulkOperationResultDto {
@@ -318,12 +318,4 @@ impl backbone_core::ApplyUpdateDto<UpdateBulkOperationResultDto> for BulkOperati
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to BulkOperationResult here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

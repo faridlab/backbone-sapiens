@@ -35,15 +35,16 @@ pub struct CreateWorkflowExecutionDto {
     #[cfg_attr(feature = "openapi", schema(example = "550e8400-e29b-41d4-a716-446655440000"))]
     #[serde(alias = "workflow_definition_id")]
     pub workflow_definition_id: Uuid,
+    #[serde(default = "default_create_workflow_execution_status")]
     pub status: WorkflowExecutionStatus,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "current_action")]
+    #[serde(default, alias = "current_action")]
     pub current_action: i32,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "total_actions")]
+    #[serde(default, alias = "total_actions")]
     pub total_actions: i32,
     #[cfg_attr(feature = "openapi", schema(example = 3.14))]
-    #[serde(alias = "progress_percentage")]
+    #[serde(default, alias = "progress_percentage")]
     pub progress_percentage: f64,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "timeout_minutes")]
     pub timeout_minutes: Option<i32>,
@@ -59,6 +60,10 @@ pub struct CreateWorkflowExecutionDto {
     pub error_message: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "execution_context")]
     pub execution_context: Option<serde_json::Value>,
+}
+
+fn default_create_workflow_execution_status() -> WorkflowExecutionStatus {
+    WorkflowExecutionStatus::Pending
 }
 
 // =============================================================================
@@ -134,20 +139,20 @@ pub struct PatchWorkflowExecutionDto {
     #[cfg_attr(feature = "openapi", schema(example = 3.14))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "progress_percentage")]
     pub progress_percentage: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "timeout_minutes")]
-    pub timeout_minutes: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "started_at")]
-    pub started_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "completed_at")]
-    pub completed_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "failed_at")]
-    pub failed_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "cancelled_at")]
-    pub cancelled_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "error_message")]
-    pub error_message: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "execution_context")]
-    pub execution_context: Option<serde_json::Value>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "timeout_minutes")]
+    pub timeout_minutes: Option<Option<i32>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "started_at")]
+    pub started_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "completed_at")]
+    pub completed_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "failed_at")]
+    pub failed_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "cancelled_at")]
+    pub cancelled_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "error_message")]
+    pub error_message: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "execution_context")]
+    pub execution_context: Option<Option<serde_json::Value>>,
 }
 
 impl PatchWorkflowExecutionDto {
@@ -359,12 +364,4 @@ impl backbone_core::ApplyUpdateDto<UpdateWorkflowExecutionDto> for WorkflowExecu
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to WorkflowExecution here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

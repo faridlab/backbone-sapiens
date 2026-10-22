@@ -52,10 +52,15 @@ pub struct CreateAnalyticsReportDto {
     pub file_path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "file_size")]
     pub file_size: Option<i32>,
+    #[serde(default = "default_create_analytics_report_status")]
     pub status: ReportStatus,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "download_count")]
+    #[serde(default, alias = "download_count")]
     pub download_count: i32,
+}
+
+fn default_create_analytics_report_status() -> ReportStatus {
+    ReportStatus::Pending
 }
 
 // =============================================================================
@@ -114,23 +119,23 @@ pub struct PatchAnalyticsReportDto {
     pub report_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none", alias = "report_type")]
     pub report_type: Option<AnalyticsReportType>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub parameters: Option<serde_json::Value>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub description: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub parameters: Option<Option<serde_json::Value>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub format: Option<ReportFormat>,
     #[cfg_attr(feature = "openapi", schema(example = "550e8400-e29b-41d4-a716-446655440000"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "generated_by")]
     pub generated_by: Option<Uuid>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "generated_at")]
-    pub generated_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "expires_at")]
-    pub expires_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "file_path")]
-    pub file_path: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "file_size")]
-    pub file_size: Option<i32>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "generated_at")]
+    pub generated_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "expires_at")]
+    pub expires_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "file_path")]
+    pub file_path: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "file_size")]
+    pub file_size: Option<Option<i32>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<ReportStatus>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
@@ -340,12 +345,4 @@ impl backbone_core::ApplyUpdateDto<UpdateAnalyticsReportDto> for AnalyticsReport
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to AnalyticsReport here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

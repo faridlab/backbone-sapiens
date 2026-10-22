@@ -232,7 +232,11 @@ triggers:
       - "create: Profile(user_id: id, first_name: $input.first_name ?? '')"
       - "create: UserSettings(user_id: id, theme: system, language: en, timezone: UTC)"
       - "log(user.created, { user_id: id, email: email })"
-      - "emit: UserCreatedEvent(user_id: id, email: email, username: username)"
+      # No `emit:` here: the user-created fact is already staged, with its own
+      # wire shape (`UserCreated`, and a duplicate-email suppression guard), by
+      # the hand `UserLifecycleOutboxPublisher` the module build attaches; a
+      # compiled `UserCreatedEvent` beside it would publish the one fact twice
+      # under two names.
 
   after_update_email:
     actions:

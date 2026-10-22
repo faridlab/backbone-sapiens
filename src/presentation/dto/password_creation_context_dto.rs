@@ -84,12 +84,12 @@ pub struct PatchPasswordCreationContextDto {
     pub user_id: Option<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none", alias = "created_via")]
     pub created_via: Option<PasswordCreationMethod>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "ip_address")]
-    pub ip_address: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "user_agent")]
-    pub user_agent: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reason: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "ip_address")]
+    pub ip_address: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "user_agent")]
+    pub user_agent: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub reason: Option<Option<String>>,
 }
 
 impl PatchPasswordCreationContextDto {
@@ -257,12 +257,4 @@ impl backbone_core::ApplyUpdateDto<UpdatePasswordCreationContextDto> for Passwor
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to PasswordCreationContext here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

@@ -71,8 +71,8 @@ pub struct PatchSystemSettingsDto {
     pub key: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub value: Option<serde_json::Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub description: Option<Option<String>>,
 }
 
 impl PatchSystemSettingsDto {
@@ -230,12 +230,4 @@ impl backbone_core::ApplyUpdateDto<UpdateSystemSettingsDto> for SystemSettings {
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to SystemSettings here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

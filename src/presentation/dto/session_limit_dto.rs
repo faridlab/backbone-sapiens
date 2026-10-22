@@ -32,15 +32,19 @@ pub struct CreateSessionLimitDto {
     #[serde(alias = "user_id")]
     pub user_id: Uuid,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "max_sessions")]
+    #[serde(default = "default_create_session_limit_max_sessions", alias = "max_sessions")]
     pub max_sessions: i32,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "max_sessions_per_device")]
     pub max_sessions_per_device: Option<i32>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "current_session_count")]
+    #[serde(default, alias = "current_session_count")]
     pub current_session_count: i32,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "last_session_revoke_at")]
     pub last_session_revoke_at: Option<DateTime<Utc>>,
+}
+
+fn default_create_session_limit_max_sessions() -> i32 {
+    5
 }
 
 // =============================================================================
@@ -91,16 +95,16 @@ pub struct PatchSessionLimitDto {
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "max_sessions")]
     pub max_sessions: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "max_sessions_per_device")]
-    pub max_sessions_per_device: Option<i32>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "max_sessions_per_device")]
+    pub max_sessions_per_device: Option<Option<i32>>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "enforce_limit")]
     pub enforce_limit: Option<bool>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "current_session_count")]
     pub current_session_count: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "last_session_revoke_at")]
-    pub last_session_revoke_at: Option<DateTime<Utc>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "last_session_revoke_at")]
+    pub last_session_revoke_at: Option<Option<DateTime<Utc>>>,
 }
 
 impl PatchSessionLimitDto {
@@ -276,12 +280,4 @@ impl backbone_core::ApplyUpdateDto<UpdateSessionLimitDto> for SessionLimit {
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to SessionLimit here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

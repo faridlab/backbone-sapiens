@@ -22531,9 +22531,6 @@ components:
       type: object
       required:
         - event_type
-        - timestamp
-        - processed
-        - metadata
       properties:
         event_type:
           type: string
@@ -22571,8 +22568,6 @@ components:
           type: object
         processed:
           type: boolean
-        metadata:
-          type: object
 
     UpdateAnalyticsEventRequest:
       type: object
@@ -22580,7 +22575,6 @@ components:
         - event_type
         - timestamp
         - processed
-        - metadata
       properties:
         event_type:
           type: string
@@ -22618,8 +22612,6 @@ components:
           type: object
         processed:
           type: boolean
-        metadata:
-          type: object
 
     PatchAnalyticsEventRequest:
       type: object
@@ -22660,8 +22652,6 @@ components:
           type: object
         processed:
           type: boolean
-        metadata:
-          type: object
 
     AnalyticsEventList:
       type: object
@@ -22741,7 +22731,6 @@ components:
         - period_end
         - aggregation_level
         - org_unit_id
-        - metadata
       properties:
         metric_name:
           type: string
@@ -22769,8 +22758,6 @@ components:
         org_unit_id:
           type: string
           format: uuid
-        metadata:
-          type: object
 
     UpdateAnalyticsMetricRequest:
       type: object
@@ -22782,7 +22769,6 @@ components:
         - period_end
         - aggregation_level
         - org_unit_id
-        - metadata
       properties:
         metric_name:
           type: string
@@ -22810,8 +22796,6 @@ components:
         org_unit_id:
           type: string
           format: uuid
-        metadata:
-          type: object
 
     PatchAnalyticsMetricRequest:
       type: object
@@ -22842,8 +22826,6 @@ components:
         org_unit_id:
           type: string
           format: uuid
-        metadata:
-          type: object
 
     AnalyticsMetricList:
       type: object
@@ -22931,9 +22913,6 @@ components:
         - report_type
         - format
         - generated_by
-        - status
-        - download_count
-        - metadata
       properties:
         report_name:
           type: string
@@ -22973,8 +22952,6 @@ components:
         download_count:
           type: integer
           format: int32
-        metadata:
-          type: object
 
     UpdateAnalyticsReportRequest:
       type: object
@@ -22985,7 +22962,6 @@ components:
         - generated_by
         - status
         - download_count
-        - metadata
       properties:
         report_name:
           type: string
@@ -23025,8 +23001,6 @@ components:
         download_count:
           type: integer
           format: int32
-        metadata:
-          type: object
 
     PatchAnalyticsReportRequest:
       type: object
@@ -23069,8 +23043,6 @@ components:
         download_count:
           type: integer
           format: int32
-        metadata:
-          type: object
 
     AnalyticsReportList:
       type: object
@@ -23149,11 +23121,7 @@ components:
         - original_email
         - original_username
         - anonymized_by
-        - anonymized_at
         - reason
-        - method
-        - metadata
-        - status
       properties:
         user_id:
           type: string
@@ -23180,8 +23148,6 @@ components:
           type: integer
           format: int32
           minimum: 0
-        metadata:
-          type: object
         status:
           type: string
 
@@ -23195,7 +23161,6 @@ components:
         - anonymized_at
         - reason
         - method
-        - metadata
         - status
       properties:
         user_id:
@@ -23223,8 +23188,6 @@ components:
           type: integer
           format: int32
           minimum: 0
-        metadata:
-          type: object
         status:
           type: string
 
@@ -23256,8 +23219,6 @@ components:
           type: integer
           format: int32
           minimum: 0
-        metadata:
-          type: object
         status:
           type: string
 
@@ -23337,9 +23298,7 @@ components:
         - batch_id
         - code_hash
         - code_index
-        - is_used
         - expires_at
-        - metadata
       properties:
         user_id:
           type: string
@@ -23369,8 +23328,6 @@ components:
         expires_at:
           type: string
           format: date-time
-        metadata:
-          type: object
 
     UpdateBackupCodeRequest:
       type: object
@@ -23381,7 +23338,6 @@ components:
         - code_index
         - is_used
         - expires_at
-        - metadata
       properties:
         user_id:
           type: string
@@ -23411,8 +23367,6 @@ components:
         expires_at:
           type: string
           format: date-time
-        metadata:
-          type: object
 
     PatchBackupCodeRequest:
       type: object
@@ -23445,8 +23399,6 @@ components:
         expires_at:
           type: string
           format: date-time
-        metadata:
-          type: object
 
     BackupCodeList:
       type: object
@@ -23560,17 +23512,8 @@ components:
       type: object
       required:
         - operation_type
-        - status
         - created_by
         - total_records
-        - processed_records
-        - successful_records
-        - failed_records
-        - skipped_records
-        - progress_percentage
-        - retry_count
-        - max_retries
-        - metadata
       properties:
         operation_type:
           type: string
@@ -23634,8 +23577,6 @@ components:
         max_retries:
           type: integer
           format: int32
-        metadata:
-          type: object
 
     UpdateBulkOperationRequest:
       type: object
@@ -23651,7 +23592,6 @@ components:
         - progress_percentage
         - retry_count
         - max_retries
-        - metadata
       properties:
         operation_type:
           type: string
@@ -23715,8 +23655,6 @@ components:
         max_retries:
           type: integer
           format: int32
-        metadata:
-          type: object
 
     PatchBulkOperationRequest:
       type: object
@@ -23783,8 +23721,6 @@ components:
         max_retries:
           type: integer
           format: int32
-        metadata:
-          type: object
 
     BulkOperationList:
       type: object
@@ -23865,7 +23801,6 @@ components:
         - row_number
         - record_type
         - status
-        - metadata
       properties:
         bulk_operation_id:
           type: string
@@ -23900,8 +23835,6 @@ components:
           nullable: true
           type: integer
           format: int32
-        metadata:
-          type: object
 
     UpdateBulkOperationResultRequest:
       type: object
@@ -23910,7 +23843,6 @@ components:
         - row_number
         - record_type
         - status
-        - metadata
       properties:
         bulk_operation_id:
           type: string
@@ -23945,8 +23877,6 @@ components:
           nullable: true
           type: integer
           format: int32
-        metadata:
-          type: object
 
     PatchBulkOperationResultRequest:
       type: object
@@ -23984,8 +23914,6 @@ components:
           nullable: true
           type: integer
           format: int32
-        metadata:
-          type: object
 
     BulkOperationResultList:
       type: object
@@ -24069,11 +23997,7 @@ components:
       required:
         - user_id
         - requested_by
-        - requested_at
-        - status
         - expires_at
-        - format
-        - metadata
       properties:
         user_id:
           type: string
@@ -24084,8 +24008,6 @@ components:
         requested_at:
           type: string
           format: date-time
-        status:
-          type: string
         file_path:
           nullable: true
           type: string
@@ -24111,8 +24033,6 @@ components:
           nullable: true
           type: string
           maxLength: 1000
-        metadata:
-          type: object
 
     UpdateDataExportRequest:
       type: object
@@ -24123,7 +24043,6 @@ components:
         - status
         - expires_at
         - format
-        - metadata
       properties:
         user_id:
           type: string
@@ -24161,8 +24080,6 @@ components:
           nullable: true
           type: string
           maxLength: 1000
-        metadata:
-          type: object
 
     PatchDataExportRequest:
       type: object
@@ -24203,8 +24120,6 @@ components:
           nullable: true
           type: string
           maxLength: 1000
-        metadata:
-          type: object
 
     DataExportList:
       type: object
@@ -24297,14 +24212,6 @@ components:
         - device_fingerprint
         - device_name
         - device_type
-        - trust_level
-        - is_trusted
-        - trusted_at
-        - last_used_at
-        - usage_count
-        - risk_score
-        - requires_mfa
-        - metadata
       properties:
         user_id:
           type: string
@@ -24344,8 +24251,6 @@ components:
           format: float
         requires_mfa:
           type: boolean
-        metadata:
-          type: object
 
     UpdateDeviceTrustRequest:
       type: object
@@ -24361,7 +24266,6 @@ components:
         - usage_count
         - risk_score
         - requires_mfa
-        - metadata
       properties:
         user_id:
           type: string
@@ -24401,8 +24305,6 @@ components:
           format: float
         requires_mfa:
           type: boolean
-        metadata:
-          type: object
 
     PatchDeviceTrustRequest:
       type: object
@@ -24445,8 +24347,6 @@ components:
           format: float
         requires_mfa:
           type: boolean
-        metadata:
-          type: object
 
     DeviceTrustList:
       type: object
@@ -24545,10 +24445,6 @@ components:
         - user_id
         - permission_id
         - granted_by
-        - granted_at
-        - usage_count
-        - status
-        - metadata
       properties:
         user_id:
           type: string
@@ -24600,8 +24496,6 @@ components:
           nullable: true
           type: string
           maxLength: 500
-        metadata:
-          type: object
 
     UpdateDirectPermissionGrantRequest:
       type: object
@@ -24612,7 +24506,6 @@ components:
         - granted_at
         - usage_count
         - status
-        - metadata
       properties:
         user_id:
           type: string
@@ -24664,8 +24557,6 @@ components:
           nullable: true
           type: string
           maxLength: 500
-        metadata:
-          type: object
 
     PatchDirectPermissionGrantRequest:
       type: object
@@ -24720,8 +24611,6 @@ components:
           nullable: true
           type: string
           maxLength: 500
-        metadata:
-          type: object
 
     DirectPermissionGrantList:
       type: object
@@ -24801,7 +24690,6 @@ components:
         - usage
         - performance
         - cache_stats
-        - metadata
       properties:
         user_id:
           type: string
@@ -24826,8 +24714,6 @@ components:
           type: object
         invalidation:
           nullable: true
-          type: object
-        metadata:
           type: object
 
     UpdateEffectivePermissionCacheRequest:
@@ -24841,7 +24727,6 @@ components:
         - usage
         - performance
         - cache_stats
-        - metadata
       properties:
         user_id:
           type: string
@@ -24866,8 +24751,6 @@ components:
           type: object
         invalidation:
           nullable: true
-          type: object
-        metadata:
           type: object
 
     PatchEffectivePermissionCacheRequest:
@@ -24896,8 +24779,6 @@ components:
           type: object
         invalidation:
           nullable: true
-          type: object
-        metadata:
           type: object
 
     EffectivePermissionCacheList:
@@ -24987,10 +24868,6 @@ components:
         - email
         - token_type
         - expires_at
-        - attempts
-        - max_attempts
-        - status
-        - metadata
       properties:
         user_id:
           type: string
@@ -25019,8 +24896,6 @@ components:
         max_attempts:
           type: integer
           format: int32
-        status:
-          type: string
         ip_address:
           nullable: true
           type: string
@@ -25028,8 +24903,6 @@ components:
           nullable: true
           type: string
           maxLength: 500
-        metadata:
-          type: object
 
     UpdateEmailVerificationTokenRequest:
       type: object
@@ -25042,7 +24915,6 @@ components:
         - attempts
         - max_attempts
         - status
-        - metadata
       properties:
         user_id:
           type: string
@@ -25080,8 +24952,6 @@ components:
           nullable: true
           type: string
           maxLength: 500
-        metadata:
-          type: object
 
     PatchEmailVerificationTokenRequest:
       type: object
@@ -25122,8 +24992,6 @@ components:
           nullable: true
           type: string
           maxLength: 500
-        metadata:
-          type: object
 
     EmailVerificationTokenList:
       type: object
@@ -25211,12 +25079,7 @@ components:
         - admin_id
         - target_user_id
         - session_id
-        - started_at
-        - max_duration_minutes
         - reason
-        - actions_performed
-        - status
-        - metadata
       properties:
         admin_id:
           type: string
@@ -25253,10 +25116,6 @@ components:
           nullable: true
           type: string
           maxLength: 500
-        status:
-          type: string
-        metadata:
-          type: object
 
     UpdateImpersonationSessionRequest:
       type: object
@@ -25269,7 +25128,6 @@ components:
         - reason
         - actions_performed
         - status
-        - metadata
       properties:
         admin_id:
           type: string
@@ -25308,8 +25166,6 @@ components:
           maxLength: 500
         status:
           type: string
-        metadata:
-          type: object
 
     PatchImpersonationSessionRequest:
       type: object
@@ -25351,8 +25207,6 @@ components:
           maxLength: 500
         status:
           type: string
-        metadata:
-          type: object
 
     ImpersonationSessionList:
       type: object
@@ -25430,8 +25284,6 @@ components:
         - purpose
         - key_id
         - ciphertext
-        - status
-        - metadata
       properties:
         provider:
           type: string
@@ -25460,8 +25312,6 @@ components:
           nullable: true
           type: string
           format: date-time
-        metadata:
-          type: object
 
     UpdateIntegrationCredentialRequest:
       type: object
@@ -25472,7 +25322,6 @@ components:
         - key_id
         - ciphertext
         - status
-        - metadata
       properties:
         provider:
           type: string
@@ -25501,8 +25350,6 @@ components:
           nullable: true
           type: string
           format: date-time
-        metadata:
-          type: object
 
     PatchIntegrationCredentialRequest:
       type: object
@@ -25534,8 +25381,6 @@ components:
           nullable: true
           type: string
           format: date-time
-        metadata:
-          type: object
 
     IntegrationCredentialList:
       type: object
@@ -25638,17 +25483,10 @@ components:
         - name
         - display_name
         - host
-        - port
-        - use_ssl
-        - use_tls
         - bind_dn
         - bind_password
         - search_base
-        - search_filter
         - attribute_mapping
-        - sync_enabled
-        - status
-        - metadata
       properties:
         name:
           type: string
@@ -25694,10 +25532,6 @@ components:
           format: date-time
         last_sync_result:
           nullable: true
-          type: object
-        status:
-          type: string
-        metadata:
           type: object
 
     UpdateLDAPDirectoryRequest:
@@ -25716,7 +25550,6 @@ components:
         - attribute_mapping
         - sync_enabled
         - status
-        - metadata
       properties:
         name:
           type: string
@@ -25765,8 +25598,6 @@ components:
           type: object
         status:
           type: string
-        metadata:
-          type: object
 
     PatchLDAPDirectoryRequest:
       type: object
@@ -25818,8 +25649,6 @@ components:
           type: object
         status:
           type: string
-        metadata:
-          type: object
 
     LDAPDirectoryList:
       type: object
@@ -26025,28 +25854,8 @@ components:
         - code
         - code_hash
         - code_index
-        - generated_at
-        - generation_method
         - generation_ip
-        - algorithm_version
-        - is_consumed
-        - consumption_attempts
-        - successful_verification
-        - is_revoked
-        - compromised
         - expires_at
-        - created_with_expiry
-        - grace_period_hours
-        - auto_renew_enabled
-        - renewal_reminder_sent
-        - creation_notification_sent
-        - expiry_warning_sent
-        - usage_notification_sent
-        - security_alert_sent
-        - gdpr_compliant
-        - audit_log_required
-        - data_retention_days
-        - metadata
       properties:
         user_id:
           type: string
@@ -26183,8 +25992,6 @@ components:
           format: int32
           minimum: 30
           maximum: 1825
-        metadata:
-          type: object
 
     UpdateMFABackupCodeRequest:
       type: object
@@ -26192,7 +25999,6 @@ components:
         - user_id
         - batch_id
         - code
-        - code_hash
         - code_index
         - generated_at
         - generation_method
@@ -26215,7 +26021,6 @@ components:
         - gdpr_compliant
         - audit_log_required
         - data_retention_days
-        - metadata
       properties:
         user_id:
           type: string
@@ -26230,9 +26035,6 @@ components:
         code:
           type: string
           maxLength: 10
-        code_hash:
-          type: string
-          maxLength: 64
         code_index:
           type: integer
           format: int32
@@ -26352,8 +26154,6 @@ components:
           format: int32
           minimum: 30
           maximum: 1825
-        metadata:
-          type: object
 
     PatchMFABackupCodeRequest:
       type: object
@@ -26371,9 +26171,6 @@ components:
         code:
           type: string
           maxLength: 10
-        code_hash:
-          type: string
-          maxLength: 64
         code_index:
           type: integer
           format: int32
@@ -26493,8 +26290,6 @@ components:
           format: int32
           minimum: 30
           maximum: 1825
-        metadata:
-          type: object
 
     MFABackupCodeList:
       type: object
@@ -26683,22 +26478,7 @@ components:
       required:
         - user_id
         - device_type
-        - is_primary
-        - is_backup
-        - requires_verification
-        - auto_approval_enabled
-        - trusted_duration_hours
-        - enrolled_at
-        - enrollment_method
         - enrollment_ip
-        - verification_attempts
-        - backup_codes_generated
-        - usage_count
-        - successful_verifications
-        - failed_verifications
-        - risk_score
-        - status
-        - metadata
       properties:
         user_id:
           type: string
@@ -26825,12 +26605,8 @@ components:
           format: int32
           minimum: 0
           maximum: 100
-        status:
-          type: string
         backup_codes_data:
           nullable: true
-          type: object
-        metadata:
           type: object
 
     UpdateMFADeviceRequest:
@@ -26853,7 +26629,6 @@ components:
         - failed_verifications
         - risk_score
         - status
-        - metadata
       properties:
         user_id:
           type: string
@@ -26984,8 +26759,6 @@ components:
           type: string
         backup_codes_data:
           nullable: true
-          type: object
-        metadata:
           type: object
 
     PatchMFADeviceRequest:
@@ -27120,8 +26893,6 @@ components:
           type: string
         backup_codes_data:
           nullable: true
-          type: object
-        metadata:
           type: object
 
     MFADeviceList:
@@ -27359,31 +27130,11 @@ components:
         - session_hash
         - primary_authentication_method
         - mfa_required
-        - risk_score
-        - trust_level
-        - adaptive_authentication_triggered
-        - additional_factors_required
-        - location_anomaly
-        - time_anomaly
         - verification_method
         - verification_initiated_at
-        - verification_attempts
-        - max_attempts_allowed
-        - device_trust_status
-        - is_terminated
         - ip_address
         - expires_at
-        - max_duration_minutes
-        - idle_timeout_minutes
-        - auto_renew_enabled
-        - last_activity_at
-        - extension_count
         - initiation_time_ms
-        - network_quality
-        - audit_log_required
-        - data_retention_hours
-        - status
-        - metadata
       properties:
         user_id:
           type: string
@@ -27546,16 +27297,12 @@ components:
           maximum: 87600
         status:
           type: string
-        metadata:
-          type: object
 
     UpdateMFASessionRequest:
       type: object
       required:
         - user_id
         - device_id
-        - session_token
-        - session_hash
         - primary_authentication_method
         - mfa_required
         - risk_score
@@ -27582,7 +27329,6 @@ components:
         - audit_log_required
         - data_retention_hours
         - status
-        - metadata
       properties:
         user_id:
           type: string
@@ -27590,12 +27336,6 @@ components:
         device_id:
           type: string
           format: uuid
-        session_token:
-          type: string
-          maxLength: 128
-        session_hash:
-          type: string
-          maxLength: 64
         primary_authentication_method:
           type: string
         mfa_required:
@@ -27745,8 +27485,6 @@ components:
           maximum: 87600
         status:
           type: string
-        metadata:
-          type: object
 
     PatchMFASessionRequest:
       type: object
@@ -27757,12 +27495,6 @@ components:
         device_id:
           type: string
           format: uuid
-        session_token:
-          type: string
-          maxLength: 128
-        session_hash:
-          type: string
-          maxLength: 64
         primary_authentication_method:
           type: string
         mfa_required:
@@ -27912,8 +27644,6 @@ components:
           maximum: 87600
         status:
           type: string
-        metadata:
-          type: object
 
     MFASessionList:
       type: object
@@ -28013,9 +27743,6 @@ components:
         - channel
         - title
         - message
-        - is_read
-        - priority
-        - metadata
       properties:
         user_id:
           type: string
@@ -28065,8 +27792,6 @@ components:
           nullable: true
           type: string
           maxLength: 50
-        metadata:
-          type: object
 
     UpdateNotificationRequest:
       type: object
@@ -28078,7 +27803,6 @@ components:
         - message
         - is_read
         - priority
-        - metadata
       properties:
         user_id:
           type: string
@@ -28128,8 +27852,6 @@ components:
           nullable: true
           type: string
           maxLength: 50
-        metadata:
-          type: object
 
     PatchNotificationRequest:
       type: object
@@ -28182,8 +27904,6 @@ components:
           nullable: true
           type: string
           maxLength: 50
-        metadata:
-          type: object
 
     NotificationList:
       type: object
@@ -28254,9 +27974,6 @@ components:
         - notification_type
         - channel
         - message_template
-        - status
-        - language
-        - metadata
       properties:
         name:
           type: string
@@ -28279,8 +27996,6 @@ components:
         language:
           type: string
           maxLength: 10
-        metadata:
-          type: object
 
     UpdateNotificationTemplateRequest:
       type: object
@@ -28291,7 +28006,6 @@ components:
         - message_template
         - status
         - language
-        - metadata
       properties:
         name:
           type: string
@@ -28314,8 +28028,6 @@ components:
         language:
           type: string
           maxLength: 10
-        metadata:
-          type: object
 
     PatchNotificationTemplateRequest:
       type: object
@@ -28341,8 +28053,6 @@ components:
         language:
           type: string
           maxLength: 10
-        metadata:
-          type: object
 
     NotificationTemplateList:
       type: object
@@ -28427,7 +28137,6 @@ components:
         - recipient_type
         - channel
         - status
-        - metadata
       properties:
         notification_id:
           nullable: true
@@ -28468,8 +28177,6 @@ components:
           nullable: true
           type: string
           maxLength: 255
-        metadata:
-          type: object
 
     UpdateNotificationLogRequest:
       type: object
@@ -28477,7 +28184,6 @@ components:
         - recipient_type
         - channel
         - status
-        - metadata
       properties:
         notification_id:
           nullable: true
@@ -28518,8 +28224,6 @@ components:
           nullable: true
           type: string
           maxLength: 255
-        metadata:
-          type: object
 
     PatchNotificationLogRequest:
       type: object
@@ -28563,8 +28267,6 @@ components:
           nullable: true
           type: string
           maxLength: 255
-        metadata:
-          type: object
 
     NotificationLogList:
       type: object
@@ -28641,13 +28343,7 @@ components:
       required:
         - user_id
         - notification_type
-        - channel_enabled
         - channels
-        - quiet_timezone
-        - digest_enabled
-        - digest_frequency
-        - enabled
-        - metadata
       properties:
         user_id:
           type: string
@@ -28674,10 +28370,6 @@ components:
           type: boolean
         digest_frequency:
           type: string
-        enabled:
-          type: boolean
-        metadata:
-          type: object
 
     UpdateNotificationPreferenceRequest:
       type: object
@@ -28690,7 +28382,6 @@ components:
         - digest_enabled
         - digest_frequency
         - enabled
-        - metadata
       properties:
         user_id:
           type: string
@@ -28719,8 +28410,6 @@ components:
           type: string
         enabled:
           type: boolean
-        metadata:
-          type: object
 
     PatchNotificationPreferenceRequest:
       type: object
@@ -28752,8 +28441,6 @@ components:
           type: string
         enabled:
           type: boolean
-        metadata:
-          type: object
 
     NotificationPreferenceList:
       type: object
@@ -28837,8 +28524,6 @@ components:
         - authorization_url
         - token_url
         - user_info_url
-        - status
-        - metadata
       properties:
         provider_name:
           type: string
@@ -28863,10 +28548,6 @@ components:
         user_info_url:
           type: string
           format: uri
-        status:
-          type: string
-        metadata:
-          type: object
 
     UpdateOAuthProviderRequest:
       type: object
@@ -28881,7 +28562,6 @@ components:
         - token_url
         - user_info_url
         - status
-        - metadata
       properties:
         provider_name:
           type: string
@@ -28908,8 +28588,6 @@ components:
           format: uri
         status:
           type: string
-        metadata:
-          type: object
 
     PatchOAuthProviderRequest:
       type: object
@@ -28939,8 +28617,6 @@ components:
           format: uri
         status:
           type: string
-        metadata:
-          type: object
 
     OAuthProviderList:
       type: object
@@ -29027,10 +28703,6 @@ components:
         - oauth_provider_id
         - provider_user_id
         - provider_email
-        - is_primary
-        - status
-        - sync_enabled
-        - metadata
       properties:
         user_id:
           type: string
@@ -29060,16 +28732,12 @@ components:
           format: date-time
         is_primary:
           type: boolean
-        status:
-          type: string
         last_synced:
           nullable: true
           type: string
           format: date-time
         sync_enabled:
           type: boolean
-        metadata:
-          type: object
 
     UpdateUserOAuthLinkRequest:
       type: object
@@ -29081,7 +28749,6 @@ components:
         - is_primary
         - status
         - sync_enabled
-        - metadata
       properties:
         user_id:
           type: string
@@ -29119,8 +28786,6 @@ components:
           format: date-time
         sync_enabled:
           type: boolean
-        metadata:
-          type: object
 
     PatchUserOAuthLinkRequest:
       type: object
@@ -29161,8 +28826,6 @@ components:
           format: date-time
         sync_enabled:
           type: boolean
-        metadata:
-          type: object
 
     UserOAuthLinkList:
       type: object
@@ -29248,9 +28911,6 @@ components:
         - org_unit_id
         - permission_id
         - granted_by
-        - granted_at
-        - status
-        - metadata
       properties:
         org_unit_id:
           type: string
@@ -29290,8 +28950,6 @@ components:
           maxLength: 1000
         status:
           type: string
-        metadata:
-          type: object
 
     UpdateOrganizationPermissionRequest:
       type: object
@@ -29301,7 +28959,6 @@ components:
         - granted_by
         - granted_at
         - status
-        - metadata
       properties:
         org_unit_id:
           type: string
@@ -29341,8 +28998,6 @@ components:
           maxLength: 1000
         status:
           type: string
-        metadata:
-          type: object
 
     PatchOrganizationPermissionRequest:
       type: object
@@ -29385,8 +29040,6 @@ components:
           maxLength: 1000
         status:
           type: string
-        metadata:
-          type: object
 
     OrganizationPermissionList:
       type: object
@@ -29446,8 +29099,6 @@ components:
       required:
         - org_unit_id
         - name
-        - status
-        - metadata
       properties:
         org_unit_id:
           type: string
@@ -29464,8 +29115,6 @@ components:
           type: object
         status:
           type: string
-        metadata:
-          type: object
 
     UpdateOrganizationRoleRequest:
       type: object
@@ -29473,7 +29122,6 @@ components:
         - org_unit_id
         - name
         - status
-        - metadata
       properties:
         org_unit_id:
           type: string
@@ -29490,8 +29138,6 @@ components:
           type: object
         status:
           type: string
-        metadata:
-          type: object
 
     PatchOrganizationRoleRequest:
       type: object
@@ -29511,8 +29157,6 @@ components:
           type: object
         status:
           type: string
-        metadata:
-          type: object
 
     OrganizationRoleList:
       type: object
@@ -29577,9 +29221,6 @@ components:
       required:
         - org_unit_id
         - user_id
-        - status
-        - joined_at
-        - metadata
       properties:
         org_unit_id:
           type: string
@@ -29600,8 +29241,6 @@ components:
           nullable: true
           type: string
           format: date-time
-        metadata:
-          type: object
 
     UpdateOrganizationUserRequest:
       type: object
@@ -29610,7 +29249,6 @@ components:
         - user_id
         - status
         - joined_at
-        - metadata
       properties:
         org_unit_id:
           type: string
@@ -29631,8 +29269,6 @@ components:
           nullable: true
           type: string
           format: date-time
-        metadata:
-          type: object
 
     PatchOrganizationUserRequest:
       type: object
@@ -29656,8 +29292,6 @@ components:
           nullable: true
           type: string
           format: date-time
-        metadata:
-          type: object
 
     OrganizationUserList:
       type: object
@@ -29717,7 +29351,6 @@ components:
       required:
         - user_id
         - created_via
-        - metadata
       properties:
         user_id:
           type: string
@@ -29735,15 +29368,12 @@ components:
           nullable: true
           type: string
           maxLength: 500
-        metadata:
-          type: object
 
     UpdatePasswordCreationContextRequest:
       type: object
       required:
         - user_id
         - created_via
-        - metadata
       properties:
         user_id:
           type: string
@@ -29761,8 +29391,6 @@ components:
           nullable: true
           type: string
           maxLength: 500
-        metadata:
-          type: object
 
     PatchPasswordCreationContextRequest:
       type: object
@@ -29783,8 +29411,6 @@ components:
           nullable: true
           type: string
           maxLength: 500
-        metadata:
-          type: object
 
     PasswordCreationContextList:
       type: object
@@ -29841,11 +29467,6 @@ components:
 
     CreatePasswordExpirationSettingsRequest:
       type: object
-      required:
-        - max_age_days
-        - warning_days
-        - grace_logins
-        - metadata
       properties:
         max_age_days:
           type: integer
@@ -29862,8 +29483,6 @@ components:
           format: int32
           minimum: 0
           maximum: 10
-        metadata:
-          type: object
 
     UpdatePasswordExpirationSettingsRequest:
       type: object
@@ -29871,7 +29490,6 @@ components:
         - max_age_days
         - warning_days
         - grace_logins
-        - metadata
       properties:
         max_age_days:
           type: integer
@@ -29888,8 +29506,6 @@ components:
           format: int32
           minimum: 0
           maximum: 10
-        metadata:
-          type: object
 
     PatchPasswordExpirationSettingsRequest:
       type: object
@@ -29909,8 +29525,6 @@ components:
           format: int32
           minimum: 0
           maximum: 10
-        metadata:
-          type: object
 
     PasswordExpirationSettingsList:
       type: object
@@ -29981,9 +29595,7 @@ components:
         - password_strength
         - password_metadata
         - creation_context
-        - status
         - usage
-        - metadata
       properties:
         user_id:
           type: string
@@ -30003,28 +29615,21 @@ components:
           type: object
         expiry:
           nullable: true
-          type: object
-        metadata:
           type: object
 
     UpdatePasswordHistoryRequest:
       type: object
       required:
         - user_id
-        - password_hash
         - password_strength
         - password_metadata
         - creation_context
         - status
         - usage
-        - metadata
       properties:
         user_id:
           type: string
           format: uuid
-        password_hash:
-          type: string
-          maxLength: 255
         password_strength:
           type: object
         password_metadata:
@@ -30037,8 +29642,6 @@ components:
           type: object
         expiry:
           nullable: true
-          type: object
-        metadata:
           type: object
 
     PatchPasswordHistoryRequest:
@@ -30047,9 +29650,6 @@ components:
         user_id:
           type: string
           format: uuid
-        password_hash:
-          type: string
-          maxLength: 255
         password_strength:
           type: object
         password_metadata:
@@ -30062,8 +29662,6 @@ components:
           type: object
         expiry:
           nullable: true
-          type: object
-        metadata:
           type: object
 
     PasswordHistoryList:
@@ -30118,12 +29716,6 @@ components:
 
     CreatePasswordHistorySettingsRequest:
       type: object
-      required:
-        - track_history
-        - history_count
-        - prevent_reuse
-        - prevent_similar
-        - metadata
       properties:
         track_history:
           type: boolean
@@ -30136,8 +29728,6 @@ components:
           type: boolean
         prevent_similar:
           type: boolean
-        metadata:
-          type: object
 
     UpdatePasswordHistorySettingsRequest:
       type: object
@@ -30146,7 +29736,6 @@ components:
         - history_count
         - prevent_reuse
         - prevent_similar
-        - metadata
       properties:
         track_history:
           type: boolean
@@ -30159,8 +29748,6 @@ components:
           type: boolean
         prevent_similar:
           type: boolean
-        metadata:
-          type: object
 
     PatchPasswordHistorySettingsRequest:
       type: object
@@ -30176,8 +29763,6 @@ components:
           type: boolean
         prevent_similar:
           type: boolean
-        metadata:
-          type: object
 
     PasswordHistorySettingsList:
       type: object
@@ -30242,12 +29827,10 @@ components:
       required:
         - name
         - org_unit_id
-        - status
         - password_requirements
         - password_history
         - reset_settings
         - expiry_settings
-        - metadata
       properties:
         name:
           type: string
@@ -30264,8 +29847,6 @@ components:
         reset_settings:
           type: object
         expiry_settings:
-          type: object
-        metadata:
           type: object
 
     UpdatePasswordPolicyRequest:
@@ -30278,7 +29859,6 @@ components:
         - password_history
         - reset_settings
         - expiry_settings
-        - metadata
       properties:
         name:
           type: string
@@ -30295,8 +29875,6 @@ components:
         reset_settings:
           type: object
         expiry_settings:
-          type: object
-        metadata:
           type: object
 
     PatchPasswordPolicyRequest:
@@ -30317,8 +29895,6 @@ components:
         reset_settings:
           type: object
         expiry_settings:
-          type: object
-        metadata:
           type: object
 
     PasswordPolicyList:
@@ -30394,17 +29970,6 @@ components:
 
     CreatePasswordRequirementsRequest:
       type: object
-      required:
-        - min_length
-        - max_length
-        - require_uppercase
-        - require_lowercase
-        - require_digits
-        - require_special_characters
-        - require_no_common_passwords
-        - require_no_user_info
-        - min_entropy_bits
-        - metadata
       properties:
         min_length:
           type: integer
@@ -30433,8 +29998,6 @@ components:
           format: int32
           minimum: 30
           maximum: 128
-        metadata:
-          type: object
 
     UpdatePasswordRequirementsRequest:
       type: object
@@ -30448,7 +30011,6 @@ components:
         - require_no_common_passwords
         - require_no_user_info
         - min_entropy_bits
-        - metadata
       properties:
         min_length:
           type: integer
@@ -30477,8 +30039,6 @@ components:
           format: int32
           minimum: 30
           maximum: 128
-        metadata:
-          type: object
 
     PatchPasswordRequirementsRequest:
       type: object
@@ -30510,8 +30070,6 @@ components:
           format: int32
           minimum: 30
           maximum: 128
-        metadata:
-          type: object
 
     PasswordRequirementsList:
       type: object
@@ -30628,12 +30186,7 @@ components:
         - token
         - token_hash
         - email
-        - status
-        - max_attempts
-        - attempts_remaining
-        - request_metadata
         - expires_at
-        - metadata
       properties:
         user_id:
           type: string
@@ -30699,30 +30252,23 @@ components:
         expires_at:
           type: string
           format: date-time
-        metadata:
-          type: object
 
     UpdatePasswordResetRequest:
       type: object
       required:
         - user_id
         - token
-        - token_hash
         - email
         - status
         - max_attempts
         - attempts_remaining
         - request_metadata
         - expires_at
-        - metadata
       properties:
         user_id:
           type: string
           format: uuid
         token:
-          type: string
-          maxLength: 255
-        token_hash:
           type: string
           maxLength: 255
         email:
@@ -30780,8 +30326,6 @@ components:
         expires_at:
           type: string
           format: date-time
-        metadata:
-          type: object
 
     PatchPasswordResetRequest:
       type: object
@@ -30792,9 +30336,6 @@ components:
         token:
           type: string
           maxLength: 255
-        token_hash:
-          type: string
-          maxLength: 255
         email:
           type: string
           format: email
@@ -30850,8 +30391,6 @@ components:
         expires_at:
           type: string
           format: date-time
-        metadata:
-          type: object
 
     PasswordResetList:
       type: object
@@ -30922,13 +30461,7 @@ components:
     CreatePasswordResetSecurityRequest:
       type: object
       required:
-        - max_attempts
-        - attempts_remaining
         - expires_at
-        - suspicious_activity
-        - risk_score
-        - security_flags
-        - metadata
       properties:
         max_attempts:
           type: integer
@@ -30954,8 +30487,6 @@ components:
           minimum: 0
           maximum: 100
         security_flags:
-          type: object
-        metadata:
           type: object
 
     UpdatePasswordResetSecurityRequest:
@@ -30967,7 +30498,6 @@ components:
         - suspicious_activity
         - risk_score
         - security_flags
-        - metadata
       properties:
         max_attempts:
           type: integer
@@ -30993,8 +30523,6 @@ components:
           minimum: 0
           maximum: 100
         security_flags:
-          type: object
-        metadata:
           type: object
 
     PatchPasswordResetSecurityRequest:
@@ -31024,8 +30552,6 @@ components:
           minimum: 0
           maximum: 100
         security_flags:
-          type: object
-        metadata:
           type: object
 
     PasswordResetSecurityList:
@@ -31090,8 +30616,6 @@ components:
         - user_id
         - token_hash
         - expires_at
-        - is_used
-        - metadata
       properties:
         user_id:
           type: string
@@ -31101,8 +30625,6 @@ components:
         expires_at:
           type: string
           format: date-time
-        is_used:
-          type: boolean
         used_at:
           nullable: true
           type: string
@@ -31110,23 +30632,17 @@ components:
         ip_address:
           nullable: true
           type: string
-        metadata:
-          type: object
 
     UpdatePasswordResetTokenRequest:
       type: object
       required:
         - user_id
-        - token_hash
         - expires_at
         - is_used
-        - metadata
       properties:
         user_id:
           type: string
           format: uuid
-        token_hash:
-          type: string
         expires_at:
           type: string
           format: date-time
@@ -31139,8 +30655,6 @@ components:
         ip_address:
           nullable: true
           type: string
-        metadata:
-          type: object
 
     PatchPasswordResetTokenRequest:
       type: object
@@ -31148,8 +30662,6 @@ components:
         user_id:
           type: string
           format: uuid
-        token_hash:
-          type: string
         expires_at:
           type: string
           format: date-time
@@ -31162,8 +30674,6 @@ components:
         ip_address:
           nullable: true
           type: string
-        metadata:
-          type: object
 
     PasswordResetTokenList:
       type: object
@@ -31228,9 +30738,6 @@ components:
 
     CreatePasswordResetVerificationDetailsRequest:
       type: object
-      required:
-        - verification_attempts
-        - metadata
       properties:
         verified_at:
           nullable: true
@@ -31256,15 +30763,12 @@ components:
           maxLength: 255
         geolocation:
           nullable: true
-          type: object
-        metadata:
           type: object
 
     UpdatePasswordResetVerificationDetailsRequest:
       type: object
       required:
         - verification_attempts
-        - metadata
       properties:
         verified_at:
           nullable: true
@@ -31290,8 +30794,6 @@ components:
           maxLength: 255
         geolocation:
           nullable: true
-          type: object
-        metadata:
           type: object
 
     PatchPasswordResetVerificationDetailsRequest:
@@ -31321,8 +30823,6 @@ components:
           maxLength: 255
         geolocation:
           nullable: true
-          type: object
-        metadata:
           type: object
 
     PasswordResetVerificationDetailsList:
@@ -31382,7 +30882,6 @@ components:
         - name
         - resource
         - action
-        - metadata
       properties:
         name:
           type: string
@@ -31397,8 +30896,6 @@ components:
         action:
           type: string
           maxLength: 250
-        metadata:
-          type: object
 
     UpdatePermissionRequest:
       type: object
@@ -31406,7 +30903,6 @@ components:
         - name
         - resource
         - action
-        - metadata
       properties:
         name:
           type: string
@@ -31421,8 +30917,6 @@ components:
         action:
           type: string
           maxLength: 250
-        metadata:
-          type: object
 
     PatchPermissionRequest:
       type: object
@@ -31440,8 +30934,6 @@ components:
         action:
           type: string
           maxLength: 250
-        metadata:
-          type: object
 
     PermissionList:
       type: object
@@ -31504,10 +30996,7 @@ components:
       type: object
       required:
         - conflict_type
-        - severity
         - conflicting_entity_id
-        - resolution_status
-        - metadata
       properties:
         conflict_type:
           type: string
@@ -31527,8 +31016,6 @@ components:
           nullable: true
           type: string
           format: date-time
-        metadata:
-          type: object
 
     UpdatePermissionConflictRequest:
       type: object
@@ -31537,7 +31024,6 @@ components:
         - severity
         - conflicting_entity_id
         - resolution_status
-        - metadata
       properties:
         conflict_type:
           type: string
@@ -31557,8 +31043,6 @@ components:
           nullable: true
           type: string
           format: date-time
-        metadata:
-          type: object
 
     PatchPermissionConflictRequest:
       type: object
@@ -31581,8 +31065,6 @@ components:
           nullable: true
           type: string
           format: date-time
-        metadata:
-          type: object
 
     PermissionConflictList:
       type: object
@@ -31665,9 +31147,6 @@ components:
         - resource_type
         - resource_id
         - granted_by
-        - granted_at
-        - status
-        - metadata
       properties:
         permission_id:
           type: string
@@ -31700,10 +31179,6 @@ components:
           nullable: true
           type: string
           maxLength: 1000
-        status:
-          type: string
-        metadata:
-          type: object
 
     UpdateResourcePermissionRequest:
       type: object
@@ -31714,7 +31189,6 @@ components:
         - granted_by
         - granted_at
         - status
-        - metadata
       properties:
         permission_id:
           type: string
@@ -31749,8 +31223,6 @@ components:
           maxLength: 1000
         status:
           type: string
-        metadata:
-          type: object
 
     PatchResourcePermissionRequest:
       type: object
@@ -31788,8 +31260,6 @@ components:
           maxLength: 1000
         status:
           type: string
-        metadata:
-          type: object
 
     ResourcePermissionList:
       type: object
@@ -31841,8 +31311,6 @@ components:
       type: object
       required:
         - name
-        - is_default
-        - metadata
       properties:
         name:
           type: string
@@ -31853,15 +31321,12 @@ components:
           maxLength: 1000
         is_default:
           type: boolean
-        metadata:
-          type: object
 
     UpdateRoleRequest:
       type: object
       required:
         - name
         - is_default
-        - metadata
       properties:
         name:
           type: string
@@ -31872,8 +31337,6 @@ components:
           maxLength: 1000
         is_default:
           type: boolean
-        metadata:
-          type: object
 
     PatchRoleRequest:
       type: object
@@ -31887,8 +31350,6 @@ components:
           maxLength: 1000
         is_default:
           type: boolean
-        metadata:
-          type: object
 
     RoleList:
       type: object
@@ -32020,19 +31481,8 @@ components:
         - user_id
         - role_id
         - assigned_by
-        - assigned_at
-        - priority
-        - inheritance_level
         - conflicts_with
-        - conflict_resolution
-        - has_conflicts
         - conflict_types
-        - usage_count
-        - status
-        - warning_sent
-        - auto_renew
-        - renewal_period_days
-        - metadata
       properties:
         user_id:
           type: string
@@ -32108,8 +31558,6 @@ components:
           format: int32
           minimum: 1
           maximum: 365
-        metadata:
-          type: object
 
     UpdateRoleAssignmentRequest:
       type: object
@@ -32129,7 +31577,6 @@ components:
         - warning_sent
         - auto_renew
         - renewal_period_days
-        - metadata
       properties:
         user_id:
           type: string
@@ -32205,8 +31652,6 @@ components:
           format: int32
           minimum: 1
           maximum: 365
-        metadata:
-          type: object
 
     PatchRoleAssignmentRequest:
       type: object
@@ -32285,8 +31730,6 @@ components:
           format: int32
           minimum: 1
           maximum: 365
-        metadata:
-          type: object
 
     RoleAssignmentList:
       type: object
@@ -32340,8 +31783,6 @@ components:
       required:
         - role_id
         - permission_id
-        - granted_at
-        - metadata
       properties:
         role_id:
           type: string
@@ -32352,8 +31793,6 @@ components:
         granted_at:
           type: string
           format: date-time
-        metadata:
-          type: object
 
     UpdateRolePermissionRequest:
       type: object
@@ -32361,7 +31800,6 @@ components:
         - role_id
         - permission_id
         - granted_at
-        - metadata
       properties:
         role_id:
           type: string
@@ -32372,8 +31810,6 @@ components:
         granted_at:
           type: string
           format: date-time
-        metadata:
-          type: object
 
     PatchRolePermissionRequest:
       type: object
@@ -32387,8 +31823,6 @@ components:
         granted_at:
           type: string
           format: date-time
-        metadata:
-          type: object
 
     RolePermissionList:
       type: object
@@ -32475,10 +31909,7 @@ components:
         - sso_url
         - certificate
         - acs_url
-        - name_id_format
         - attribute_mapping
-        - status
-        - metadata
       properties:
         name:
           type: string
@@ -32509,10 +31940,6 @@ components:
           type: string
           maxLength: 500
         attribute_mapping:
-          type: object
-        status:
-          type: string
-        metadata:
           type: object
 
     UpdateSAMLProviderRequest:
@@ -32527,7 +31954,6 @@ components:
         - name_id_format
         - attribute_mapping
         - status
-        - metadata
       properties:
         name:
           type: string
@@ -32561,8 +31987,6 @@ components:
           type: object
         status:
           type: string
-        metadata:
-          type: object
 
     PatchSAMLProviderRequest:
       type: object
@@ -32599,8 +32023,6 @@ components:
           type: object
         status:
           type: string
-        metadata:
-          type: object
 
     SAMLProviderList:
       type: object
@@ -32686,8 +32108,6 @@ components:
       required:
         - event_type
         - severity
-        - resolved
-        - metadata
       properties:
         user_id:
           nullable: true
@@ -32716,8 +32136,6 @@ components:
         details:
           nullable: true
           type: object
-        resolved:
-          type: boolean
         resolved_at:
           nullable: true
           type: string
@@ -32730,8 +32148,6 @@ components:
           nullable: true
           type: string
           maxLength: 1000
-        metadata:
-          type: object
 
     UpdateSecurityEventRequest:
       type: object
@@ -32739,7 +32155,6 @@ components:
         - event_type
         - severity
         - resolved
-        - metadata
       properties:
         user_id:
           nullable: true
@@ -32782,8 +32197,6 @@ components:
           nullable: true
           type: string
           maxLength: 1000
-        metadata:
-          type: object
 
     PatchSecurityEventRequest:
       type: object
@@ -32829,8 +32242,6 @@ components:
           nullable: true
           type: string
           maxLength: 1000
-        metadata:
-          type: object
 
     SecurityEventList:
       type: object
@@ -32916,10 +32327,6 @@ components:
         - user_id
         - token_hash
         - expires_at
-        - remember_me
-        - device_type
-        - status
-        - metadata
       properties:
         user_id:
           type: string
@@ -32952,31 +32359,23 @@ components:
           nullable: true
           type: string
           maxLength: 255
-        status:
-          type: string
         revoked_at:
           nullable: true
           type: string
           format: date-time
-        metadata:
-          type: object
 
     UpdateSessionRequest:
       type: object
       required:
         - user_id
-        - token_hash
         - expires_at
         - remember_me
         - device_type
         - status
-        - metadata
       properties:
         user_id:
           type: string
           format: uuid
-        token_hash:
-          type: string
         expires_at:
           type: string
           format: date-time
@@ -33009,8 +32408,6 @@ components:
           nullable: true
           type: string
           format: date-time
-        metadata:
-          type: object
 
     PatchSessionRequest:
       type: object
@@ -33018,8 +32415,6 @@ components:
         user_id:
           type: string
           format: uuid
-        token_hash:
-          type: string
         expires_at:
           type: string
           format: date-time
@@ -33052,8 +32447,6 @@ components:
           nullable: true
           type: string
           format: date-time
-        metadata:
-          type: object
 
     SessionList:
       type: object
@@ -33121,10 +32514,6 @@ components:
       type: object
       required:
         - user_id
-        - max_sessions
-        - enforce_limit
-        - current_session_count
-        - metadata
       properties:
         user_id:
           type: string
@@ -33140,8 +32529,6 @@ components:
           format: int32
           minimum: 1
           maximum: 50
-        enforce_limit:
-          type: boolean
         current_session_count:
           type: integer
           format: int32
@@ -33149,8 +32536,6 @@ components:
           nullable: true
           type: string
           format: date-time
-        metadata:
-          type: object
 
     UpdateSessionLimitRequest:
       type: object
@@ -33159,7 +32544,6 @@ components:
         - max_sessions
         - enforce_limit
         - current_session_count
-        - metadata
       properties:
         user_id:
           type: string
@@ -33184,8 +32568,6 @@ components:
           nullable: true
           type: string
           format: date-time
-        metadata:
-          type: object
 
     PatchSessionLimitRequest:
       type: object
@@ -33213,8 +32595,6 @@ components:
           nullable: true
           type: string
           format: date-time
-        metadata:
-          type: object
 
     SessionLimitList:
       type: object
@@ -33268,7 +32648,6 @@ components:
       required:
         - key
         - value
-        - metadata
       properties:
         key:
           type: string
@@ -33280,15 +32659,12 @@ components:
           nullable: true
           type: string
           maxLength: 1000
-        metadata:
-          type: object
 
     UpdateSystemSettingsRequest:
       type: object
       required:
         - key
         - value
-        - metadata
       properties:
         key:
           type: string
@@ -33300,8 +32676,6 @@ components:
           nullable: true
           type: string
           maxLength: 1000
-        metadata:
-          type: object
 
     PatchSystemSettingsRequest:
       type: object
@@ -33316,8 +32690,6 @@ components:
           nullable: true
           type: string
           maxLength: 1000
-        metadata:
-          type: object
 
     SystemSettingsList:
       type: object
@@ -33398,11 +32770,7 @@ components:
         - user_id
         - permission_id
         - granted_by
-        - granted_at
         - expires_at
-        - notified_before_expiry
-        - status
-        - metadata
       properties:
         user_id:
           type: string
@@ -33433,10 +32801,6 @@ components:
           maxLength: 1000
         notified_before_expiry:
           type: boolean
-        status:
-          type: string
-        metadata:
-          type: object
 
     UpdateTemporaryPermissionRequest:
       type: object
@@ -33448,7 +32812,6 @@ components:
         - expires_at
         - notified_before_expiry
         - status
-        - metadata
       properties:
         user_id:
           type: string
@@ -33481,8 +32844,6 @@ components:
           type: boolean
         status:
           type: string
-        metadata:
-          type: object
 
     PatchTemporaryPermissionRequest:
       type: object
@@ -33518,8 +32879,6 @@ components:
           type: boolean
         status:
           type: string
-        metadata:
-          type: object
 
     TemporaryPermissionList:
       type: object
@@ -33593,10 +32952,6 @@ components:
         - username
         - email
         - password_hash
-        - status
-        - email_verified
-        - failed_login_attempts
-        - metadata
       properties:
         username:
           type: string
@@ -33608,8 +32963,6 @@ components:
         password_hash:
           type: string
           minLength: 60
-        status:
-          type: string
         email_verified:
           type: boolean
         failed_login_attempts:
@@ -33623,8 +32976,6 @@ components:
           nullable: true
           type: string
           format: date-time
-        metadata:
-          type: object
 
     UpdateUserRequest:
       type: object
@@ -33635,7 +32986,6 @@ components:
         - status
         - email_verified
         - failed_login_attempts
-        - metadata
       properties:
         username:
           type: string
@@ -33662,8 +33012,6 @@ components:
           nullable: true
           type: string
           format: date-time
-        metadata:
-          type: object
 
     PatchUserRequest:
       type: object
@@ -33693,8 +33041,6 @@ components:
           nullable: true
           type: string
           format: date-time
-        metadata:
-          type: object
 
     UserList:
       type: object
@@ -33766,7 +33112,6 @@ components:
       required:
         - user_id
         - first_name
-        - metadata
       properties:
         user_id:
           type: string
@@ -33800,15 +33145,12 @@ components:
           type: string
           format: uri
           maxLength: 500
-        metadata:
-          type: object
 
     UpdateProfileRequest:
       type: object
       required:
         - user_id
         - first_name
-        - metadata
       properties:
         user_id:
           type: string
@@ -33842,8 +33184,6 @@ components:
           type: string
           format: uri
           maxLength: 500
-        metadata:
-          type: object
 
     PatchProfileRequest:
       type: object
@@ -33880,8 +33220,6 @@ components:
           type: string
           format: uri
           maxLength: 500
-        metadata:
-          type: object
 
     ProfileList:
       type: object
@@ -33971,11 +33309,8 @@ components:
       required:
         - user_id
         - permission_id
-        - granted_at
         - granted_by
         - reason
-        - status
-        - metadata
       properties:
         user_id:
           type: string
@@ -34005,8 +33340,6 @@ components:
           nullable: true
           type: string
           maxLength: 50
-        status:
-          type: string
         revoked_at:
           nullable: true
           type: string
@@ -34019,8 +33352,6 @@ components:
           nullable: true
           type: string
           maxLength: 500
-        metadata:
-          type: object
 
     UpdateUserPermissionRequest:
       type: object
@@ -34031,7 +33362,6 @@ components:
         - granted_by
         - reason
         - status
-        - metadata
       properties:
         user_id:
           type: string
@@ -34075,8 +33405,6 @@ components:
           nullable: true
           type: string
           maxLength: 500
-        metadata:
-          type: object
 
     PatchUserPermissionRequest:
       type: object
@@ -34123,8 +33451,6 @@ components:
           nullable: true
           type: string
           maxLength: 500
-        metadata:
-          type: object
 
     UserPermissionList:
       type: object
@@ -34182,8 +33508,6 @@ components:
       required:
         - user_id
         - role_id
-        - assigned_at
-        - metadata
       properties:
         user_id:
           type: string
@@ -34198,8 +33522,6 @@ components:
           nullable: true
           type: string
           format: uuid
-        metadata:
-          type: object
 
     UpdateUserRoleRequest:
       type: object
@@ -34207,7 +33529,6 @@ components:
         - user_id
         - role_id
         - assigned_at
-        - metadata
       properties:
         user_id:
           type: string
@@ -34222,8 +33543,6 @@ components:
           nullable: true
           type: string
           format: uuid
-        metadata:
-          type: object
 
     PatchUserRoleRequest:
       type: object
@@ -34241,8 +33560,6 @@ components:
           nullable: true
           type: string
           format: uuid
-        metadata:
-          type: object
 
     UserRoleList:
       type: object
@@ -34318,12 +33635,7 @@ components:
         - user_id
         - provider_id
         - name_id
-        - first_login_at
-        - last_login_at
         - attributes
-        - is_primary
-        - status
-        - metadata
       properties:
         user_id:
           type: string
@@ -34348,10 +33660,6 @@ components:
           type: object
         is_primary:
           type: boolean
-        status:
-          type: string
-        metadata:
-          type: object
 
     UpdateUserSAMLLinkRequest:
       type: object
@@ -34364,7 +33672,6 @@ components:
         - attributes
         - is_primary
         - status
-        - metadata
       properties:
         user_id:
           type: string
@@ -34391,8 +33698,6 @@ components:
           type: boolean
         status:
           type: string
-        metadata:
-          type: object
 
     PatchUserSAMLLinkRequest:
       type: object
@@ -34422,8 +33727,6 @@ components:
           type: boolean
         status:
           type: string
-        metadata:
-          type: object
 
     UserSAMLLinkList:
       type: object
@@ -34492,14 +33795,6 @@ components:
       type: object
       required:
         - user_id
-        - theme
-        - language
-        - timezone
-        - notifications_enabled
-        - email_notifications
-        - sms_notifications
-        - mfa_enabled
-        - metadata
       properties:
         user_id:
           type: string
@@ -34520,8 +33815,6 @@ components:
           type: boolean
         custom_settings:
           nullable: true
-          type: object
-        metadata:
           type: object
 
     UpdateUserSettingsRequest:
@@ -34535,7 +33828,6 @@ components:
         - email_notifications
         - sms_notifications
         - mfa_enabled
-        - metadata
       properties:
         user_id:
           type: string
@@ -34556,8 +33848,6 @@ components:
           type: boolean
         custom_settings:
           nullable: true
-          type: object
-        metadata:
           type: object
 
     PatchUserSettingsRequest:
@@ -34582,8 +33872,6 @@ components:
           type: boolean
         custom_settings:
           nullable: true
-          type: object
-        metadata:
           type: object
 
     UserSettingsList:
@@ -34690,15 +33978,8 @@ components:
       type: object
       required:
         - workflow_type
-        - status
         - initiator_id
         - title
-        - current_step
-        - total_steps
-        - progress_percentage
-        - retry_count
-        - max_retries
-        - metadata
       properties:
         workflow_type:
           type: string
@@ -34756,8 +34037,6 @@ components:
           nullable: true
           type: string
           maxLength: 1000
-        metadata:
-          type: object
 
     UpdateWorkflowRequest:
       type: object
@@ -34771,7 +34050,6 @@ components:
         - progress_percentage
         - retry_count
         - max_retries
-        - metadata
       properties:
         workflow_type:
           type: string
@@ -34829,8 +34107,6 @@ components:
           nullable: true
           type: string
           maxLength: 1000
-        metadata:
-          type: object
 
     PatchWorkflowRequest:
       type: object
@@ -34891,8 +34167,6 @@ components:
           nullable: true
           type: string
           maxLength: 1000
-        metadata:
-          type: object
 
     WorkflowList:
       type: object
@@ -34988,9 +34262,6 @@ components:
         - step_number
         - step_type
         - step_name
-        - status
-        - retry_count
-        - metadata
       properties:
         workflow_id:
           type: string
@@ -35038,8 +34309,6 @@ components:
         retry_count:
           type: integer
           format: int32
-        metadata:
-          type: object
 
     UpdateWorkflowStepRequest:
       type: object
@@ -35050,7 +34319,6 @@ components:
         - step_name
         - status
         - retry_count
-        - metadata
       properties:
         workflow_id:
           type: string
@@ -35098,8 +34366,6 @@ components:
         retry_count:
           type: integer
           format: int32
-        metadata:
-          type: object
 
     PatchWorkflowStepRequest:
       type: object
@@ -35150,8 +34416,6 @@ components:
         retry_count:
           type: integer
           format: int32
-        metadata:
-          type: object
 
     WorkflowStepList:
       type: object
@@ -35226,10 +34490,7 @@ components:
         - name
         - workflow_type
         - trigger_type
-        - status
-        - max_retries
         - created_by
-        - metadata
       properties:
         name:
           type: string
@@ -35257,8 +34518,6 @@ components:
         created_by:
           type: string
           format: uuid
-        metadata:
-          type: object
 
     UpdateWorkflowDefinitionRequest:
       type: object
@@ -35269,7 +34528,6 @@ components:
         - status
         - max_retries
         - created_by
-        - metadata
       properties:
         name:
           type: string
@@ -35297,8 +34555,6 @@ components:
         created_by:
           type: string
           format: uuid
-        metadata:
-          type: object
 
     PatchWorkflowDefinitionRequest:
       type: object
@@ -35329,8 +34585,6 @@ components:
         created_by:
           type: string
           format: uuid
-        metadata:
-          type: object
 
     WorkflowDefinitionList:
       type: object
@@ -35406,8 +34660,6 @@ components:
         - action_type
         - action_name
         - step_order
-        - is_required
-        - metadata
       properties:
         workflow_definition_id:
           type: string
@@ -35436,8 +34688,6 @@ components:
           nullable: true
           type: integer
           format: int32
-        metadata:
-          type: object
 
     UpdateWorkflowActionRequest:
       type: object
@@ -35447,7 +34697,6 @@ components:
         - action_name
         - step_order
         - is_required
-        - metadata
       properties:
         workflow_definition_id:
           type: string
@@ -35476,8 +34725,6 @@ components:
           nullable: true
           type: integer
           format: int32
-        metadata:
-          type: object
 
     PatchWorkflowActionRequest:
       type: object
@@ -35509,8 +34756,6 @@ components:
           nullable: true
           type: integer
           format: int32
-        metadata:
-          type: object
 
     WorkflowActionList:
       type: object
@@ -35602,11 +34847,6 @@ components:
       required:
         - workflow_id
         - workflow_definition_id
-        - status
-        - current_action
-        - total_actions
-        - progress_percentage
-        - metadata
       properties:
         workflow_id:
           type: string
@@ -35651,8 +34891,6 @@ components:
           maxLength: 1000
         execution_context:
           nullable: true
-          type: object
-        metadata:
           type: object
 
     UpdateWorkflowExecutionRequest:
@@ -35664,7 +34902,6 @@ components:
         - current_action
         - total_actions
         - progress_percentage
-        - metadata
       properties:
         workflow_id:
           type: string
@@ -35709,8 +34946,6 @@ components:
           maxLength: 1000
         execution_context:
           nullable: true
-          type: object
-        metadata:
           type: object
 
     PatchWorkflowExecutionRequest:
@@ -35759,8 +34994,6 @@ components:
           maxLength: 1000
         execution_context:
           nullable: true
-          type: object
-        metadata:
           type: object
 
     WorkflowExecutionList:
@@ -35849,9 +35082,6 @@ components:
         - workflow_execution_id
         - workflow_action_id
         - action_order
-        - status
-        - retry_count
-        - metadata
       properties:
         workflow_execution_id:
           type: string
@@ -35893,8 +35123,6 @@ components:
         retry_count:
           type: integer
           format: int32
-        metadata:
-          type: object
 
     UpdateWorkflowActionExecutionRequest:
       type: object
@@ -35904,7 +35132,6 @@ components:
         - action_order
         - status
         - retry_count
-        - metadata
       properties:
         workflow_execution_id:
           type: string
@@ -35946,8 +35173,6 @@ components:
         retry_count:
           type: integer
           format: int32
-        metadata:
-          type: object
 
     PatchWorkflowActionExecutionRequest:
       type: object
@@ -35992,8 +35217,6 @@ components:
         retry_count:
           type: integer
           format: int32
-        metadata:
-          type: object
 
     WorkflowActionExecutionList:
       type: object

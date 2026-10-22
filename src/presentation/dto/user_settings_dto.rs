@@ -32,25 +32,48 @@ pub struct CreateUserSettingsDto {
     #[cfg_attr(feature = "openapi", schema(example = "550e8400-e29b-41d4-a716-446655440000"))]
     #[serde(alias = "user_id")]
     pub user_id: Uuid,
+    #[serde(default = "default_create_user_settings_theme")]
     pub theme: Theme,
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
+    #[serde(default = "default_create_user_settings_language")]
     pub language: String,
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
+    #[serde(default = "default_create_user_settings_timezone")]
     pub timezone: String,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "notifications_enabled")]
+    #[serde(default = "default_create_user_settings_notifications_enabled", alias = "notifications_enabled")]
     pub notifications_enabled: bool,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "email_notifications")]
+    #[serde(default = "default_create_user_settings_email_notifications", alias = "email_notifications")]
     pub email_notifications: bool,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "sms_notifications")]
+    #[serde(default, alias = "sms_notifications")]
     pub sms_notifications: bool,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "mfa_enabled")]
+    #[serde(default, alias = "mfa_enabled")]
     pub mfa_enabled: bool,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "custom_settings")]
     pub custom_settings: Option<serde_json::Value>,
+}
+
+fn default_create_user_settings_theme() -> Theme {
+    Theme::System
+}
+
+fn default_create_user_settings_language() -> String {
+    "en".to_string()
+}
+
+fn default_create_user_settings_timezone() -> String {
+    "UTC".to_string()
+}
+
+fn default_create_user_settings_notifications_enabled() -> bool {
+    true
+}
+
+fn default_create_user_settings_email_notifications() -> bool {
+    true
 }
 
 // =============================================================================
@@ -124,8 +147,8 @@ pub struct PatchUserSettingsDto {
     #[cfg_attr(feature = "openapi", schema(example = true))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "mfa_enabled")]
     pub mfa_enabled: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "custom_settings")]
-    pub custom_settings: Option<serde_json::Value>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "custom_settings")]
+    pub custom_settings: Option<Option<serde_json::Value>>,
 }
 
 impl PatchUserSettingsDto {
@@ -319,12 +342,4 @@ impl backbone_core::ApplyUpdateDto<UpdateUserSettingsDto> for UserSettings {
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to UserSettings here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

@@ -39,22 +39,30 @@ pub struct CreateImpersonationSessionDto {
     #[serde(alias = "session_id")]
     pub session_id: Uuid,
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
-    #[serde(alias = "started_at")]
+    #[serde(default = "default_create_impersonation_session_started_at", alias = "started_at")]
     pub started_at: DateTime<Utc>,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "ended_at")]
     pub ended_at: Option<DateTime<Utc>>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "max_duration_minutes")]
+    #[serde(default = "default_create_impersonation_session_max_duration_minutes", alias = "max_duration_minutes")]
     pub max_duration_minutes: i32,
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
     pub reason: String,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "actions_performed")]
+    #[serde(default, alias = "actions_performed")]
     pub actions_performed: i32,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "terminated_by")]
     pub terminated_by: Option<Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "termination_reason")]
     pub termination_reason: Option<String>,
+}
+
+fn default_create_impersonation_session_started_at() -> DateTime<Utc> {
+    Utc::now()
+}
+
+fn default_create_impersonation_session_max_duration_minutes() -> i32 {
+    60
 }
 
 // =============================================================================
@@ -122,8 +130,8 @@ pub struct PatchImpersonationSessionDto {
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "started_at")]
     pub started_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "ended_at")]
-    pub ended_at: Option<DateTime<Utc>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "ended_at")]
+    pub ended_at: Option<Option<DateTime<Utc>>>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "max_duration_minutes")]
     pub max_duration_minutes: Option<i32>,
@@ -133,10 +141,10 @@ pub struct PatchImpersonationSessionDto {
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "actions_performed")]
     pub actions_performed: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "terminated_by")]
-    pub terminated_by: Option<Uuid>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "termination_reason")]
-    pub termination_reason: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "terminated_by")]
+    pub terminated_by: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "termination_reason")]
+    pub termination_reason: Option<Option<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<ImpersonationSessionStatus>,
 }
@@ -342,12 +350,4 @@ impl backbone_core::ApplyUpdateDto<UpdateImpersonationSessionDto> for Impersonat
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to ImpersonationSession here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

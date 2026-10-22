@@ -80,6 +80,13 @@ impl axum::response::IntoResponse for PasswordHistorySettingsError {
 // Route Configuration
 // =============================================================================
 
+/// The permissions this entity's generic routes require: `password_history_settings:<action>` for `read`, `create`,
+/// `update`, `delete`, `restore` and `purge`, with any rename the schema's `requires:` declares.
+pub fn password_history_settings_permissions() -> backbone_core::http::CrudPermissions {
+    backbone_core::http::CrudPermissions::new("password_history_settings")
+        .in_module("sapiens")
+}
+
 /// Create Axum router with all 16 Backbone endpoints for PasswordHistorySettings.
 ///
 /// # Routes
@@ -109,21 +116,23 @@ impl axum::response::IntoResponse for PasswordHistorySettingsError {
 /// let router = create_password_history_settings_routes(service);
 /// ```
 pub fn create_password_history_settings_routes(service: Arc<PasswordHistorySettingsService>) -> Router {
-    BackboneCrudHandler::<PasswordHistorySettingsService, PasswordHistorySettings, CreatePasswordHistorySettingsDto, UpdatePasswordHistorySettingsDto, PasswordHistorySettingsResponseDto>::routes(
+    BackboneCrudHandler::<PasswordHistorySettingsService, PasswordHistorySettings, CreatePasswordHistorySettingsDto, UpdatePasswordHistorySettingsDto, PasswordHistorySettingsResponseDto>::routes_guarded(
         service,
         "/password_history_settingses",
+        password_history_settings_permissions(),
     )
 }
 
 /// Create Axum router with only the read (GET) endpoints for PasswordHistorySettings.
 ///
-/// Safe for public, unauthenticated exposure (e.g., reference data).
+/// Each route requires the entity's `read` permission, so it needs an authenticated caller.
 /// Mutations must be served separately via `create_password_history_settings_write_routes`,
 /// typically wrapped in an auth middleware layer.
 pub fn create_password_history_settings_read_routes(service: Arc<PasswordHistorySettingsService>) -> Router {
-    BackboneCrudHandler::<PasswordHistorySettingsService, PasswordHistorySettings, CreatePasswordHistorySettingsDto, UpdatePasswordHistorySettingsDto, PasswordHistorySettingsResponseDto>::read_routes(
+    BackboneCrudHandler::<PasswordHistorySettingsService, PasswordHistorySettings, CreatePasswordHistorySettingsDto, UpdatePasswordHistorySettingsDto, PasswordHistorySettingsResponseDto>::read_routes_guarded(
         service,
         "/password_history_settingses",
+        password_history_settings_permissions(),
     )
 }
 
@@ -139,9 +148,10 @@ pub fn create_password_history_settings_read_routes(service: Arc<PasswordHistory
 /// service (e.g. a command router over its domain engine), serve THAT instead
 /// for any mutation that must respect domain rules.
 pub fn create_password_history_settings_write_routes(service: Arc<PasswordHistorySettingsService>) -> Router {
-    BackboneCrudHandler::<PasswordHistorySettingsService, PasswordHistorySettings, CreatePasswordHistorySettingsDto, UpdatePasswordHistorySettingsDto, PasswordHistorySettingsResponseDto>::write_routes(
+    BackboneCrudHandler::<PasswordHistorySettingsService, PasswordHistorySettings, CreatePasswordHistorySettingsDto, UpdatePasswordHistorySettingsDto, PasswordHistorySettingsResponseDto>::write_routes_guarded(
         service,
         "/password_history_settingses",
+        password_history_settings_permissions(),
     )
 }
 

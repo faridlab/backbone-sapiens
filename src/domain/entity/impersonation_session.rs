@@ -246,6 +246,19 @@ impl super::Entity for ImpersonationSession {
 }
 
 impl backbone_core::PersistentEntity for ImpersonationSession {
+    fn state_fields() -> &'static [&'static str] {
+        &["status"]
+    }
+    fn references() -> &'static [backbone_core::Reference] {
+        const REFERENCES: &[backbone_core::Reference] = &[
+            backbone_core::Reference::new("admin_id", "users", "id"),
+            backbone_core::Reference::new("target_user_id", "users", "id"),
+            backbone_core::Reference::new("session_id", "sapiens.sessions", "id"),
+            backbone_core::Reference::new("terminated_by", "users", "id"),
+            backbone_core::Reference::new("terminated_by", "users", "id"),
+        ];
+        REFERENCES
+    }
     fn entity_id(&self) -> String {
         self.id.to_string()
     }

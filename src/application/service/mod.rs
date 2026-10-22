@@ -78,6 +78,78 @@ pub mod workflow_action_execution_service;
 pub mod signup_policy;
 pub mod auth_throttle;
 pub mod device_trust_key_service;
+
+// The write hooks of the models with `triggers:` or staged events (ADR-0034):
+// they run the compiled triggers and stage the declared events in the write's
+// transaction. The tree is user-owned, so they are declared here.
+pub mod analytics_event_write_hooks;
+pub use analytics_event_write_hooks::AnalyticsEventWriteHooks;
+pub mod analytics_metric_write_hooks;
+pub use analytics_metric_write_hooks::AnalyticsMetricWriteHooks;
+pub mod analytics_report_write_hooks;
+pub use analytics_report_write_hooks::AnalyticsReportWriteHooks;
+pub mod backup_code_write_hooks;
+pub use backup_code_write_hooks::BackupCodeWriteHooks;
+pub mod data_export_write_hooks;
+pub use data_export_write_hooks::DataExportWriteHooks;
+pub mod device_trust_write_hooks;
+pub use device_trust_write_hooks::DeviceTrustWriteHooks;
+pub mod email_verification_token_write_hooks;
+pub use email_verification_token_write_hooks::EmailVerificationTokenWriteHooks;
+pub mod impersonation_session_write_hooks;
+pub use impersonation_session_write_hooks::ImpersonationSessionWriteHooks;
+pub mod ldap_directory_write_hooks;
+pub use ldap_directory_write_hooks::LDAPDirectoryWriteHooks;
+pub mod mfa_device_write_hooks;
+pub use mfa_device_write_hooks::MFADeviceWriteHooks;
+pub mod notification_write_hooks;
+pub use notification_write_hooks::NotificationWriteHooks;
+pub mod notification_preference_write_hooks;
+pub use notification_preference_write_hooks::NotificationPreferenceWriteHooks;
+pub mod notification_template_write_hooks;
+pub use notification_template_write_hooks::NotificationTemplateWriteHooks;
+pub mod o_auth_provider_write_hooks;
+pub use o_auth_provider_write_hooks::OAuthProviderWriteHooks;
+pub mod password_reset_token_write_hooks;
+pub use password_reset_token_write_hooks::PasswordResetTokenWriteHooks;
+pub mod permission_write_hooks;
+pub use permission_write_hooks::PermissionWriteHooks;
+pub mod profile_write_hooks;
+pub use profile_write_hooks::ProfileWriteHooks;
+pub mod resource_permission_write_hooks;
+pub use resource_permission_write_hooks::ResourcePermissionWriteHooks;
+pub mod role_write_hooks;
+pub use role_write_hooks::RoleWriteHooks;
+pub mod saml_provider_write_hooks;
+pub use saml_provider_write_hooks::SAMLProviderWriteHooks;
+pub mod security_event_write_hooks;
+pub use security_event_write_hooks::SecurityEventWriteHooks;
+pub mod session_write_hooks;
+pub use session_write_hooks::SessionWriteHooks;
+pub mod session_limit_write_hooks;
+pub use session_limit_write_hooks::SessionLimitWriteHooks;
+pub mod temporary_permission_write_hooks;
+pub use temporary_permission_write_hooks::TemporaryPermissionWriteHooks;
+pub mod user_write_hooks;
+pub use user_write_hooks::UserWriteHooks;
+pub mod user_o_auth_link_write_hooks;
+pub use user_o_auth_link_write_hooks::UserOAuthLinkWriteHooks;
+pub mod user_permission_write_hooks;
+pub use user_permission_write_hooks::UserPermissionWriteHooks;
+pub mod user_saml_link_write_hooks;
+pub use user_saml_link_write_hooks::UserSAMLLinkWriteHooks;
+pub mod workflow_write_hooks;
+pub use workflow_write_hooks::WorkflowWriteHooks;
+pub mod workflow_action_execution_write_hooks;
+pub use workflow_action_execution_write_hooks::WorkflowActionExecutionWriteHooks;
+pub mod workflow_definition_write_hooks;
+pub use workflow_definition_write_hooks::WorkflowDefinitionWriteHooks;
+pub mod workflow_execution_write_hooks;
+pub use workflow_execution_write_hooks::WorkflowExecutionWriteHooks;
+pub mod workflow_step_write_hooks;
+pub use workflow_step_write_hooks::WorkflowStepWriteHooks;
+
+
 // END CUSTOM
 
 pub use analytics_event_service::AnalyticsEventService;
@@ -162,3 +234,419 @@ pub use device_trust_key_service::{
 // the definition downstream UserCreated consumers apply.
 pub use internal_user::{internal_user_ids, is_internal_user};
 // >>> END CUSTOM
+
+/// A `AnalyticsEventService` over `repository` with its write guard and write hooks attached: the way to
+/// build it, so its writes are served only with the rules the schema declares and run their
+/// triggers in the write's transaction (ADR-0034).
+pub fn build_analytics_event_service(
+    repository: std::sync::Arc<crate::infrastructure::persistence::AnalyticsEventRepository>,
+) -> AnalyticsEventService {
+    AnalyticsEventService::with_repository(repository)
+        .with_guard(std::sync::Arc::new(crate::application::service::analytics_event_service::AnalyticsEventRowRules))
+        .with_write_hooks(std::sync::Arc::new(AnalyticsEventWriteHooks::new(std::sync::Arc::new(
+            crate::application::triggers::AnalyticsEventTriggersImpl::default(),
+        ))))
+}
+
+/// A `AnalyticsMetricService` over `repository` with its write guard and write hooks attached: the way to
+/// build it, so its writes are served only with the rules the schema declares and run their
+/// triggers in the write's transaction (ADR-0034).
+pub fn build_analytics_metric_service(
+    repository: std::sync::Arc<crate::infrastructure::persistence::AnalyticsMetricRepository>,
+) -> AnalyticsMetricService {
+    AnalyticsMetricService::with_repository(repository)
+        .with_guard(std::sync::Arc::new(crate::application::service::analytics_metric_service::AnalyticsMetricRowRules))
+        .with_write_hooks(std::sync::Arc::new(AnalyticsMetricWriteHooks::new(std::sync::Arc::new(
+            crate::application::triggers::AnalyticsMetricTriggersImpl::default(),
+        ))))
+}
+
+/// A `AnalyticsReportService` over `repository` with its write guard and write hooks attached: the way to
+/// build it, so its writes are served only with the rules the schema declares and run their
+/// triggers in the write's transaction (ADR-0034).
+pub fn build_analytics_report_service(
+    repository: std::sync::Arc<crate::infrastructure::persistence::AnalyticsReportRepository>,
+) -> AnalyticsReportService {
+    AnalyticsReportService::with_repository(repository)
+        .with_guard(std::sync::Arc::new(crate::application::service::analytics_report_service::AnalyticsReportRowRules))
+        .with_write_hooks(std::sync::Arc::new(AnalyticsReportWriteHooks::new(std::sync::Arc::new(
+            crate::application::triggers::AnalyticsReportTriggersImpl::default(),
+        ))))
+}
+
+/// A `BackupCodeService` over `repository` with its write guard and write hooks attached: the way to
+/// build it, so its writes are served only with the rules the schema declares and run their
+/// triggers in the write's transaction (ADR-0034).
+pub fn build_backup_code_service(
+    repository: std::sync::Arc<crate::infrastructure::persistence::BackupCodeRepository>,
+) -> BackupCodeService {
+    BackupCodeService::with_repository(repository)
+        .with_guard(std::sync::Arc::new(crate::application::service::backup_code_service::BackupCodeRowRules))
+        .with_write_hooks(std::sync::Arc::new(BackupCodeWriteHooks::new(std::sync::Arc::new(
+            crate::application::triggers::BackupCodeTriggersImpl::default(),
+        ))))
+}
+
+/// A `DataExportService` over `repository` with its write guard and write hooks attached: the way to
+/// build it, so its writes are served only with the rules the schema declares and run their
+/// triggers in the write's transaction (ADR-0034).
+pub fn build_data_export_service(
+    repository: std::sync::Arc<crate::infrastructure::persistence::DataExportRepository>,
+) -> DataExportService {
+    DataExportService::with_repository(repository)
+        .with_guard(std::sync::Arc::new(crate::application::service::data_export_service::DataExportRowRules))
+        .with_write_hooks(std::sync::Arc::new(DataExportWriteHooks::new(std::sync::Arc::new(
+            crate::application::triggers::DataExportTriggersImpl::default(),
+        ))))
+}
+
+/// A `DeviceTrustService` over `repository` with its write guard and write hooks attached: the way to
+/// build it, so its writes are served only with the rules the schema declares and run their
+/// triggers in the write's transaction (ADR-0034).
+pub fn build_device_trust_service(
+    repository: std::sync::Arc<crate::infrastructure::persistence::DeviceTrustRepository>,
+) -> DeviceTrustService {
+    DeviceTrustService::with_repository(repository)
+        .with_guard(std::sync::Arc::new(crate::application::service::device_trust_service::DeviceTrustRowRules))
+        .with_write_hooks(std::sync::Arc::new(DeviceTrustWriteHooks::new(std::sync::Arc::new(
+            crate::application::triggers::DeviceTrustTriggersImpl::default(),
+        ))))
+}
+
+/// A `EmailVerificationTokenService` over `repository` with its write guard and write hooks attached: the way to
+/// build it, so its writes are served only with the rules the schema declares and run their
+/// triggers in the write's transaction (ADR-0034).
+pub fn build_email_verification_token_service(
+    repository: std::sync::Arc<crate::infrastructure::persistence::EmailVerificationTokenRepository>,
+) -> EmailVerificationTokenService {
+    EmailVerificationTokenService::with_repository(repository)
+        .with_guard(std::sync::Arc::new(crate::application::service::email_verification_token_service::EmailVerificationTokenRowRules))
+        .with_write_hooks(std::sync::Arc::new(EmailVerificationTokenWriteHooks::new(std::sync::Arc::new(
+            crate::application::triggers::EmailVerificationTokenTriggersImpl::default(),
+        ))))
+}
+
+/// A `ImpersonationSessionService` over `repository` with its write guard and write hooks attached: the way to
+/// build it, so its writes are served only with the rules the schema declares and run their
+/// triggers in the write's transaction (ADR-0034).
+pub fn build_impersonation_session_service(
+    repository: std::sync::Arc<crate::infrastructure::persistence::ImpersonationSessionRepository>,
+) -> ImpersonationSessionService {
+    ImpersonationSessionService::with_repository(repository)
+        .with_guard(std::sync::Arc::new(crate::application::service::impersonation_session_service::ImpersonationSessionRowRules))
+        .with_write_hooks(std::sync::Arc::new(ImpersonationSessionWriteHooks::new(std::sync::Arc::new(
+            crate::application::triggers::ImpersonationSessionTriggersImpl::default(),
+        ))))
+}
+
+/// A `LDAPDirectoryService` over `repository` with its write guard and write hooks attached: the way to
+/// build it, so its writes are served only with the rules the schema declares and run their
+/// triggers in the write's transaction (ADR-0034).
+pub fn build_ldap_directory_service(
+    repository: std::sync::Arc<crate::infrastructure::persistence::LDAPDirectoryRepository>,
+) -> LDAPDirectoryService {
+    LDAPDirectoryService::with_repository(repository)
+        .with_guard(std::sync::Arc::new(crate::application::service::ldap_directory_service::LDAPDirectoryRowRules))
+        .with_write_hooks(std::sync::Arc::new(LDAPDirectoryWriteHooks::new(std::sync::Arc::new(
+            crate::application::triggers::LDAPDirectoryTriggersImpl::default(),
+        ))))
+}
+
+/// A `MFADeviceService` over `repository` with its write guard and write hooks attached: the way to
+/// build it, so its writes are served only with the rules the schema declares and run their
+/// triggers in the write's transaction (ADR-0034).
+pub fn build_mfa_device_service(
+    repository: std::sync::Arc<crate::infrastructure::persistence::MFADeviceRepository>,
+) -> MFADeviceService {
+    MFADeviceService::with_repository(repository)
+        .with_guard(std::sync::Arc::new(crate::application::service::mfa_device_service::MFADeviceRowRules))
+        .with_write_hooks(std::sync::Arc::new(MFADeviceWriteHooks::new(std::sync::Arc::new(
+            crate::application::triggers::MFADeviceTriggersImpl::default(),
+        ))))
+}
+
+/// A `NotificationService` over `repository` with its write guard and write hooks attached: the way to
+/// build it, so its writes are served only with the rules the schema declares and run their
+/// triggers in the write's transaction (ADR-0034).
+pub fn build_notification_service(
+    repository: std::sync::Arc<crate::infrastructure::persistence::NotificationRepository>,
+) -> NotificationService {
+    NotificationService::with_repository(repository)
+        .with_guard(std::sync::Arc::new(crate::application::service::notification_service::NotificationRowRules))
+        .with_write_hooks(std::sync::Arc::new(NotificationWriteHooks::new(std::sync::Arc::new(
+            crate::application::triggers::NotificationTriggersImpl::default(),
+        ))))
+}
+
+/// A `NotificationPreferenceService` over `repository` with its write guard and write hooks attached: the way to
+/// build it, so its writes are served only with the rules the schema declares and run their
+/// triggers in the write's transaction (ADR-0034).
+pub fn build_notification_preference_service(
+    repository: std::sync::Arc<crate::infrastructure::persistence::NotificationPreferenceRepository>,
+) -> NotificationPreferenceService {
+    NotificationPreferenceService::with_repository(repository)
+        .with_guard(std::sync::Arc::new(crate::application::service::notification_preference_service::NotificationPreferenceRowRules))
+        .with_write_hooks(std::sync::Arc::new(NotificationPreferenceWriteHooks::new(std::sync::Arc::new(
+            crate::application::triggers::NotificationPreferenceTriggersImpl::default(),
+        ))))
+}
+
+/// A `NotificationTemplateService` over `repository` with its write guard and write hooks attached: the way to
+/// build it, so its writes are served only with the rules the schema declares and run their
+/// triggers in the write's transaction (ADR-0034).
+pub fn build_notification_template_service(
+    repository: std::sync::Arc<crate::infrastructure::persistence::NotificationTemplateRepository>,
+) -> NotificationTemplateService {
+    NotificationTemplateService::with_repository(repository)
+        .with_guard(std::sync::Arc::new(crate::application::service::notification_template_service::NotificationTemplateRowRules))
+        .with_write_hooks(std::sync::Arc::new(NotificationTemplateWriteHooks::new(std::sync::Arc::new(
+            crate::application::triggers::NotificationTemplateTriggersImpl::default(),
+        ))))
+}
+
+/// A `OAuthProviderService` over `repository` with its write guard and write hooks attached: the way to
+/// build it, so its writes are served only with the rules the schema declares and run their
+/// triggers in the write's transaction (ADR-0034).
+pub fn build_o_auth_provider_service(
+    repository: std::sync::Arc<crate::infrastructure::persistence::OAuthProviderRepository>,
+) -> OAuthProviderService {
+    OAuthProviderService::with_repository(repository)
+        .with_guard(std::sync::Arc::new(crate::application::service::o_auth_provider_service::OAuthProviderRowRules))
+        .with_write_hooks(std::sync::Arc::new(OAuthProviderWriteHooks::new(std::sync::Arc::new(
+            crate::application::triggers::OAuthProviderTriggersImpl::default(),
+        ))))
+}
+
+/// A `PasswordResetTokenService` over `repository` with its write guard and write hooks attached: the way to
+/// build it, so its writes are served only with the rules the schema declares and run their
+/// triggers in the write's transaction (ADR-0034).
+pub fn build_password_reset_token_service(
+    repository: std::sync::Arc<crate::infrastructure::persistence::PasswordResetTokenRepository>,
+) -> PasswordResetTokenService {
+    PasswordResetTokenService::with_repository(repository)
+        .with_guard(std::sync::Arc::new(crate::application::service::password_reset_token_service::PasswordResetTokenRowRules))
+        .with_write_hooks(std::sync::Arc::new(PasswordResetTokenWriteHooks::new(std::sync::Arc::new(
+            crate::application::triggers::PasswordResetTokenTriggersImpl::default(),
+        ))))
+}
+
+/// A `PermissionService` over `repository` with its write guard and write hooks attached: the way to
+/// build it, so its writes are served only with the rules the schema declares and run their
+/// triggers in the write's transaction (ADR-0034).
+pub fn build_permission_service(
+    repository: std::sync::Arc<crate::infrastructure::persistence::PermissionRepository>,
+) -> PermissionService {
+    PermissionService::with_repository(repository)
+        .with_guard(std::sync::Arc::new(crate::application::service::permission_service::PermissionRowRules))
+        .with_write_hooks(std::sync::Arc::new(PermissionWriteHooks::new(std::sync::Arc::new(
+            crate::application::triggers::PermissionTriggersImpl::default(),
+        ))))
+}
+
+/// A `ProfileService` over `repository` with its write guard and write hooks attached: the way to
+/// build it, so its writes are served only with the rules the schema declares and run their
+/// triggers in the write's transaction (ADR-0034).
+pub fn build_profile_service(
+    repository: std::sync::Arc<crate::infrastructure::persistence::ProfileRepository>,
+) -> ProfileService {
+    ProfileService::with_repository(repository)
+        .with_guard(std::sync::Arc::new(crate::application::service::profile_service::ProfileRowRules))
+        .with_write_hooks(std::sync::Arc::new(ProfileWriteHooks::new(std::sync::Arc::new(
+            crate::application::triggers::ProfileTriggersImpl::default(),
+        ))))
+}
+
+/// A `ResourcePermissionService` over `repository` with its write guard and write hooks attached: the way to
+/// build it, so its writes are served only with the rules the schema declares and run their
+/// triggers in the write's transaction (ADR-0034).
+pub fn build_resource_permission_service(
+    repository: std::sync::Arc<crate::infrastructure::persistence::ResourcePermissionRepository>,
+) -> ResourcePermissionService {
+    ResourcePermissionService::with_repository(repository)
+        .with_guard(std::sync::Arc::new(crate::application::service::resource_permission_service::ResourcePermissionRowRules))
+        .with_write_hooks(std::sync::Arc::new(ResourcePermissionWriteHooks::new(std::sync::Arc::new(
+            crate::application::triggers::ResourcePermissionTriggersImpl::default(),
+        ))))
+}
+
+/// A `RoleService` over `repository` with its write guard and write hooks attached: the way to
+/// build it, so its writes are served only with the rules the schema declares and run their
+/// triggers in the write's transaction (ADR-0034).
+pub fn build_role_service(
+    repository: std::sync::Arc<crate::infrastructure::persistence::RoleRepository>,
+) -> RoleService {
+    RoleService::with_repository(repository)
+        .with_guard(std::sync::Arc::new(crate::application::service::role_service::RoleRowRules))
+        .with_write_hooks(std::sync::Arc::new(RoleWriteHooks::new(std::sync::Arc::new(
+            crate::application::triggers::RoleTriggersImpl::default(),
+        ))))
+}
+
+/// A `SAMLProviderService` over `repository` with its write guard and write hooks attached: the way to
+/// build it, so its writes are served only with the rules the schema declares and run their
+/// triggers in the write's transaction (ADR-0034).
+pub fn build_saml_provider_service(
+    repository: std::sync::Arc<crate::infrastructure::persistence::SAMLProviderRepository>,
+) -> SAMLProviderService {
+    SAMLProviderService::with_repository(repository)
+        .with_guard(std::sync::Arc::new(crate::application::service::saml_provider_service::SAMLProviderRowRules))
+        .with_write_hooks(std::sync::Arc::new(SAMLProviderWriteHooks::new(std::sync::Arc::new(
+            crate::application::triggers::SAMLProviderTriggersImpl::default(),
+        ))))
+}
+
+/// A `SecurityEventService` over `repository` with its write guard and write hooks attached: the way to
+/// build it, so its writes are served only with the rules the schema declares and run their
+/// triggers in the write's transaction (ADR-0034).
+pub fn build_security_event_service(
+    repository: std::sync::Arc<crate::infrastructure::persistence::SecurityEventRepository>,
+) -> SecurityEventService {
+    SecurityEventService::with_repository(repository)
+        .with_guard(std::sync::Arc::new(crate::application::service::security_event_service::SecurityEventRowRules))
+        .with_write_hooks(std::sync::Arc::new(SecurityEventWriteHooks::new(std::sync::Arc::new(
+            crate::application::triggers::SecurityEventTriggersImpl::default(),
+        ))))
+}
+
+/// A `SessionService` over `repository` with its write guard and write hooks attached: the way to
+/// build it, so its writes are served only with the rules the schema declares and run their
+/// triggers in the write's transaction (ADR-0034).
+pub fn build_session_service(
+    repository: std::sync::Arc<crate::infrastructure::persistence::SessionRepository>,
+) -> SessionService {
+    SessionService::with_repository(repository)
+        .with_guard(std::sync::Arc::new(crate::application::service::session_service::SessionRowRules))
+        .with_write_hooks(std::sync::Arc::new(SessionWriteHooks::new(std::sync::Arc::new(
+            crate::application::triggers::SessionTriggersImpl::default(),
+        ))))
+}
+
+/// A `SessionLimitService` over `repository` with its write guard and write hooks attached: the way to
+/// build it, so its writes are served only with the rules the schema declares and run their
+/// triggers in the write's transaction (ADR-0034).
+pub fn build_session_limit_service(
+    repository: std::sync::Arc<crate::infrastructure::persistence::SessionLimitRepository>,
+) -> SessionLimitService {
+    SessionLimitService::with_repository(repository)
+        .with_guard(std::sync::Arc::new(crate::application::service::session_limit_service::SessionLimitRowRules))
+        .with_write_hooks(std::sync::Arc::new(SessionLimitWriteHooks::new(std::sync::Arc::new(
+            crate::application::triggers::SessionLimitTriggersImpl::default(),
+        ))))
+}
+
+/// A `TemporaryPermissionService` over `repository` with its write guard and write hooks attached: the way to
+/// build it, so its writes are served only with the rules the schema declares and run their
+/// triggers in the write's transaction (ADR-0034).
+pub fn build_temporary_permission_service(
+    repository: std::sync::Arc<crate::infrastructure::persistence::TemporaryPermissionRepository>,
+) -> TemporaryPermissionService {
+    TemporaryPermissionService::with_repository(repository)
+        .with_guard(std::sync::Arc::new(crate::application::service::temporary_permission_service::TemporaryPermissionRowRules))
+        .with_write_hooks(std::sync::Arc::new(TemporaryPermissionWriteHooks::new(std::sync::Arc::new(
+            crate::application::triggers::TemporaryPermissionTriggersImpl::default(),
+        ))))
+}
+
+/// A `UserOAuthLinkService` over `repository` with its write guard and write hooks attached: the way to
+/// build it, so its writes are served only with the rules the schema declares and run their
+/// triggers in the write's transaction (ADR-0034).
+pub fn build_user_o_auth_link_service(
+    repository: std::sync::Arc<crate::infrastructure::persistence::UserOAuthLinkRepository>,
+) -> UserOAuthLinkService {
+    UserOAuthLinkService::with_repository(repository)
+        .with_guard(std::sync::Arc::new(crate::application::service::user_o_auth_link_service::UserOAuthLinkRowRules))
+        .with_write_hooks(std::sync::Arc::new(UserOAuthLinkWriteHooks::new(std::sync::Arc::new(
+            crate::application::triggers::UserOAuthLinkTriggersImpl::default(),
+        ))))
+}
+
+/// A `UserPermissionService` over `repository` with its write guard and write hooks attached: the way to
+/// build it, so its writes are served only with the rules the schema declares and run their
+/// triggers in the write's transaction (ADR-0034).
+pub fn build_user_permission_service(
+    repository: std::sync::Arc<crate::infrastructure::persistence::UserPermissionRepository>,
+) -> UserPermissionService {
+    UserPermissionService::with_repository(repository)
+        .with_guard(std::sync::Arc::new(crate::application::service::user_permission_service::UserPermissionRowRules))
+        .with_write_hooks(std::sync::Arc::new(UserPermissionWriteHooks::new(std::sync::Arc::new(
+            crate::application::triggers::UserPermissionTriggersImpl::default(),
+        ))))
+}
+
+/// A `UserSAMLLinkService` over `repository` with its write guard and write hooks attached: the way to
+/// build it, so its writes are served only with the rules the schema declares and run their
+/// triggers in the write's transaction (ADR-0034).
+pub fn build_user_saml_link_service(
+    repository: std::sync::Arc<crate::infrastructure::persistence::UserSAMLLinkRepository>,
+) -> UserSAMLLinkService {
+    UserSAMLLinkService::with_repository(repository)
+        .with_guard(std::sync::Arc::new(crate::application::service::user_saml_link_service::UserSAMLLinkRowRules))
+        .with_write_hooks(std::sync::Arc::new(UserSAMLLinkWriteHooks::new(std::sync::Arc::new(
+            crate::application::triggers::UserSAMLLinkTriggersImpl::default(),
+        ))))
+}
+
+/// A `WorkflowService` over `repository` with its write guard and write hooks attached: the way to
+/// build it, so its writes are served only with the rules the schema declares and run their
+/// triggers in the write's transaction (ADR-0034).
+pub fn build_workflow_service(
+    repository: std::sync::Arc<crate::infrastructure::persistence::WorkflowRepository>,
+) -> WorkflowService {
+    WorkflowService::with_repository(repository)
+        .with_guard(std::sync::Arc::new(crate::application::service::workflow_service::WorkflowRowRules))
+        .with_write_hooks(std::sync::Arc::new(WorkflowWriteHooks::new(std::sync::Arc::new(
+            crate::application::triggers::WorkflowTriggersImpl::default(),
+        ))))
+}
+
+/// A `WorkflowActionExecutionService` over `repository` with its write guard and write hooks attached: the way to
+/// build it, so its writes are served only with the rules the schema declares and run their
+/// triggers in the write's transaction (ADR-0034).
+pub fn build_workflow_action_execution_service(
+    repository: std::sync::Arc<crate::infrastructure::persistence::WorkflowActionExecutionRepository>,
+) -> WorkflowActionExecutionService {
+    WorkflowActionExecutionService::with_repository(repository)
+        .with_guard(std::sync::Arc::new(crate::application::service::workflow_action_execution_service::WorkflowActionExecutionRowRules))
+        .with_write_hooks(std::sync::Arc::new(WorkflowActionExecutionWriteHooks::new(std::sync::Arc::new(
+            crate::application::triggers::WorkflowActionExecutionTriggersImpl::default(),
+        ))))
+}
+
+/// A `WorkflowDefinitionService` over `repository` with its write guard and write hooks attached: the way to
+/// build it, so its writes are served only with the rules the schema declares and run their
+/// triggers in the write's transaction (ADR-0034).
+pub fn build_workflow_definition_service(
+    repository: std::sync::Arc<crate::infrastructure::persistence::WorkflowDefinitionRepository>,
+) -> WorkflowDefinitionService {
+    WorkflowDefinitionService::with_repository(repository)
+        .with_guard(std::sync::Arc::new(crate::application::service::workflow_definition_service::WorkflowDefinitionRowRules))
+        .with_write_hooks(std::sync::Arc::new(WorkflowDefinitionWriteHooks::new(std::sync::Arc::new(
+            crate::application::triggers::WorkflowDefinitionTriggersImpl::default(),
+        ))))
+}
+
+/// A `WorkflowExecutionService` over `repository` with its write guard and write hooks attached: the way to
+/// build it, so its writes are served only with the rules the schema declares and run their
+/// triggers in the write's transaction (ADR-0034).
+pub fn build_workflow_execution_service(
+    repository: std::sync::Arc<crate::infrastructure::persistence::WorkflowExecutionRepository>,
+) -> WorkflowExecutionService {
+    WorkflowExecutionService::with_repository(repository)
+        .with_guard(std::sync::Arc::new(crate::application::service::workflow_execution_service::WorkflowExecutionRowRules))
+        .with_write_hooks(std::sync::Arc::new(WorkflowExecutionWriteHooks::new(std::sync::Arc::new(
+            crate::application::triggers::WorkflowExecutionTriggersImpl::default(),
+        ))))
+}
+
+/// A `WorkflowStepService` over `repository` with its write guard and write hooks attached: the way to
+/// build it, so its writes are served only with the rules the schema declares and run their
+/// triggers in the write's transaction (ADR-0034).
+pub fn build_workflow_step_service(
+    repository: std::sync::Arc<crate::infrastructure::persistence::WorkflowStepRepository>,
+) -> WorkflowStepService {
+    WorkflowStepService::with_repository(repository)
+        .with_guard(std::sync::Arc::new(crate::application::service::workflow_step_service::WorkflowStepRowRules))
+        .with_write_hooks(std::sync::Arc::new(WorkflowStepWriteHooks::new(std::sync::Arc::new(
+            crate::application::triggers::WorkflowStepTriggersImpl::default(),
+        ))))
+}

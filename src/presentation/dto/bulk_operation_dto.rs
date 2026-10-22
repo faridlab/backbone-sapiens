@@ -32,6 +32,7 @@ use crate::domain::entity::BulkOperationType;
 pub struct CreateBulkOperationDto {
     #[serde(alias = "operation_type")]
     pub operation_type: BulkOperationType,
+    #[serde(default = "default_create_bulk_operation_status")]
     pub status: BulkOperationStatus,
     #[cfg_attr(feature = "openapi", schema(example = "550e8400-e29b-41d4-a716-446655440000"))]
     #[serde(alias = "created_by")]
@@ -40,16 +41,16 @@ pub struct CreateBulkOperationDto {
     #[serde(alias = "total_records")]
     pub total_records: i32,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "processed_records")]
+    #[serde(default, alias = "processed_records")]
     pub processed_records: i32,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "successful_records")]
+    #[serde(default, alias = "successful_records")]
     pub successful_records: i32,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "failed_records")]
+    #[serde(default, alias = "failed_records")]
     pub failed_records: i32,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "skipped_records")]
+    #[serde(default, alias = "skipped_records")]
     pub skipped_records: i32,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "input_file_path")]
     pub input_file_path: Option<String>,
@@ -60,7 +61,7 @@ pub struct CreateBulkOperationDto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parameters: Option<serde_json::Value>,
     #[cfg_attr(feature = "openapi", schema(example = 3.14))]
-    #[serde(alias = "progress_percentage")]
+    #[serde(default, alias = "progress_percentage")]
     pub progress_percentage: f64,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "started_at")]
     pub started_at: Option<DateTime<Utc>>,
@@ -71,11 +72,19 @@ pub struct CreateBulkOperationDto {
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "error_message")]
     pub error_message: Option<String>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "retry_count")]
+    #[serde(default, alias = "retry_count")]
     pub retry_count: i32,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "max_retries")]
+    #[serde(default = "default_create_bulk_operation_max_retries", alias = "max_retries")]
     pub max_retries: i32,
+}
+
+fn default_create_bulk_operation_status() -> BulkOperationStatus {
+    BulkOperationStatus::Pending
+}
+
+fn default_create_bulk_operation_max_retries() -> i32 {
+    3
 }
 
 // =============================================================================
@@ -172,25 +181,25 @@ pub struct PatchBulkOperationDto {
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "skipped_records")]
     pub skipped_records: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "input_file_path")]
-    pub input_file_path: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "output_file_path")]
-    pub output_file_path: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "error_file_path")]
-    pub error_file_path: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub parameters: Option<serde_json::Value>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "input_file_path")]
+    pub input_file_path: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "output_file_path")]
+    pub output_file_path: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "error_file_path")]
+    pub error_file_path: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub parameters: Option<Option<serde_json::Value>>,
     #[cfg_attr(feature = "openapi", schema(example = 3.14))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "progress_percentage")]
     pub progress_percentage: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "started_at")]
-    pub started_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "completed_at")]
-    pub completed_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "estimated_completion")]
-    pub estimated_completion: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "error_message")]
-    pub error_message: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "started_at")]
+    pub started_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "completed_at")]
+    pub completed_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "estimated_completion")]
+    pub estimated_completion: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "error_message")]
+    pub error_message: Option<Option<String>>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "retry_count")]
     pub retry_count: Option<i32>,
@@ -442,12 +451,4 @@ impl backbone_core::ApplyUpdateDto<UpdateBulkOperationDto> for BulkOperation {
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to BulkOperation here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

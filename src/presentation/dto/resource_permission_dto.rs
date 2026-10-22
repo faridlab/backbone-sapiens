@@ -46,12 +46,16 @@ pub struct CreateResourcePermissionDto {
     #[serde(alias = "granted_by")]
     pub granted_by: Uuid,
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
-    #[serde(alias = "granted_at")]
+    #[serde(default = "default_create_resource_permission_granted_at", alias = "granted_at")]
     pub granted_at: DateTime<Utc>,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "expires_at")]
     pub expires_at: Option<DateTime<Utc>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+}
+
+fn default_create_resource_permission_granted_at() -> DateTime<Utc> {
+    Utc::now()
 }
 
 // =============================================================================
@@ -113,20 +117,20 @@ pub struct PatchResourcePermissionDto {
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "resource_id")]
     pub resource_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "granted_to_user_id")]
-    pub granted_to_user_id: Option<Uuid>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "granted_to_role_id")]
-    pub granted_to_role_id: Option<Uuid>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "granted_to_user_id")]
+    pub granted_to_user_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "granted_to_role_id")]
+    pub granted_to_role_id: Option<Option<Uuid>>,
     #[cfg_attr(feature = "openapi", schema(example = "550e8400-e29b-41d4-a716-446655440000"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "granted_by")]
     pub granted_by: Option<Uuid>,
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "granted_at")]
     pub granted_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "expires_at")]
-    pub expires_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reason: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "expires_at")]
+    pub expires_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub reason: Option<Option<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<ResourcePermissionStatus>,
 }
@@ -325,12 +329,4 @@ impl backbone_core::ApplyUpdateDto<UpdateResourcePermissionDto> for ResourcePerm
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to ResourcePermission here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

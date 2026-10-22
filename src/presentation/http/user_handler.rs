@@ -41,6 +41,22 @@ pub enum UserError {
     #[error("Internal error: {0}")]
     Internal(String),
     // Domain-specific errors from hook rules
+    #[error("First name is required: {0}")]
+    FirstNameRequired(String),
+    #[error("Phone number must be in E.164 format: {0}")]
+    InvalidPhoneFormat(String),
+    #[error("Profile picture URL must be a valid HTTP(S) URL: {0}")]
+    InvalidUrlFormat(String),
+    #[error("User not found or deleted: {0}")]
+    UserNotFound(String),
+    #[error("Profile already exists for this user: {0}")]
+    ProfileExists(String),
+    #[error("Gender must be 'male' or 'female': {0}")]
+    InvalidGender(String),
+    #[error("Date of birth must be in the past: {0}")]
+    DobInFuture(String),
+    #[error("Date of birth is unreasonably old: {0}")]
+    DobUnreasonable(String),
     #[error("Username must be 3-50 characters: letters, digits, dot, underscore or hyphen: {0}")]
     InvalidUsernameFormat(String),
     #[error("Email is already registered: {0}")]
@@ -78,6 +94,14 @@ impl axum::response::IntoResponse for UserError {
             Self::Validation(_) => (StatusCode::BAD_REQUEST, "USER_VALIDATION_ERROR"),
             Self::Database(_) => (StatusCode::INTERNAL_SERVER_ERROR, "USER_DATABASE_ERROR"),
             Self::Internal(_) => (StatusCode::INTERNAL_SERVER_ERROR, "USER_INTERNAL_ERROR"),
+            Self::FirstNameRequired(_) => (StatusCode::UNPROCESSABLE_ENTITY, "USER_FIRST_NAME_REQUIRED"),
+            Self::InvalidPhoneFormat(_) => (StatusCode::UNPROCESSABLE_ENTITY, "USER_INVALID_PHONE_FORMAT"),
+            Self::InvalidUrlFormat(_) => (StatusCode::UNPROCESSABLE_ENTITY, "USER_INVALID_URL_FORMAT"),
+            Self::UserNotFound(_) => (StatusCode::UNPROCESSABLE_ENTITY, "USER_USER_NOT_FOUND"),
+            Self::ProfileExists(_) => (StatusCode::UNPROCESSABLE_ENTITY, "USER_PROFILE_EXISTS"),
+            Self::InvalidGender(_) => (StatusCode::UNPROCESSABLE_ENTITY, "USER_INVALID_GENDER"),
+            Self::DobInFuture(_) => (StatusCode::UNPROCESSABLE_ENTITY, "USER_DOB_IN_FUTURE"),
+            Self::DobUnreasonable(_) => (StatusCode::UNPROCESSABLE_ENTITY, "USER_DOB_UNREASONABLE"),
             Self::InvalidUsernameFormat(_) => (StatusCode::UNPROCESSABLE_ENTITY, "USER_INVALID_USERNAME_FORMAT"),
             Self::EmailAlreadyExists(_) => (StatusCode::UNPROCESSABLE_ENTITY, "USER_EMAIL_ALREADY_EXISTS"),
             Self::UsernameAlreadyExists(_) => (StatusCode::UNPROCESSABLE_ENTITY, "USER_USERNAME_ALREADY_EXISTS"),
@@ -98,6 +122,14 @@ impl axum::response::IntoResponse for UserError {
 
 /// Domain-specific error codes for User
 pub mod user_errors {
+    pub const FIRST_NAME_REQUIRED: &str = "USER_FIRST_NAME_REQUIRED";
+    pub const INVALID_PHONE_FORMAT: &str = "USER_INVALID_PHONE_FORMAT";
+    pub const INVALID_URL_FORMAT: &str = "USER_INVALID_URL_FORMAT";
+    pub const USER_NOT_FOUND: &str = "USER_USER_NOT_FOUND";
+    pub const PROFILE_EXISTS: &str = "USER_PROFILE_EXISTS";
+    pub const INVALID_GENDER: &str = "USER_INVALID_GENDER";
+    pub const DOB_IN_FUTURE: &str = "USER_DOB_IN_FUTURE";
+    pub const DOB_UNREASONABLE: &str = "USER_DOB_UNREASONABLE";
     pub const INVALID_USERNAME_FORMAT: &str = "USER_INVALID_USERNAME_FORMAT";
     pub const EMAIL_ALREADY_EXISTS: &str = "USER_EMAIL_ALREADY_EXISTS";
     pub const USERNAME_ALREADY_EXISTS: &str = "USER_USERNAME_ALREADY_EXISTS";
@@ -109,6 +141,13 @@ pub mod user_errors {
 // =============================================================================
 // Route Configuration
 // =============================================================================
+
+/// The permissions this entity's generic routes require: `user:<action>` for `read`, `create`,
+/// `update`, `delete`, `restore` and `purge`, with any rename the schema's `requires:` declares.
+pub fn user_permissions() -> backbone_core::http::CrudPermissions {
+    backbone_core::http::CrudPermissions::new("user")
+        .in_module("sapiens")
+}
 
 /// Create Axum router with all 16 Backbone endpoints for User.
 ///
@@ -139,21 +178,23 @@ pub mod user_errors {
 /// let router = create_user_routes(service);
 /// ```
 pub fn create_user_routes(service: Arc<UserService>) -> Router {
-    BackboneCrudHandler::<UserService, User, CreateUserDto, UpdateUserDto, UserResponseDto>::routes(
+    BackboneCrudHandler::<UserService, User, CreateUserDto, UpdateUserDto, UserResponseDto>::routes_guarded(
         service,
         "/users",
+        user_permissions(),
     )
 }
 
 /// Create Axum router with only the read (GET) endpoints for User.
 ///
-/// Safe for public, unauthenticated exposure (e.g., reference data).
+/// Each route requires the entity's `read` permission, so it needs an authenticated caller.
 /// Mutations must be served separately via `create_user_write_routes`,
 /// typically wrapped in an auth middleware layer.
 pub fn create_user_read_routes(service: Arc<UserService>) -> Router {
-    BackboneCrudHandler::<UserService, User, CreateUserDto, UpdateUserDto, UserResponseDto>::read_routes(
+    BackboneCrudHandler::<UserService, User, CreateUserDto, UpdateUserDto, UserResponseDto>::read_routes_guarded(
         service,
         "/users",
+        user_permissions(),
     )
 }
 
@@ -169,9 +210,10 @@ pub fn create_user_read_routes(service: Arc<UserService>) -> Router {
 /// service (e.g. a command router over its domain engine), serve THAT instead
 /// for any mutation that must respect domain rules.
 pub fn create_user_write_routes(service: Arc<UserService>) -> Router {
-    BackboneCrudHandler::<UserService, User, CreateUserDto, UpdateUserDto, UserResponseDto>::write_routes(
+    BackboneCrudHandler::<UserService, User, CreateUserDto, UpdateUserDto, UserResponseDto>::write_routes_guarded(
         service,
         "/users",
+        user_permissions(),
     )
 }
 
@@ -228,33 +270,28 @@ pub async fn verify_transition(
     axum::extract::State(service): axum::extract::State<Arc<UserService>>,
     axum::extract::Path(id): axum::extract::Path<String>,
     auth: Option<axum::Extension<AuthContext>>,
+    waiver: Option<axum::Extension<backbone_auth::PermissionWaiver>>,
 ) -> impl axum::response::IntoResponse {
     use axum::{http::StatusCode, Json};
+
+    // Check permission
+    let Some(axum::Extension(auth)) = auth else {
+        return backbone_core::http::unauthenticated_refusal::<serde_json::Value>();
+    };
+    if waiver.is_none() {
+        let allowed_roles = UserTransition::Verify.allowed_roles();
+        let has_role = auth.roles.iter().any(|r| allowed_roles.contains(&r.as_str()));
+        if let (false, Err(refused)) = (has_role, auth.require_with("user:verify", &["sapiens:verify"])) {
+            return backbone_core::http::permission_refusal::<serde_json::Value>(&refused);
+        }
+    }
 
     // Get current entity
     let entity = match service.get_by_id(&id).await {
         Ok(Some(e)) => e,
         Ok(None) => return (StatusCode::NOT_FOUND, Json(ApiResponse::<serde_json::Value>::not_found("User", &id))),
-        Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, Json(ApiResponse::<serde_json::Value>::error(e.to_string()))),
+        Err(e) => return backbone_core::http::service_error_response::<serde_json::Value>(&e),
     };
-
-    // Check permission
-    let Some(axum::Extension(auth)) = auth else {
-        return (StatusCode::UNAUTHORIZED, Json(ApiResponse::<serde_json::Value>::error("A transition needs an authenticated caller")));
-    };
-    {
-        let allowed_roles = UserTransition::Verify.allowed_roles();
-        let granted = |required: &str| auth.permissions.iter().any(|p| {
-            let (have, want): (Vec<&str>, Vec<&str>) = (p.split(':').collect(), required.split(':').collect());
-            have.iter().enumerate().all(|(i, h)| *h == "*" || want.get(i) == Some(h))
-                && (have.len() == want.len() || (have.len() < want.len() && have.last() == Some(&"*")))
-        });
-        let has_specific_perm = granted("user:transition:verify");
-        let has_role = auth.roles.iter().any(|r| allowed_roles.contains(&r.as_str()));
-        if !has_specific_perm && !has_role {
-            return (StatusCode::FORBIDDEN, Json(ApiResponse::<serde_json::Value>::error("verify needs user:transition:verify or one of the roles system")));
-        }
-    }
 
     // Create state machine from entity's actual status and validate transition
     let current_state: UserState = match entity.status.to_string().parse() {
@@ -263,7 +300,11 @@ pub async fn verify_transition(
     };
     let sm = UserStateMachine::from_state(current_state);
     if !sm.can_transition(UserTransition::Verify) {
-        return (StatusCode::BAD_REQUEST, Json(ApiResponse::<serde_json::Value>::error("Transition not allowed from current state")));
+        let refusal = backbone_core::service::ServiceError::Violations(vec![backbone_core::Violation::new("status", "transition_not_allowed", "verify is not allowed from the current state")
+            .with_param("transition", "verify")
+            .with_param("from", serde_json::to_value(&entity.status).unwrap_or_default())
+            .with_param("to", "active")]);
+        return backbone_core::http::service_error_response::<serde_json::Value>(&refusal);
     }
 
     // Guard `email_verified == true || $trigger.verification_code_valid` not compiled (reads `$trigger.verification_code_valid`, which a row rule cannot); the transition is not checked against it.
@@ -277,7 +318,7 @@ pub async fn verify_transition(
             (StatusCode::OK, Json(ApiResponse::ok(backbone_core::http::without_secrets::<User, _>(response))))
         }
         Ok(None) => (StatusCode::NOT_FOUND, Json(ApiResponse::<serde_json::Value>::not_found("User", &id))),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(ApiResponse::<serde_json::Value>::error(e.to_string()))),
+        Err(e) => backbone_core::http::service_error_response::<serde_json::Value>(&e),
     }
 }
 
@@ -288,33 +329,28 @@ pub async fn activate_transition(
     axum::extract::State(service): axum::extract::State<Arc<UserService>>,
     axum::extract::Path(id): axum::extract::Path<String>,
     auth: Option<axum::Extension<AuthContext>>,
+    waiver: Option<axum::Extension<backbone_auth::PermissionWaiver>>,
 ) -> impl axum::response::IntoResponse {
     use axum::{http::StatusCode, Json};
+
+    // Check permission
+    let Some(axum::Extension(auth)) = auth else {
+        return backbone_core::http::unauthenticated_refusal::<serde_json::Value>();
+    };
+    if waiver.is_none() {
+        let allowed_roles = UserTransition::Activate.allowed_roles();
+        let has_role = auth.roles.iter().any(|r| allowed_roles.contains(&r.as_str()));
+        if let (false, Err(refused)) = (has_role, auth.require_with("user:activate", &["sapiens:activate"])) {
+            return backbone_core::http::permission_refusal::<serde_json::Value>(&refused);
+        }
+    }
 
     // Get current entity
     let entity = match service.get_by_id(&id).await {
         Ok(Some(e)) => e,
         Ok(None) => return (StatusCode::NOT_FOUND, Json(ApiResponse::<serde_json::Value>::not_found("User", &id))),
-        Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, Json(ApiResponse::<serde_json::Value>::error(e.to_string()))),
+        Err(e) => return backbone_core::http::service_error_response::<serde_json::Value>(&e),
     };
-
-    // Check permission
-    let Some(axum::Extension(auth)) = auth else {
-        return (StatusCode::UNAUTHORIZED, Json(ApiResponse::<serde_json::Value>::error("A transition needs an authenticated caller")));
-    };
-    {
-        let allowed_roles = UserTransition::Activate.allowed_roles();
-        let granted = |required: &str| auth.permissions.iter().any(|p| {
-            let (have, want): (Vec<&str>, Vec<&str>) = (p.split(':').collect(), required.split(':').collect());
-            have.iter().enumerate().all(|(i, h)| *h == "*" || want.get(i) == Some(h))
-                && (have.len() == want.len() || (have.len() < want.len() && have.last() == Some(&"*")))
-        });
-        let has_specific_perm = granted("user:transition:activate");
-        let has_role = auth.roles.iter().any(|r| allowed_roles.contains(&r.as_str()));
-        if !has_specific_perm && !has_role {
-            return (StatusCode::FORBIDDEN, Json(ApiResponse::<serde_json::Value>::error("activate needs user:transition:activate or one of the roles admin")));
-        }
-    }
 
     // Create state machine from entity's actual status and validate transition
     let current_state: UserState = match entity.status.to_string().parse() {
@@ -323,7 +359,11 @@ pub async fn activate_transition(
     };
     let sm = UserStateMachine::from_state(current_state);
     if !sm.can_transition(UserTransition::Activate) {
-        return (StatusCode::BAD_REQUEST, Json(ApiResponse::<serde_json::Value>::error("Transition not allowed from current state")));
+        let refusal = backbone_core::service::ServiceError::Violations(vec![backbone_core::Violation::new("status", "transition_not_allowed", "activate is not allowed from the current state")
+            .with_param("transition", "activate")
+            .with_param("from", serde_json::to_value(&entity.status).unwrap_or_default())
+            .with_param("to", "active")]);
+        return backbone_core::http::service_error_response::<serde_json::Value>(&refusal);
     }
 
     // Apply transition via partial update
@@ -336,7 +376,7 @@ pub async fn activate_transition(
             (StatusCode::OK, Json(ApiResponse::ok(backbone_core::http::without_secrets::<User, _>(response))))
         }
         Ok(None) => (StatusCode::NOT_FOUND, Json(ApiResponse::<serde_json::Value>::not_found("User", &id))),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(ApiResponse::<serde_json::Value>::error(e.to_string()))),
+        Err(e) => backbone_core::http::service_error_response::<serde_json::Value>(&e),
     }
 }
 
@@ -347,33 +387,28 @@ pub async fn deactivate_transition(
     axum::extract::State(service): axum::extract::State<Arc<UserService>>,
     axum::extract::Path(id): axum::extract::Path<String>,
     auth: Option<axum::Extension<AuthContext>>,
+    waiver: Option<axum::Extension<backbone_auth::PermissionWaiver>>,
 ) -> impl axum::response::IntoResponse {
     use axum::{http::StatusCode, Json};
+
+    // Check permission
+    let Some(axum::Extension(auth)) = auth else {
+        return backbone_core::http::unauthenticated_refusal::<serde_json::Value>();
+    };
+    if waiver.is_none() {
+        let allowed_roles = UserTransition::Deactivate.allowed_roles();
+        let has_role = auth.roles.iter().any(|r| allowed_roles.contains(&r.as_str()));
+        if let (false, Err(refused)) = (has_role, auth.require_with("user:deactivate", &["sapiens:deactivate"])) {
+            return backbone_core::http::permission_refusal::<serde_json::Value>(&refused);
+        }
+    }
 
     // Get current entity
     let entity = match service.get_by_id(&id).await {
         Ok(Some(e)) => e,
         Ok(None) => return (StatusCode::NOT_FOUND, Json(ApiResponse::<serde_json::Value>::not_found("User", &id))),
-        Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, Json(ApiResponse::<serde_json::Value>::error(e.to_string()))),
+        Err(e) => return backbone_core::http::service_error_response::<serde_json::Value>(&e),
     };
-
-    // Check permission
-    let Some(axum::Extension(auth)) = auth else {
-        return (StatusCode::UNAUTHORIZED, Json(ApiResponse::<serde_json::Value>::error("A transition needs an authenticated caller")));
-    };
-    {
-        let allowed_roles = UserTransition::Deactivate.allowed_roles();
-        let granted = |required: &str| auth.permissions.iter().any(|p| {
-            let (have, want): (Vec<&str>, Vec<&str>) = (p.split(':').collect(), required.split(':').collect());
-            have.iter().enumerate().all(|(i, h)| *h == "*" || want.get(i) == Some(h))
-                && (have.len() == want.len() || (have.len() < want.len() && have.last() == Some(&"*")))
-        });
-        let has_specific_perm = granted("user:transition:deactivate");
-        let has_role = auth.roles.iter().any(|r| allowed_roles.contains(&r.as_str()));
-        if !has_specific_perm && !has_role {
-            return (StatusCode::FORBIDDEN, Json(ApiResponse::<serde_json::Value>::error("deactivate needs user:transition:deactivate or one of the roles admin, owner")));
-        }
-    }
 
     // Create state machine from entity's actual status and validate transition
     let current_state: UserState = match entity.status.to_string().parse() {
@@ -382,7 +417,11 @@ pub async fn deactivate_transition(
     };
     let sm = UserStateMachine::from_state(current_state);
     if !sm.can_transition(UserTransition::Deactivate) {
-        return (StatusCode::BAD_REQUEST, Json(ApiResponse::<serde_json::Value>::error("Transition not allowed from current state")));
+        let refusal = backbone_core::service::ServiceError::Violations(vec![backbone_core::Violation::new("status", "transition_not_allowed", "deactivate is not allowed from the current state")
+            .with_param("transition", "deactivate")
+            .with_param("from", serde_json::to_value(&entity.status).unwrap_or_default())
+            .with_param("to", "inactive")]);
+        return backbone_core::http::service_error_response::<serde_json::Value>(&refusal);
     }
 
     // Guard `$actor.id == id || $actor.has_role('admin')` not compiled (reads the writer, the time or the row before the write); the transition is not checked against it.
@@ -396,7 +435,7 @@ pub async fn deactivate_transition(
             (StatusCode::OK, Json(ApiResponse::ok(backbone_core::http::without_secrets::<User, _>(response))))
         }
         Ok(None) => (StatusCode::NOT_FOUND, Json(ApiResponse::<serde_json::Value>::not_found("User", &id))),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(ApiResponse::<serde_json::Value>::error(e.to_string()))),
+        Err(e) => backbone_core::http::service_error_response::<serde_json::Value>(&e),
     }
 }
 
@@ -407,33 +446,28 @@ pub async fn reactivate_transition(
     axum::extract::State(service): axum::extract::State<Arc<UserService>>,
     axum::extract::Path(id): axum::extract::Path<String>,
     auth: Option<axum::Extension<AuthContext>>,
+    waiver: Option<axum::Extension<backbone_auth::PermissionWaiver>>,
 ) -> impl axum::response::IntoResponse {
     use axum::{http::StatusCode, Json};
+
+    // Check permission
+    let Some(axum::Extension(auth)) = auth else {
+        return backbone_core::http::unauthenticated_refusal::<serde_json::Value>();
+    };
+    if waiver.is_none() {
+        let allowed_roles = UserTransition::Reactivate.allowed_roles();
+        let has_role = auth.roles.iter().any(|r| allowed_roles.contains(&r.as_str()));
+        if let (false, Err(refused)) = (has_role, auth.require_with("user:reactivate", &["sapiens:reactivate"])) {
+            return backbone_core::http::permission_refusal::<serde_json::Value>(&refused);
+        }
+    }
 
     // Get current entity
     let entity = match service.get_by_id(&id).await {
         Ok(Some(e)) => e,
         Ok(None) => return (StatusCode::NOT_FOUND, Json(ApiResponse::<serde_json::Value>::not_found("User", &id))),
-        Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, Json(ApiResponse::<serde_json::Value>::error(e.to_string()))),
+        Err(e) => return backbone_core::http::service_error_response::<serde_json::Value>(&e),
     };
-
-    // Check permission
-    let Some(axum::Extension(auth)) = auth else {
-        return (StatusCode::UNAUTHORIZED, Json(ApiResponse::<serde_json::Value>::error("A transition needs an authenticated caller")));
-    };
-    {
-        let allowed_roles = UserTransition::Reactivate.allowed_roles();
-        let granted = |required: &str| auth.permissions.iter().any(|p| {
-            let (have, want): (Vec<&str>, Vec<&str>) = (p.split(':').collect(), required.split(':').collect());
-            have.iter().enumerate().all(|(i, h)| *h == "*" || want.get(i) == Some(h))
-                && (have.len() == want.len() || (have.len() < want.len() && have.last() == Some(&"*")))
-        });
-        let has_specific_perm = granted("user:transition:reactivate");
-        let has_role = auth.roles.iter().any(|r| allowed_roles.contains(&r.as_str()));
-        if !has_specific_perm && !has_role {
-            return (StatusCode::FORBIDDEN, Json(ApiResponse::<serde_json::Value>::error("reactivate needs user:transition:reactivate or one of the roles admin, owner")));
-        }
-    }
 
     // Create state machine from entity's actual status and validate transition
     let current_state: UserState = match entity.status.to_string().parse() {
@@ -442,7 +476,11 @@ pub async fn reactivate_transition(
     };
     let sm = UserStateMachine::from_state(current_state);
     if !sm.can_transition(UserTransition::Reactivate) {
-        return (StatusCode::BAD_REQUEST, Json(ApiResponse::<serde_json::Value>::error("Transition not allowed from current state")));
+        let refusal = backbone_core::service::ServiceError::Violations(vec![backbone_core::Violation::new("status", "transition_not_allowed", "reactivate is not allowed from the current state")
+            .with_param("transition", "reactivate")
+            .with_param("from", serde_json::to_value(&entity.status).unwrap_or_default())
+            .with_param("to", "active")]);
+        return backbone_core::http::service_error_response::<serde_json::Value>(&refusal);
     }
 
     // Apply transition via partial update
@@ -455,7 +493,7 @@ pub async fn reactivate_transition(
             (StatusCode::OK, Json(ApiResponse::ok(backbone_core::http::without_secrets::<User, _>(response))))
         }
         Ok(None) => (StatusCode::NOT_FOUND, Json(ApiResponse::<serde_json::Value>::not_found("User", &id))),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(ApiResponse::<serde_json::Value>::error(e.to_string()))),
+        Err(e) => backbone_core::http::service_error_response::<serde_json::Value>(&e),
     }
 }
 
@@ -466,33 +504,28 @@ pub async fn suspend_transition(
     axum::extract::State(service): axum::extract::State<Arc<UserService>>,
     axum::extract::Path(id): axum::extract::Path<String>,
     auth: Option<axum::Extension<AuthContext>>,
+    waiver: Option<axum::Extension<backbone_auth::PermissionWaiver>>,
 ) -> impl axum::response::IntoResponse {
     use axum::{http::StatusCode, Json};
+
+    // Check permission
+    let Some(axum::Extension(auth)) = auth else {
+        return backbone_core::http::unauthenticated_refusal::<serde_json::Value>();
+    };
+    if waiver.is_none() {
+        let allowed_roles = UserTransition::Suspend.allowed_roles();
+        let has_role = auth.roles.iter().any(|r| allowed_roles.contains(&r.as_str()));
+        if let (false, Err(refused)) = (has_role, auth.require_with("user:suspend", &["sapiens:suspend"])) {
+            return backbone_core::http::permission_refusal::<serde_json::Value>(&refused);
+        }
+    }
 
     // Get current entity
     let entity = match service.get_by_id(&id).await {
         Ok(Some(e)) => e,
         Ok(None) => return (StatusCode::NOT_FOUND, Json(ApiResponse::<serde_json::Value>::not_found("User", &id))),
-        Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, Json(ApiResponse::<serde_json::Value>::error(e.to_string()))),
+        Err(e) => return backbone_core::http::service_error_response::<serde_json::Value>(&e),
     };
-
-    // Check permission
-    let Some(axum::Extension(auth)) = auth else {
-        return (StatusCode::UNAUTHORIZED, Json(ApiResponse::<serde_json::Value>::error("A transition needs an authenticated caller")));
-    };
-    {
-        let allowed_roles = UserTransition::Suspend.allowed_roles();
-        let granted = |required: &str| auth.permissions.iter().any(|p| {
-            let (have, want): (Vec<&str>, Vec<&str>) = (p.split(':').collect(), required.split(':').collect());
-            have.iter().enumerate().all(|(i, h)| *h == "*" || want.get(i) == Some(h))
-                && (have.len() == want.len() || (have.len() < want.len() && have.last() == Some(&"*")))
-        });
-        let has_specific_perm = granted("user:transition:suspend");
-        let has_role = auth.roles.iter().any(|r| allowed_roles.contains(&r.as_str()));
-        if !has_specific_perm && !has_role {
-            return (StatusCode::FORBIDDEN, Json(ApiResponse::<serde_json::Value>::error("suspend needs user:transition:suspend or one of the roles admin")));
-        }
-    }
 
     // Create state machine from entity's actual status and validate transition
     let current_state: UserState = match entity.status.to_string().parse() {
@@ -501,7 +534,11 @@ pub async fn suspend_transition(
     };
     let sm = UserStateMachine::from_state(current_state);
     if !sm.can_transition(UserTransition::Suspend) {
-        return (StatusCode::BAD_REQUEST, Json(ApiResponse::<serde_json::Value>::error("Transition not allowed from current state")));
+        let refusal = backbone_core::service::ServiceError::Violations(vec![backbone_core::Violation::new("status", "transition_not_allowed", "suspend is not allowed from the current state")
+            .with_param("transition", "suspend")
+            .with_param("from", serde_json::to_value(&entity.status).unwrap_or_default())
+            .with_param("to", "suspended")]);
+        return backbone_core::http::service_error_response::<serde_json::Value>(&refusal);
     }
 
     // Guard `$actor.id != id` not compiled (reads the writer, the time or the row before the write); the transition is not checked against it.
@@ -515,7 +552,7 @@ pub async fn suspend_transition(
             (StatusCode::OK, Json(ApiResponse::ok(backbone_core::http::without_secrets::<User, _>(response))))
         }
         Ok(None) => (StatusCode::NOT_FOUND, Json(ApiResponse::<serde_json::Value>::not_found("User", &id))),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(ApiResponse::<serde_json::Value>::error(e.to_string()))),
+        Err(e) => backbone_core::http::service_error_response::<serde_json::Value>(&e),
     }
 }
 
@@ -530,5 +567,6 @@ pub fn create_user_transition_routes(service: Arc<UserService>) -> Router {
         .route("/users/:id/transitions/reactivate", post(reactivate_transition))
         .route("/users/:id/transitions/suspend", post(suspend_transition))
         .with_state(service)
+        .layer(axum::middleware::from_fn(backbone_core::http::correlation_middleware))
 }
 

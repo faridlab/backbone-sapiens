@@ -298,6 +298,13 @@ impl super::Entity for BulkOperation {
 }
 
 impl backbone_core::PersistentEntity for BulkOperation {
+    fn references() -> &'static [backbone_core::Reference] {
+        const REFERENCES: &[backbone_core::Reference] = &[
+            backbone_core::Reference::new("created_by", "users", "id"),
+            backbone_core::Reference::new("created_by", "users", "id"),
+        ];
+        REFERENCES
+    }
     fn entity_id(&self) -> String {
         self.id.to_string()
     }

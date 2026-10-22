@@ -44,7 +44,7 @@ pub struct CreateNotificationDto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data: Option<serde_json::Value>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "is_read")]
+    #[serde(default, alias = "is_read")]
     pub is_read: bool,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "read_at")]
     pub read_at: Option<DateTime<Utc>>,
@@ -54,6 +54,7 @@ pub struct CreateNotificationDto {
     pub delivered_at: Option<DateTime<Utc>>,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "expires_at")]
     pub expires_at: Option<DateTime<Utc>>,
+    #[serde(default = "default_create_notification_priority")]
     pub priority: NotificationPriority,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "action_url")]
     pub action_url: Option<String>,
@@ -61,6 +62,10 @@ pub struct CreateNotificationDto {
     pub action_text: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub category: Option<String>,
+}
+
+fn default_create_notification_priority() -> NotificationPriority {
+    NotificationPriority::Normal
 }
 
 // =============================================================================
@@ -132,27 +137,27 @@ pub struct PatchNotificationDto {
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub data: Option<serde_json::Value>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub data: Option<Option<serde_json::Value>>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "is_read")]
     pub is_read: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "read_at")]
-    pub read_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "sent_at")]
-    pub sent_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "delivered_at")]
-    pub delivered_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "expires_at")]
-    pub expires_at: Option<DateTime<Utc>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "read_at")]
+    pub read_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "sent_at")]
+    pub sent_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "delivered_at")]
+    pub delivered_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "expires_at")]
+    pub expires_at: Option<Option<DateTime<Utc>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub priority: Option<NotificationPriority>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "action_url")]
-    pub action_url: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "action_text")]
-    pub action_text: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub category: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "action_url")]
+    pub action_url: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "action_text")]
+    pub action_text: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub category: Option<Option<String>>,
 }
 
 impl PatchNotificationDto {
@@ -373,12 +378,4 @@ impl backbone_core::ApplyUpdateDto<UpdateNotificationDto> for Notification {
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to Notification here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

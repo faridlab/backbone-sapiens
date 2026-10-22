@@ -39,7 +39,7 @@ pub struct CreateTemporaryPermissionDto {
     #[serde(alias = "granted_by")]
     pub granted_by: Uuid,
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
-    #[serde(alias = "granted_at")]
+    #[serde(default = "default_create_temporary_permission_granted_at", alias = "granted_at")]
     pub granted_at: DateTime<Utc>,
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
     #[serde(alias = "expires_at")]
@@ -51,8 +51,12 @@ pub struct CreateTemporaryPermissionDto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "notified_before_expiry")]
+    #[serde(default, alias = "notified_before_expiry")]
     pub notified_before_expiry: bool,
+}
+
+fn default_create_temporary_permission_granted_at() -> DateTime<Utc> {
+    Utc::now()
 }
 
 // =============================================================================
@@ -121,12 +125,12 @@ pub struct PatchTemporaryPermissionDto {
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "expires_at")]
     pub expires_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "revoked_at")]
-    pub revoked_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "revoked_by")]
-    pub revoked_by: Option<Uuid>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reason: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "revoked_at")]
+    pub revoked_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "revoked_by")]
+    pub revoked_by: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub reason: Option<Option<String>>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "notified_before_expiry")]
     pub notified_before_expiry: Option<bool>,
@@ -329,12 +333,4 @@ impl backbone_core::ApplyUpdateDto<UpdateTemporaryPermissionDto> for TemporaryPe
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to TemporaryPermission here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

@@ -304,6 +304,14 @@ impl backbone_core::PersistentEntity for PasswordReset {
     fn write_protected_fields() -> &'static [&'static str] {
         &["token_hash"]
     }
+    fn references() -> &'static [backbone_core::Reference] {
+        const REFERENCES: &[backbone_core::Reference] = &[
+            backbone_core::Reference::new("user_id", "users", "id"),
+            backbone_core::Reference::new("verification_details_id", "sapiens.password_reset_verification_details", "id"),
+            backbone_core::Reference::new("security_id", "sapiens.password_reset_security", "id"),
+        ];
+        REFERENCES
+    }
     fn entity_id(&self) -> String {
         self.id.to_string()
     }

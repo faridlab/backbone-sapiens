@@ -80,6 +80,13 @@ impl axum::response::IntoResponse for UserSettingsError {
 // Route Configuration
 // =============================================================================
 
+/// The permissions this entity's generic routes require: `user_settings:<action>` for `read`, `create`,
+/// `update`, `delete`, `restore` and `purge`, with any rename the schema's `requires:` declares.
+pub fn user_settings_permissions() -> backbone_core::http::CrudPermissions {
+    backbone_core::http::CrudPermissions::new("user_settings")
+        .in_module("sapiens")
+}
+
 /// Create Axum router with all 16 Backbone endpoints for UserSettings.
 ///
 /// # Routes
@@ -109,21 +116,23 @@ impl axum::response::IntoResponse for UserSettingsError {
 /// let router = create_user_settings_routes(service);
 /// ```
 pub fn create_user_settings_routes(service: Arc<UserSettingsService>) -> Router {
-    BackboneCrudHandler::<UserSettingsService, UserSettings, CreateUserSettingsDto, UpdateUserSettingsDto, UserSettingsResponseDto>::routes(
+    BackboneCrudHandler::<UserSettingsService, UserSettings, CreateUserSettingsDto, UpdateUserSettingsDto, UserSettingsResponseDto>::routes_guarded(
         service,
         "/user_settingses",
+        user_settings_permissions(),
     )
 }
 
 /// Create Axum router with only the read (GET) endpoints for UserSettings.
 ///
-/// Safe for public, unauthenticated exposure (e.g., reference data).
+/// Each route requires the entity's `read` permission, so it needs an authenticated caller.
 /// Mutations must be served separately via `create_user_settings_write_routes`,
 /// typically wrapped in an auth middleware layer.
 pub fn create_user_settings_read_routes(service: Arc<UserSettingsService>) -> Router {
-    BackboneCrudHandler::<UserSettingsService, UserSettings, CreateUserSettingsDto, UpdateUserSettingsDto, UserSettingsResponseDto>::read_routes(
+    BackboneCrudHandler::<UserSettingsService, UserSettings, CreateUserSettingsDto, UpdateUserSettingsDto, UserSettingsResponseDto>::read_routes_guarded(
         service,
         "/user_settingses",
+        user_settings_permissions(),
     )
 }
 
@@ -139,9 +148,10 @@ pub fn create_user_settings_read_routes(service: Arc<UserSettingsService>) -> Ro
 /// service (e.g. a command router over its domain engine), serve THAT instead
 /// for any mutation that must respect domain rules.
 pub fn create_user_settings_write_routes(service: Arc<UserSettingsService>) -> Router {
-    BackboneCrudHandler::<UserSettingsService, UserSettings, CreateUserSettingsDto, UpdateUserSettingsDto, UserSettingsResponseDto>::write_routes(
+    BackboneCrudHandler::<UserSettingsService, UserSettings, CreateUserSettingsDto, UpdateUserSettingsDto, UserSettingsResponseDto>::write_routes_guarded(
         service,
         "/user_settingses",
+        user_settings_permissions(),
     )
 }
 

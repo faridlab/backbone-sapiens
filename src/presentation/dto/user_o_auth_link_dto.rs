@@ -50,13 +50,17 @@ pub struct CreateUserOAuthLinkDto {
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "token_expires_at")]
     pub token_expires_at: Option<DateTime<Utc>>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "is_primary")]
+    #[serde(default, alias = "is_primary")]
     pub is_primary: bool,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "last_synced")]
     pub last_synced: Option<DateTime<Utc>>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "sync_enabled")]
+    #[serde(default = "default_create_user_o_auth_link_sync_enabled", alias = "sync_enabled")]
     pub sync_enabled: bool,
+}
+
+fn default_create_user_o_auth_link_sync_enabled() -> bool {
+    true
 }
 
 // =============================================================================
@@ -126,21 +130,21 @@ pub struct PatchUserOAuthLinkDto {
     #[cfg_attr(feature = "openapi", schema(example = "user@example.com"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "provider_email")]
     pub provider_email: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "provider_username")]
-    pub provider_username: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "access_token")]
-    pub access_token: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "refresh_token")]
-    pub refresh_token: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "token_expires_at")]
-    pub token_expires_at: Option<DateTime<Utc>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "provider_username")]
+    pub provider_username: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "access_token")]
+    pub access_token: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "refresh_token")]
+    pub refresh_token: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "token_expires_at")]
+    pub token_expires_at: Option<Option<DateTime<Utc>>>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "is_primary")]
     pub is_primary: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<UserOAuthLinkStatus>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "last_synced")]
-    pub last_synced: Option<DateTime<Utc>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "last_synced")]
+    pub last_synced: Option<Option<DateTime<Utc>>>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "sync_enabled")]
     pub sync_enabled: Option<bool>,
@@ -351,12 +355,4 @@ impl backbone_core::ApplyUpdateDto<UpdateUserOAuthLinkDto> for UserOAuthLink {
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to UserOAuthLink here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

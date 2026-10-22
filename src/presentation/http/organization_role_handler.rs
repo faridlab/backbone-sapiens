@@ -80,6 +80,13 @@ impl axum::response::IntoResponse for OrganizationRoleError {
 // Route Configuration
 // =============================================================================
 
+/// The permissions this entity's generic routes require: `organization_role:<action>` for `read`, `create`,
+/// `update`, `delete`, `restore` and `purge`, with any rename the schema's `requires:` declares.
+pub fn organization_role_permissions() -> backbone_core::http::CrudPermissions {
+    backbone_core::http::CrudPermissions::new("organization_role")
+        .in_module("sapiens")
+}
+
 /// Create Axum router with all 16 Backbone endpoints for OrganizationRole.
 ///
 /// # Routes
@@ -109,21 +116,23 @@ impl axum::response::IntoResponse for OrganizationRoleError {
 /// let router = create_organization_role_routes(service);
 /// ```
 pub fn create_organization_role_routes(service: Arc<OrganizationRoleService>) -> Router {
-    BackboneCrudHandler::<OrganizationRoleService, OrganizationRole, CreateOrganizationRoleDto, UpdateOrganizationRoleDto, OrganizationRoleResponseDto>::routes(
+    BackboneCrudHandler::<OrganizationRoleService, OrganizationRole, CreateOrganizationRoleDto, UpdateOrganizationRoleDto, OrganizationRoleResponseDto>::routes_guarded(
         service,
         "/organization_roles",
+        organization_role_permissions(),
     )
 }
 
 /// Create Axum router with only the read (GET) endpoints for OrganizationRole.
 ///
-/// Safe for public, unauthenticated exposure (e.g., reference data).
+/// Each route requires the entity's `read` permission, so it needs an authenticated caller.
 /// Mutations must be served separately via `create_organization_role_write_routes`,
 /// typically wrapped in an auth middleware layer.
 pub fn create_organization_role_read_routes(service: Arc<OrganizationRoleService>) -> Router {
-    BackboneCrudHandler::<OrganizationRoleService, OrganizationRole, CreateOrganizationRoleDto, UpdateOrganizationRoleDto, OrganizationRoleResponseDto>::read_routes(
+    BackboneCrudHandler::<OrganizationRoleService, OrganizationRole, CreateOrganizationRoleDto, UpdateOrganizationRoleDto, OrganizationRoleResponseDto>::read_routes_guarded(
         service,
         "/organization_roles",
+        organization_role_permissions(),
     )
 }
 
@@ -139,9 +148,10 @@ pub fn create_organization_role_read_routes(service: Arc<OrganizationRoleService
 /// service (e.g. a command router over its domain engine), serve THAT instead
 /// for any mutation that must respect domain rules.
 pub fn create_organization_role_write_routes(service: Arc<OrganizationRoleService>) -> Router {
-    BackboneCrudHandler::<OrganizationRoleService, OrganizationRole, CreateOrganizationRoleDto, UpdateOrganizationRoleDto, OrganizationRoleResponseDto>::write_routes(
+    BackboneCrudHandler::<OrganizationRoleService, OrganizationRole, CreateOrganizationRoleDto, UpdateOrganizationRoleDto, OrganizationRoleResponseDto>::write_routes_guarded(
         service,
         "/organization_roles",
+        organization_role_permissions(),
     )
 }
 

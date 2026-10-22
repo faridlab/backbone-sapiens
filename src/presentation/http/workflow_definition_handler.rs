@@ -80,6 +80,13 @@ impl axum::response::IntoResponse for WorkflowDefinitionError {
 // Route Configuration
 // =============================================================================
 
+/// The permissions this entity's generic routes require: `workflow_definition:<action>` for `read`, `create`,
+/// `update`, `delete`, `restore` and `purge`, with any rename the schema's `requires:` declares.
+pub fn workflow_definition_permissions() -> backbone_core::http::CrudPermissions {
+    backbone_core::http::CrudPermissions::new("workflow_definition")
+        .in_module("sapiens")
+}
+
 /// Create Axum router with all 16 Backbone endpoints for WorkflowDefinition.
 ///
 /// # Routes
@@ -109,21 +116,23 @@ impl axum::response::IntoResponse for WorkflowDefinitionError {
 /// let router = create_workflow_definition_routes(service);
 /// ```
 pub fn create_workflow_definition_routes(service: Arc<WorkflowDefinitionService>) -> Router {
-    BackboneCrudHandler::<WorkflowDefinitionService, WorkflowDefinition, CreateWorkflowDefinitionDto, UpdateWorkflowDefinitionDto, WorkflowDefinitionResponseDto>::routes(
+    BackboneCrudHandler::<WorkflowDefinitionService, WorkflowDefinition, CreateWorkflowDefinitionDto, UpdateWorkflowDefinitionDto, WorkflowDefinitionResponseDto>::routes_guarded(
         service,
         "/workflow_definitions",
+        workflow_definition_permissions(),
     )
 }
 
 /// Create Axum router with only the read (GET) endpoints for WorkflowDefinition.
 ///
-/// Safe for public, unauthenticated exposure (e.g., reference data).
+/// Each route requires the entity's `read` permission, so it needs an authenticated caller.
 /// Mutations must be served separately via `create_workflow_definition_write_routes`,
 /// typically wrapped in an auth middleware layer.
 pub fn create_workflow_definition_read_routes(service: Arc<WorkflowDefinitionService>) -> Router {
-    BackboneCrudHandler::<WorkflowDefinitionService, WorkflowDefinition, CreateWorkflowDefinitionDto, UpdateWorkflowDefinitionDto, WorkflowDefinitionResponseDto>::read_routes(
+    BackboneCrudHandler::<WorkflowDefinitionService, WorkflowDefinition, CreateWorkflowDefinitionDto, UpdateWorkflowDefinitionDto, WorkflowDefinitionResponseDto>::read_routes_guarded(
         service,
         "/workflow_definitions",
+        workflow_definition_permissions(),
     )
 }
 
@@ -139,9 +148,10 @@ pub fn create_workflow_definition_read_routes(service: Arc<WorkflowDefinitionSer
 /// service (e.g. a command router over its domain engine), serve THAT instead
 /// for any mutation that must respect domain rules.
 pub fn create_workflow_definition_write_routes(service: Arc<WorkflowDefinitionService>) -> Router {
-    BackboneCrudHandler::<WorkflowDefinitionService, WorkflowDefinition, CreateWorkflowDefinitionDto, UpdateWorkflowDefinitionDto, WorkflowDefinitionResponseDto>::write_routes(
+    BackboneCrudHandler::<WorkflowDefinitionService, WorkflowDefinition, CreateWorkflowDefinitionDto, UpdateWorkflowDefinitionDto, WorkflowDefinitionResponseDto>::write_routes_guarded(
         service,
         "/workflow_definitions",
+        workflow_definition_permissions(),
     )
 }
 

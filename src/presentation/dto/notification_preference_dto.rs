@@ -36,7 +36,7 @@ pub struct CreateNotificationPreferenceDto {
     #[serde(alias = "notification_type")]
     pub notification_type: String,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "channel_enabled")]
+    #[serde(default = "default_create_notification_preference_channel_enabled", alias = "channel_enabled")]
     pub channel_enabled: bool,
     pub channels: serde_json::Value,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "quiet_hours_start")]
@@ -44,13 +44,25 @@ pub struct CreateNotificationPreferenceDto {
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "quiet_hours_end")]
     pub quiet_hours_end: Option<String>,
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
-    #[serde(alias = "quiet_timezone")]
+    #[serde(default = "default_create_notification_preference_quiet_timezone", alias = "quiet_timezone")]
     pub quiet_timezone: String,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "digest_enabled")]
+    #[serde(default, alias = "digest_enabled")]
     pub digest_enabled: bool,
-    #[serde(alias = "digest_frequency")]
+    #[serde(default = "default_create_notification_preference_digest_frequency", alias = "digest_frequency")]
     pub digest_frequency: DigestFrequency,
+}
+
+fn default_create_notification_preference_channel_enabled() -> bool {
+    true
+}
+
+fn default_create_notification_preference_quiet_timezone() -> String {
+    "UTC".to_string()
+}
+
+fn default_create_notification_preference_digest_frequency() -> DigestFrequency {
+    DigestFrequency::Immediate
 }
 
 // =============================================================================
@@ -114,10 +126,10 @@ pub struct PatchNotificationPreferenceDto {
     pub channel_enabled: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channels: Option<serde_json::Value>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "quiet_hours_start")]
-    pub quiet_hours_start: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "quiet_hours_end")]
-    pub quiet_hours_end: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "quiet_hours_start")]
+    pub quiet_hours_start: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "quiet_hours_end")]
+    pub quiet_hours_end: Option<Option<String>>,
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "quiet_timezone")]
     pub quiet_timezone: Option<String>,
@@ -326,12 +338,4 @@ impl backbone_core::ApplyUpdateDto<UpdateNotificationPreferenceDto> for Notifica
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to NotificationPreference here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

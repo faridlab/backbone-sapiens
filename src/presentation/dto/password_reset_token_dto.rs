@@ -91,10 +91,10 @@ pub struct PatchPasswordResetTokenDto {
     #[cfg_attr(feature = "openapi", schema(example = true))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "is_used")]
     pub is_used: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "used_at")]
-    pub used_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "ip_address")]
-    pub ip_address: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "used_at")]
+    pub used_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "ip_address")]
+    pub ip_address: Option<Option<String>>,
 }
 
 impl PatchPasswordResetTokenDto {
@@ -269,12 +269,4 @@ impl backbone_core::ApplyUpdateDto<UpdatePasswordResetTokenDto> for PasswordRese
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to PasswordResetToken here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

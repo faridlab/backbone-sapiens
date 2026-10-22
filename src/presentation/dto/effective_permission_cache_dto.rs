@@ -106,16 +106,16 @@ pub struct PatchEffectivePermissionCacheDto {
     pub computation_details: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scope: Option<serde_json::Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub conditions: Option<serde_json::Value>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub conditions: Option<Option<serde_json::Value>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub usage: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub performance: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none", alias = "cache_stats")]
     pub cache_stats: Option<serde_json::Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub invalidation: Option<serde_json::Value>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub invalidation: Option<Option<serde_json::Value>>,
 }
 
 impl PatchEffectivePermissionCacheDto {
@@ -309,12 +309,4 @@ impl backbone_core::ApplyUpdateDto<UpdateEffectivePermissionCacheDto> for Effect
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to EffectivePermissionCache here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 

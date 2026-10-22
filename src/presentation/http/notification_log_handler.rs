@@ -81,6 +81,13 @@ impl axum::response::IntoResponse for NotificationLogError {
 // Route Configuration
 // =============================================================================
 
+/// The permissions this entity's generic routes require: `notification_log:<action>` for `read`, `create`,
+/// `update`, `delete`, `restore` and `purge`, with any rename the schema's `requires:` declares.
+pub fn notification_log_permissions() -> backbone_core::http::CrudPermissions {
+    backbone_core::http::CrudPermissions::new("notification_log")
+        .in_module("sapiens")
+}
+
 /// Create Axum router with all 16 Backbone endpoints for NotificationLog.
 ///
 /// # Routes
@@ -110,21 +117,23 @@ impl axum::response::IntoResponse for NotificationLogError {
 /// let router = create_notification_log_routes(service);
 /// ```
 pub fn create_notification_log_routes(service: Arc<NotificationLogService>) -> Router {
-    BackboneCrudHandler::<NotificationLogService, NotificationLog, CreateNotificationLogDto, UpdateNotificationLogDto, NotificationLogResponseDto>::routes(
+    BackboneCrudHandler::<NotificationLogService, NotificationLog, CreateNotificationLogDto, UpdateNotificationLogDto, NotificationLogResponseDto>::routes_guarded(
         service,
         "/notification_logs",
+        notification_log_permissions(),
     )
 }
 
 /// Create Axum router with only the read (GET) endpoints for NotificationLog.
 ///
-/// Safe for public, unauthenticated exposure (e.g., reference data).
+/// Each route requires the entity's `read` permission, so it needs an authenticated caller.
 /// Mutations must be served separately via `create_notification_log_write_routes`,
 /// typically wrapped in an auth middleware layer.
 pub fn create_notification_log_read_routes(service: Arc<NotificationLogService>) -> Router {
-    BackboneCrudHandler::<NotificationLogService, NotificationLog, CreateNotificationLogDto, UpdateNotificationLogDto, NotificationLogResponseDto>::read_routes(
+    BackboneCrudHandler::<NotificationLogService, NotificationLog, CreateNotificationLogDto, UpdateNotificationLogDto, NotificationLogResponseDto>::read_routes_guarded(
         service,
         "/notification_logs",
+        notification_log_permissions(),
     )
 }
 
@@ -140,9 +149,10 @@ pub fn create_notification_log_read_routes(service: Arc<NotificationLogService>)
 /// service (e.g. a command router over its domain engine), serve THAT instead
 /// for any mutation that must respect domain rules.
 pub fn create_notification_log_write_routes(service: Arc<NotificationLogService>) -> Router {
-    BackboneCrudHandler::<NotificationLogService, NotificationLog, CreateNotificationLogDto, UpdateNotificationLogDto, NotificationLogResponseDto>::write_routes(
+    BackboneCrudHandler::<NotificationLogService, NotificationLog, CreateNotificationLogDto, UpdateNotificationLogDto, NotificationLogResponseDto>::write_routes_guarded(
         service,
         "/notification_logs",
+        notification_log_permissions(),
     )
 }
 

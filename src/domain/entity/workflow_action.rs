@@ -221,6 +221,12 @@ impl super::Entity for WorkflowAction {
 }
 
 impl backbone_core::PersistentEntity for WorkflowAction {
+    fn references() -> &'static [backbone_core::Reference] {
+        const REFERENCES: &[backbone_core::Reference] = &[
+            backbone_core::Reference::new("workflow_definition_id", "sapiens.workflow_definitions", "id"),
+        ];
+        REFERENCES
+    }
     fn entity_id(&self) -> String {
         self.id.to_string()
     }

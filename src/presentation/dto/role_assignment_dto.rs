@@ -40,13 +40,14 @@ pub struct CreateRoleAssignmentDto {
     #[serde(alias = "assigned_by")]
     pub assigned_by: Uuid,
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
-    #[serde(alias = "assigned_at")]
+    #[serde(default = "default_create_role_assignment_assigned_at", alias = "assigned_at")]
     pub assigned_at: DateTime<Utc>,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "expires_at")]
     pub expires_at: Option<DateTime<Utc>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
+    #[serde(default = "default_create_role_assignment_priority")]
     pub priority: i32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<serde_json::Value>,
@@ -55,16 +56,16 @@ pub struct CreateRoleAssignmentDto {
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "parent_assignment_id")]
     pub parent_assignment_id: Option<Uuid>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "inheritance_level")]
+    #[serde(default, alias = "inheritance_level")]
     pub inheritance_level: i32,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "inherited_from")]
     pub inherited_from: Option<Uuid>,
     #[serde(alias = "conflicts_with")]
     pub conflicts_with: Vec<Uuid>,
-    #[serde(alias = "conflict_resolution")]
+    #[serde(default = "default_create_role_assignment_conflict_resolution", alias = "conflict_resolution")]
     pub conflict_resolution: ConflictResolutionType,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "has_conflicts")]
+    #[serde(default, alias = "has_conflicts")]
     pub has_conflicts: bool,
     #[serde(alias = "conflict_types")]
     pub conflict_types: Vec<String>,
@@ -73,20 +74,41 @@ pub struct CreateRoleAssignmentDto {
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "last_used_at")]
     pub last_used_at: Option<DateTime<Utc>>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "usage_count")]
+    #[serde(default, alias = "usage_count")]
     pub usage_count: i32,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "modification_history")]
     pub modification_history: Option<serde_json::Value>,
+    #[serde(default = "default_create_role_assignment_status")]
     pub status: RoleAssignmentStatus,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "warning_sent")]
+    #[serde(default, alias = "warning_sent")]
     pub warning_sent: bool,
     #[cfg_attr(feature = "openapi", schema(example = true))]
-    #[serde(alias = "auto_renew")]
+    #[serde(default, alias = "auto_renew")]
     pub auto_renew: bool,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
-    #[serde(alias = "renewal_period_days")]
+    #[serde(default = "default_create_role_assignment_renewal_period_days", alias = "renewal_period_days")]
     pub renewal_period_days: i32,
+}
+
+fn default_create_role_assignment_assigned_at() -> DateTime<Utc> {
+    Utc::now()
+}
+
+fn default_create_role_assignment_priority() -> i32 {
+    50
+}
+
+fn default_create_role_assignment_conflict_resolution() -> ConflictResolutionType {
+    ConflictResolutionType::Priority
+}
+
+fn default_create_role_assignment_status() -> RoleAssignmentStatus {
+    RoleAssignmentStatus::Active
+}
+
+fn default_create_role_assignment_renewal_period_days() -> i32 {
+    30
 }
 
 // =============================================================================
@@ -184,24 +206,24 @@ pub struct PatchRoleAssignmentDto {
     #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "assigned_at")]
     pub assigned_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "expires_at")]
-    pub expires_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reason: Option<String>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "expires_at")]
+    pub expires_at: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub reason: Option<Option<String>>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub priority: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub scope: Option<serde_json::Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub conditions: Option<serde_json::Value>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "parent_assignment_id")]
-    pub parent_assignment_id: Option<Uuid>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub scope: Option<Option<serde_json::Value>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option")]
+    pub conditions: Option<Option<serde_json::Value>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "parent_assignment_id")]
+    pub parent_assignment_id: Option<Option<Uuid>>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "inheritance_level")]
     pub inheritance_level: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "inherited_from")]
-    pub inherited_from: Option<Uuid>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "inherited_from")]
+    pub inherited_from: Option<Option<Uuid>>,
     #[serde(skip_serializing_if = "Option::is_none", alias = "conflicts_with")]
     pub conflicts_with: Option<Vec<Uuid>>,
     #[serde(skip_serializing_if = "Option::is_none", alias = "conflict_resolution")]
@@ -211,15 +233,15 @@ pub struct PatchRoleAssignmentDto {
     pub has_conflicts: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none", alias = "conflict_types")]
     pub conflict_types: Option<Vec<String>>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "detected_conflicts")]
-    pub detected_conflicts: Option<serde_json::Value>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "last_used_at")]
-    pub last_used_at: Option<DateTime<Utc>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "detected_conflicts")]
+    pub detected_conflicts: Option<Option<serde_json::Value>>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "last_used_at")]
+    pub last_used_at: Option<Option<DateTime<Utc>>>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "usage_count")]
     pub usage_count: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "modification_history")]
-    pub modification_history: Option<serde_json::Value>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "modification_history")]
+    pub modification_history: Option<Option<serde_json::Value>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<RoleAssignmentStatus>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
@@ -503,12 +525,4 @@ impl backbone_core::ApplyUpdateDto<UpdateRoleAssignmentDto> for RoleAssignment {
         Ok(self)
     }
 }
-
-// =============================================================================
-// Custom DTOs
-// =============================================================================
-
-// Add custom DTOs specific to RoleAssignment here.
-// This section will be preserved during regeneration.
-// >>> END CUSTOM DTOs
 
