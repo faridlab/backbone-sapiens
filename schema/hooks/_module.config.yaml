@@ -239,6 +239,16 @@ events:
   # v2.0 Resource Permission events
 
   # v2.0 Security Event events
+  MFASetupCompletedEvent:
+    fields:
+      user_id: uuid
+      backup_codes: "string[]"
+
+  AccountDeletedEvent:
+    fields:
+      user_id: uuid
+      reason: string?
+
   SecurityEventCreatedEvent:
     aggregate: SecurityEvent
     fields:

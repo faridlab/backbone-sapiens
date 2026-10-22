@@ -1,6 +1,12 @@
 # Temporary Permission Grant Workflow
 # Time-bound permission grants with expiry handling
 # Source: libs/modules/sapiens/docs/spec-sapiens.md UC-010
+#
+# Runs on the engine (ADR-0035); no hand code runs it and nothing stages
+# TemporaryPermissionGrantedEvent, so the engine IS the implementation once a
+# composing service stages it. The record's machine has hand verbs and the
+# grant arrives as a pair of ids (not a record id), so activation and expiry
+# are bespoke verbs that find the row and run the machine's transitions.
 
 name: TemporaryPermissionGrant
 description: |
@@ -23,8 +29,17 @@ trigger:
     granted_by: "event.granted_by"
 
 config:
-  timeout: "{{ calculate_duration(now(), expires_at) }}m"
+  executor: engine
+  timeout: 31d
   persistence: true
+
+functions:
+  # The minutes between now and a timestamp, for the wait and deadline shapes.
+  - calculate_duration
+  # The e-mail address of a user of this module.
+  - get_user_email
+  # The human name of a permission of this module.
+  - get_permission_name
 
 context:
   user_id: null
@@ -123,14 +138,11 @@ steps:
   # Step 3: Activate the permission
   # =========================================================================
   - name: activate_permission
-    type: transition
-    entity: TemporaryPermission
-    filter:
+    type: action
+    action: activate_permission
+    params:
       user_id: "{{ context.user_id }}"
       permission_id: "{{ context.permission_id }}"
-      status: pending
-    transition: activate
-
     on_success:
       set:
         temp_permission_id: "{{ result.id }}"
@@ -264,11 +276,10 @@ steps:
         next: await_expiry  # Continue waiting
 
   - name: auto_expire
-    type: transition
-    entity: TemporaryPermission
-    id: "{{ temp_permission_id }}"
-    transition: auto_expire
-
+    type: action
+    action: auto_expire_permission
+    params:
+      id: "{{ temp_permission_id }}"
     on_success:
       next: log_auto_expiry
 

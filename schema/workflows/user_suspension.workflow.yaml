@@ -1,6 +1,16 @@
 # User Suspension Flow
 # Multi-step business process for suspending user accounts
 # Source: BRD - Admin User Management
+#
+# Runs on the engine (ADR-0035); no hand code runs this flow and nothing stages
+# UserSuspensionRequestedEvent, so the engine IS the implementation once a
+# composing service stages it. The User machine's verbs are hand-written, so
+# every state move is a bespoke verb that runs the machine's transition through
+# the generated service (its on_enter effects — session revocation, the
+# suspension e-mail — all apply); the suspend verb enforces the machine's own
+# "not your own account" rule against the event's requester. Status mapping:
+# the old `archived` terminal (nothing more will happen, the user stays
+# suspended) ends `expired` — the instance's own 90-day deadline passed.
 
 name: UserSuspension
 description: |
@@ -23,6 +33,7 @@ trigger:
     allow_appeal: "event.allow_appeal"
 
 config:
+  executor: engine
   timeout: 90d
   persistence: true
 
@@ -45,60 +56,40 @@ steps:
     type: condition
     conditions:
       - if: "!context.user.roles.includes('ADMIN')"
-        next: terminate_sessions
+        next: record_suspension
       - else: true
         next: error_cannot_suspend_admin
 
-  - name: terminate_sessions
-    type: action
-    action: revoke_all_sessions
-    params:
-      user_id: "{{ context.user_id }}"
-      reason: account_suspended
-    on_success:
-      next: suspend_user
-
-  - name: suspend_user
-    type: transition
-    entity: User
-    id: "{{ context.user_id }}"
-    transition: suspend
-    on_success:
-      next: record_suspension
-
+  # The machine's on_enter `suspended` list already revokes every session,
+  # stages the suspension e-mail and notifies the admins — the suspend verb
+  # below runs them, so the flow names them once instead of twice. The audit
+  # line (the module has no AuditLog entity; the engine's audit_log is the
+  # tracing line and the step log) records the request itself.
   - name: record_suspension
     type: action
-    action: create
-    entity: AuditLog
+    action: audit_log
     params:
-      user_id: "{{ context.user_id }}"
-      action: user_suspended
+      action: user_suspension_requested
+      user_id: "{{ context.suspended_by }}"
+      target_user_id: "{{ context.user_id }}"
       severity: warning
       details:
-        suspended_by: "{{ context.suspended_by }}"
         reason: "{{ context.reason }}"
         duration: "{{ context.duration }}"
         allow_appeal: "{{ context.allow_appeal }}"
     on_success:
-      next: send_suspension_email
+      next: suspend_user
 
-  - name: send_suspension_email
+  - name: suspend_user
     type: action
-    action: send_email
+    action: suspend_user
     params:
-      template: account_suspended
-      to: "{{ context.user.email }}"
-      subject: "Your account has been suspended"
-      data:
-        username: "{{ context.user.username }}"
-        reason: "{{ context.reason }}"
-        duration: "{{ context.duration || 'indefinite' }}"
-        appeal_available: "{{ context.allow_appeal }}"
-        appeal_url: "{{ config.appeal_url }}"
+      user_id: "{{ context.user_id }}"
+      requested_by: "{{ context.suspended_by }}"
     on_success:
       next: check_duration
     on_failure:
-      next: check_duration  # Continue even if email fails
+      next: error_cannot_suspend_admin
 
   - name: check_duration
     type: condition
@@ -107,6 +98,8 @@ steps:
         next: schedule_unsuspension
       - else: true
         next: wait_for_manual_action
+
+
 
   # Temporary suspension path
   - name: schedule_unsuspension
@@ -117,12 +110,12 @@ steps:
       next: auto_unsuspend
 
   - name: auto_unsuspend
-    type: transition
-    entity: User
-    id: "{{ context.user_id }}"
-    transition: unsuspend
+    type: action
+    action: unsuspend_user
+    params:
+      user_id: "{{ context.user_id }}"
     on_success:
-      next: send_unsuspension_email
+      next: complete
 
   # Permanent/manual suspension path
   - name: wait_for_manual_action
@@ -132,51 +125,9 @@ steps:
       condition: "event.user_id == context.user_id"
       timeout: 90d
     on_event:
-      next: handle_unsuspension
+      next: log_unsuspension
     on_timeout:
       next: archive_suspension
-
-  - name: handle_unsuspension
-    type: condition
-    conditions:
-      - if: "event.type == 'UserAppealApprovedEvent'"
-        next: process_appeal
-      - else: true
-        next: manual_unsuspend
-
-  - name: process_appeal
-    type: action
-    action: audit_log
-    params:
-      action: suspension_appeal_approved
-      user_id: "{{ context.user_id }}"
-      severity: info
-      details:
-        approved_by: "{{ event.approved_by }}"
-    on_success:
-      next: manual_unsuspend
-
-  - name: manual_unsuspend
-    type: transition
-    entity: User
-    id: "{{ context.user_id }}"
-    transition: unsuspend
-    on_success:
-      next: send_unsuspension_email
-
-  - name: send_unsuspension_email
-    type: action
-    action: send_email
-    params:
-      template: account_unsuspended
-      to: "{{ context.user.email }}"
-      subject: "Your account has been reactivated"
-      data:
-        username: "{{ context.user.username }}"
-    on_success:
-      next: log_unsuspension
-    on_failure:
-      next: log_unsuspension  # Continue even if email fails
 
   - name: log_unsuspension
     type: action
@@ -185,6 +136,16 @@ steps:
       action: user_unsuspended
       user_id: "{{ context.user_id }}"
       severity: info
+      details:
+        source: "manual"
+    on_success:
+      next: unsuspend
+
+  - name: unsuspend
+    type: action
+    action: unsuspend_user
+    params:
+      user_id: "{{ context.user_id }}"
     on_success:
       next: complete
 
@@ -226,13 +187,12 @@ steps:
 
   - name: archived_end
     type: terminal
-    status: archived
-    reason: "Suspension flow archived after 90 days"
+    status: expired
+    reason: "Suspension flow expired after 90 days with the user still suspended"
 
 compensation:
   - name: unsuspend_user
     condition: "steps.suspend_user.completed == true"
-    action: transition
-    entity: User
-    id: "{{ context.user_id }}"
-    transition: unsuspend
+    action: unsuspend_user
+    params:
+      user_id: "{{ context.user_id }}"

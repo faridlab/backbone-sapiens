@@ -1,6 +1,13 @@
 # Data Export Request Workflow
 # GDPR data export request processing
 # Source: libs/modules/sapiens/docs/spec-sapiens.md UC-012
+#
+# Runs on the engine (ADR-0035). The DataExport write hooks stage
+# DataExportRequestedEvent when a pending export row is created, so a service
+# that wires the engine runs this flow on the real event; no hand code collects
+# or generates an export today, so the engine IS the implementation. The
+# record's machine has hand verbs, so its state moves are bespoke verbs that
+# run the machine's transitions through the generated service.
 
 name: DataExportRequest
 description: |
@@ -22,8 +29,17 @@ trigger:
     includes: "event.includes"
 
 config:
+  executor: engine
   timeout: 72h
   persistence: true
+
+functions:
+  # Whether the named user holds the named role (the module's own role tables).
+  - has_role
+  # The e-mail address of a user of this module.
+  - get_user_email
+  # A byte count as a human-readable size, for the notification body.
+  - format_file_size
 
 context:
   user_id: null
@@ -105,11 +121,10 @@ steps:
   # Step 3: Update status to processing
   # =========================================================================
   - name: update_status_processing
-    type: transition
-    entity: DataExport
-    id: "{{ export_id }}"
-    transition: start_processing
-
+    type: action
+    action: start_processing
+    params:
+      id: "{{ export_id }}"
     on_success:
       next: collect_user_data
 
@@ -199,17 +214,12 @@ steps:
   # Step 7: Mark export as completed
   # =========================================================================
   - name: update_completed
-    type: transition
-    entity: DataExport
-    id: "{{ export_id }}"
-    transition: complete
-
+    type: action
+    action: complete_export
     params:
+      id: "{{ export_id }}"
       file_url: "{{ context.file_url }}"
-      file_size_bytes: "{{ context.file_size_bytes }}"
       expires_at: "{{ context.expires_at }}"
-      completed_at: "{{ now() }}"
-
     on_success:
       next: log_completion
 
@@ -258,15 +268,11 @@ steps:
   # Step 10: Mark failed
   # =========================================================================
   - name: mark_failed
-    type: transition
-    entity: DataExport
-    id: "{{ export_id }}"
-    transition: fail
-
+    type: action
+    action: fail_export
     params:
+      id: "{{ export_id }}"
       error_message: "{{ context.error }}"
-      completed_at: "{{ now() }}"
-
     on_success:
       next: workflow_failed
 

@@ -1,6 +1,12 @@
 # User Anonymization Request Workflow
 # GDPR right to erasure / right to be forgotten
 # Source: libs/modules/sapiens/docs/spec-sapiens.md UC-015
+#
+# Runs on the engine (ADR-0035); no hand code runs it and nothing stages
+# AnonymizationRequestedEvent (the record's hook file is retired), so the
+# engine IS the implementation once a composing service stages it. The record
+# carries no state machine, so its status moves are bespoke verbs writing
+# through the record's generated service.
 
 name: UserAnonymizationRequest
 description: |
@@ -24,8 +30,15 @@ trigger:
     retention_days: "event.retention_days"
 
 config:
+  executor: engine
   timeout: 24h
   persistence: true
+
+functions:
+  # Whether the named user holds the named role (the module's own role tables).
+  - has_role
+  # The e-mail address of a user of this module.
+  - get_user_email
 
 context:
   user_id: null
@@ -157,11 +170,10 @@ steps:
   # Step 4: Update status to processing
   # =========================================================================
   - name: update_status_processing
-    type: transition
-    entity: AnonymizationRecord
-    id: "{{ anonymization_id }}"
-    transition: start_processing
-
+    type: action
+    action: mark_record_processing
+    params:
+      id: "{{ anonymization_id }}"
     on_success:
       next: anonymize_user_data
 
@@ -202,14 +214,11 @@ steps:
   # Step 6: Update status to completed
   # =========================================================================
   - name: update_status_completed
-    type: transition
-    entity: AnonymizationRecord
-    id: "{{ anonymization_id }}"
-    transition: complete
-
+    type: action
+    action: mark_record_completed
     params:
+      id: "{{ anonymization_id }}"
       records_affected: "{{ context.records_affected }}"
-
     on_success:
       next: invalidate_sessions
 
@@ -251,11 +260,11 @@ steps:
   # Step 9: Mark record failed
   # =========================================================================
   - name: mark_failed
-    type: transition
-    entity: AnonymizationRecord
-    id: "{{ anonymization_id }}"
-    transition: fail
-
+    type: action
+    action: mark_record_failed
+    params:
+      id: "{{ anonymization_id }}"
+      error: "{{ context.error }}"
     on_success:
       next: workflow_failed
 

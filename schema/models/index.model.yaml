@@ -81,7 +81,6 @@ config:
       - cqrs
       - projection
       - usecase
-      - workflow
       - trigger
       - specification
       - seeder

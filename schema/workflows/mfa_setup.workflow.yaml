@@ -1,6 +1,12 @@
 # MFA Setup Flow
 # Multi-step business process for MFA device enrollment
 # Source: BRD FR-004 (Multi-Factor Authentication)
+#
+# Runs on the engine (ADR-0035); no hand orchestration runs the enrollment and
+# nothing stages MFASetupInitiatedEvent, so the engine IS the implementation
+# once a composing service stages it. UserSettings carries no id in this flow,
+# so its writes are bespoke verbs keyed by user_id; the same goes for the
+# compensations that target the backup-code devices of a user.
 
 name: MFASetup
 description: |
@@ -22,6 +28,7 @@ trigger:
     phone_number: "event.phone_number"
 
 config:
+  executor: engine
   timeout: 15m
   persistence: true
 
@@ -98,8 +105,7 @@ steps:
       user_id: "{{ context.user_id }}"
       device_type: totp
       device_name: "{{ context.device_name }}"
-      secret: "{{ context.secret }}"
-      is_active: false
+      totp_secret: "{{ context.secret }}"
     on_success:
       set:
         device_id: "{{ result.id }}"
@@ -135,8 +141,7 @@ steps:
       user_id: "{{ context.user_id }}"
       device_type: sms
       device_name: "{{ context.device_name }}"
-      secret: "{{ context.phone_number }}"
-      is_active: false
+      phone_number: "{{ context.phone_number }}"
     on_success:
       set:
         device_id: "{{ result.id }}"
@@ -161,7 +166,7 @@ steps:
     params:
       id: "{{ context.device_id }}"
       is_active: true
-      verified_at: "{{ now }}"
+      verified_at: "{{ now() }}"
     on_success:
       next: generate_backup_codes
 
@@ -171,11 +176,16 @@ steps:
     params:
       user_id: "{{ context.user_id }}"
       count: 10
+    # The verb mints the codes, stores only their hashes as backup-code
+    # records, and answers them once for the notification below.
     on_success:
       set:
         backup_codes: "{{ result.codes }}"
       next: create_backup_device
 
+  # The codes are never stored on the device (the schema forbids it):
+  # generate_backup_codes hashed them into their own backup-code records, and
+  # this row is the device entry that names them.
   - name: create_backup_device
     type: action
     action: create
@@ -184,20 +194,15 @@ steps:
       user_id: "{{ context.user_id }}"
       device_type: backup_codes
       device_name: "Backup Codes"
-      backup_codes: "{{ context.backup_codes }}"
-      is_active: true
-      verified_at: "{{ now }}"
     on_success:
       next: enable_mfa_on_user_settings
 
   # Note: mfa_enabled is now in UserSettings, not User
   - name: enable_mfa_on_user_settings
     type: action
-    action: update
-    entity: UserSettings
+    action: enable_mfa
     params:
       user_id: "{{ context.user_id }}"
-      mfa_enabled: true
     on_success:
       next: send_mfa_enabled_email
 
@@ -236,6 +241,7 @@ steps:
     emit:
       event: MFASetupCompletedEvent
       data:
+        user_id: "{{ context.user_id }}"
         backup_codes: "{{ context.backup_codes }}"
 
   # Error branches
@@ -297,16 +303,12 @@ compensation:
 
   - name: delete_backup_device
     condition: "steps.create_backup_device.completed == true"
-    action: delete
-    entity: MFADevice
+    action: delete_backup_devices
     params:
       user_id: "{{ context.user_id }}"
-      device_type: backup_codes
 
   - name: disable_mfa
     condition: "steps.enable_mfa_on_user_settings.completed == true"
-    action: update
-    entity: UserSettings
+    action: disable_mfa
     params:
       user_id: "{{ context.user_id }}"
-      mfa_enabled: false

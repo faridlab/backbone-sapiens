@@ -1,6 +1,14 @@
 # User Registration Flow
 # Multi-step business process for complete user registration
 # Source: BRD FR-001 (User Registration)
+#
+# Carried out by hand code: AuthService::register creates the user, the
+# verification token and the UserCreated outbox row and sends the verification
+# e-mail in one transaction, and AuthService::verify_email performs the
+# activation. The event this file would start on is staged today, so an engine
+# twin would send a second verification e-mail and fight the hand verb at the
+# activation step; it stays documented as implemented_by until the hand path is
+# retired deliberately.
 
 name: UserRegistration
 description: |
@@ -22,6 +30,8 @@ trigger:
     first_name: "event.first_name"  # Optional, for Profile creation
 
 config:
+  executor: hand
+  implemented_by: "src/application/service/auth_service.rs::AuthService::register"
   timeout: 72h
   persistence: true
 

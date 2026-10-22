@@ -1,6 +1,11 @@
 # Impersonation Request Workflow
 # Admin impersonation session with approval and monitoring
 # Source: libs/modules/sapiens/docs/spec-sapiens.md UC-011
+#
+# Runs on the engine (ADR-0035); no hand code runs it and nothing stages
+# ImpersonationRequestedEvent, so the engine IS the implementation once a
+# composing service stages it. The session's machine has hand verbs, so the
+# expiry runs as a bespoke verb through the machine's own `auto_expire`.
 
 name: ImpersonationRequest
 description: |
@@ -22,8 +27,17 @@ trigger:
     max_duration_minutes: "event.max_duration_minutes"
 
 config:
-  timeout: "{{ max_duration_minutes }}m"
+  executor: engine
+  timeout: 24h
   persistence: true
+
+functions:
+  # The e-mail address of a user of this module.
+  - get_user_email
+  # The display name of a user of this module.
+  - get_user_name
+  # The minutes a session ran, from its row.
+  - calculate_duration
 
 context:
   admin_id: null
@@ -212,11 +226,10 @@ steps:
   # Step 8: Session expired
   # =========================================================================
   - name: expire_session
-    type: transition
-    entity: ImpersonationSession
-    id: "{{ session_id }}"
-    transition: auto_expire
-
+    type: action
+    action: auto_expire_session
+    params:
+      id: "{{ session_id }}"
     on_success:
       next: log_expiration
 

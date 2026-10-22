@@ -1,6 +1,14 @@
 # Security Event Response Workflow
 # Automated security incident response
 # Source: libs/modules/sapiens/docs/spec-sapiens.md UC-014
+#
+# Runs on the engine (ADR-0035). The security-event write hooks stage
+# SecurityEventCreatedEvent when an event row is created, so a service that
+# wires the engine runs this flow on the real event; no hand code analyzes or
+# responds today, so the engine IS the implementation. The event's machine has
+# hand verbs (auto_resolve is one), and the module has no Ticket entity, so
+# both are bespoke verbs: the resolution notes and the security-team roster
+# come from this module's own tables.
 
 name: SecurityEventResponse
 description: |
@@ -23,8 +31,19 @@ trigger:
     ip_address: "event.ip_address"
 
 config:
+  executor: engine
   timeout: 72h
   persistence: true
+
+functions:
+  # The addresses of the users holding the module's security role.
+  - get_security_team_emails
+  # The user id of the module's security lead (the first security-role holder).
+  - get_security_lead
+  # Who resolved an event, from the event's own row.
+  - get_event_resolved_by
+  # The resolution notes of an event, from its own row.
+  - get_event_resolution_notes
 
 context:
   event_id: null
@@ -223,20 +242,18 @@ steps:
     on_timeout:
       next: create_escalation_ticket
 
+  # No Ticket entity lives in this module (tickets are another module's), so
+  # the escalation is what sapiens can honestly do: the security lead (from
+  # the module's own role tables) is notified with the critical alert, and the
+  # audit line records the escalation.
   - name: create_escalation_ticket
     type: action
-    action: create
-    entity: Ticket
+    action: escalate_to_lead
     params:
-      title: "Unresolved Security Event - {{ event_type }}"
-      priority: critical
-      assigned_to: "{{ get_security_lead() }}"
-      description: |
-        Security event {{ event_id }} has been unresolved for 96 hours.
-        Type: {{ event_type }}
-        Severity: {{ severity }}
-        Requires immediate investigation.
-
+      event_id: "{{ context.event_id }}"
+      event_type: "{{ context.event_type }}"
+      severity: "{{ context.severity }}"
+      note: "Unresolved for 96 hours - immediate attention required"
     on_success:
       next: complete
 
@@ -264,11 +281,10 @@ steps:
         next: await_resolution
 
   - name: auto_resolve
-    type: transition
-    entity: SecurityEvent
-    id: "{{ context.event_id }}"
-    transition: auto_resolve
-
+    type: action
+    action: auto_resolve_event
+    params:
+      id: "{{ context.event_id }}"
     on_success:
       next: log_auto_resolve
 
@@ -325,13 +341,14 @@ steps:
   # =========================================================================
   - name: mark_stale
     type: action
-    action: update
-    entity: SecurityEvent
-    id: "{{ context.event_id }}"
+    action: audit_log
     params:
-      metadata_stale: true
-      notes: "Event unresolved for 7 days - marked for review"
-
+      action: security_event_stale
+      severity: info
+      details:
+        event_id: "{{ context.event_id }}"
+        event_type: "{{ context.event_type }}"
+        note: "Event unresolved for 7 days - marked for review"
     on_success:
       next: complete
 

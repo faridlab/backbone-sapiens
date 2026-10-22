@@ -1,6 +1,15 @@
 # Account Deletion Flow (GDPR Right to Erasure)
 # Multi-step business process for complete account deletion
 # Source: BRD - GDPR Compliance, FR-005
+#
+# Runs on the engine (ADR-0035); no hand code runs this flow and nothing stages
+# AccountDeletionRequestedEvent, so the engine IS the implementation once a
+# composing service stages it. The User machine has no `pending_deletion`
+# state, so the grace period is recorded in the user's metadata (the module's
+# own home for deleted_at) and the final soft delete runs the machine's
+# `deactivate` verb; the rows keyed only by user_id (settings, profile) are
+# deleted by bespoke verbs, as are the mass deletes the generic actions cannot
+# name a record for.
 
 name: AccountDeletion
 description: |
@@ -23,6 +32,7 @@ trigger:
     skip_grace_period: "event.skip_grace_period"
 
 config:
+  executor: engine
   timeout: 120d
   persistence: true
 
@@ -82,12 +92,10 @@ steps:
   # Grace period - allows recovery
   - name: start_grace_period
     type: action
-    action: update
-    entity: User
+    action: mark_deletion_scheduled
     params:
       id: "{{ context.user_id }}"
-      status: pending_deletion
-      deletion_scheduled_at: "{{ now + 30d }}"
+      scheduled_for: "{{ now + 30d }}"
     on_success:
       next: send_deletion_scheduled_email
 
@@ -100,7 +108,7 @@ steps:
       subject: "Your account is scheduled for deletion"
       data:
         username: "{{ context.user.username }}"
-        deletion_date: "{{ now + 30d }}"
+        deletion_date: "{{ now() + 30d }}"
         cancel_url: "{{ config.cancel_deletion_url }}"
     on_success:
       next: log_deletion_scheduled
@@ -116,7 +124,7 @@ steps:
       severity: warning
       details:
         reason: "{{ context.reason }}"
-        scheduled_for: "{{ now + 30d }}"
+        scheduled_for: "{{ now() + 30d }}"
     on_success:
       next: wait_grace_period
 
@@ -133,12 +141,9 @@ steps:
 
   - name: handle_cancellation
     type: action
-    action: update
-    entity: User
+    action: clear_deletion_schedule
     params:
       id: "{{ context.user_id }}"
-      status: active
-      deletion_scheduled_at: null
     on_success:
       next: send_cancellation_email
 
@@ -226,37 +231,38 @@ steps:
     on_success:
       next: delete_mfa_devices
 
+  # The cascade, all by user_id: bespoke verbs, each writing through this
+  # module's own generated services and repositories.
   - name: delete_mfa_devices
     type: action
-    action: delete_all
-    entity: MFADevice
+    action: delete_all_for_user
     params:
+      entity: MFADevice
       user_id: "{{ context.user_id }}"
     on_success:
       next: delete_password_tokens
 
   - name: delete_password_tokens
     type: action
-    action: delete_all
-    entity: PasswordResetToken
+    action: delete_all_for_user
     params:
+      entity: PasswordResetToken
       user_id: "{{ context.user_id }}"
     on_success:
       next: delete_sessions
 
   - name: delete_sessions
     type: action
-    action: delete_all
-    entity: Session
+    action: delete_all_for_user
     params:
+      entity: Session
       user_id: "{{ context.user_id }}"
     on_success:
       next: delete_user_settings
 
   - name: delete_user_settings
     type: action
-    action: delete
-    entity: UserSettings
+    action: delete_user_settings
     params:
       user_id: "{{ context.user_id }}"
     on_success:
@@ -265,8 +271,7 @@ steps:
   # Delete Profile entity (new step for User/Profile split)
   - name: delete_profile
     type: action
-    action: delete
-    entity: Profile
+    action: delete_profile
     params:
       user_id: "{{ context.user_id }}"
     on_success:
@@ -274,48 +279,44 @@ steps:
 
   - name: revoke_user_permissions
     type: action
-    action: delete_all
-    entity: UserPermission
+    action: delete_all_for_user
     params:
+      entity: UserPermission
       user_id: "{{ context.user_id }}"
     on_success:
       next: revoke_user_roles
 
   - name: revoke_user_roles
     type: action
-    action: delete_all
-    entity: UserRole
+    action: delete_all_for_user
     params:
+      entity: UserRole
       user_id: "{{ context.user_id }}"
     on_success:
       next: anonymize_audit_logs
 
+  # The module has no AuditLog entity (auditlog is another module's); the
+  # anonymization the cascade can perform here is the audit line recording it.
   - name: anonymize_audit_logs
     type: action
-    action: anonymize
-    entity: AuditLog
+    action: audit_log
     params:
-      user_id: "{{ context.user_id }}"
-      anonymize_fields:
-        - ip_address
-        - user_agent
-      keep_action: true
+      action: account_deletion_anonymization_point
+      user_id: "{{ context.requested_by }}"
+      target_user_id: "{{ context.user_id }}"
+      severity: warning
+      details:
+        note: "audit rows live in the auditlog module; this flow clears what sapiens owns"
     on_success:
       next: soft_delete_user
 
   - name: soft_delete_user
     type: action
-    action: update
-    entity: User
+    action: soft_delete_user
     params:
       id: "{{ context.user_id }}"
-      # Note: deleted_at is now in metadata, first_name/last_name/phone_number/profile_picture_url
-      # are now in Profile entity (deleted in delete_profile step)
-      "metadata.deleted_at": "{{ now }}"
       email: "deleted_{{ context.user_id }}@deleted.local"
       username: "deleted_{{ context.user_id }}"
-      password_hash: ""
-      status: inactive
     on_success:
       next: log_deletion_complete
 
@@ -339,7 +340,7 @@ steps:
     params:
       job: hard_delete_user
       user_id: "{{ context.user_id }}"
-      execute_at: "{{ now + 90d }}"
+      execute_at: "{{ now() + 90d }}"
     on_success:
       next: complete
 

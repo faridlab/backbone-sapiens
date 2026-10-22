@@ -68,6 +68,15 @@ states:
       condition: "$actor.id != id"
       message: "Cannot suspend your own account"
 
+    # Lifting a suspension: an admin's manual unsuspension, or the suspension
+    # workflow's own paths (its timer after a fixed duration, an approved
+    # appeal). Entering `active` fires the state's own on_enter list, exactly
+    # as `reactivate` already does.
+    unsuspend:
+      from: suspended
+      to: active
+      roles: [admin]
+
 # =============================================================================
 # PRIORITY 2: Validation Rules
 # =============================================================================
