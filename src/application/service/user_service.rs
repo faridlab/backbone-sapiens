@@ -90,7 +90,7 @@ impl backbone_core::write_guard::WriteGuard<User> for UserRowRules {
         if (create || (update && r::changed(old.as_ref(), row, &["failed_login_attempts"]))) && !r::holds(&r::ge(r::field(row, "failed_login_attempts"), r::Val::Num(0.0_f64))) {
             refuse.push(Violation::new("failed_login_attempts", "non_negative", "failed_login_attempts must not be negative"));
         }
-        // `username_format` (user.hook.yaml:75)
+        // `username_format` (user.hook.yaml:84)
         if (create || update) && !r::holds(&r::matches(r::field(row, "username"), "^[a-zA-Z0-9._-]{3,50}$")) {
             refuse.push(Violation::new("username", "invalid_username_format", "Username must be 3-50 characters: letters, digits, dot, underscore or hyphen"));
         }

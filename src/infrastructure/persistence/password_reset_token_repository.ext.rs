@@ -51,3 +51,30 @@ impl PasswordResetTokenRepository {
         Ok(result)
     }
 }
+
+impl PasswordResetTokenRepository {
+    /// [`Self::create_reset_token`], on the caller's open write transaction
+    /// (the workflow steps' port; ADR-0032/0035).
+    pub async fn create_reset_token_on_tx(
+        conn: &mut sqlx::PgConnection,
+        user_id: uuid::Uuid,
+        token_hash: &str,
+        expires_at: chrono::DateTime<chrono::Utc>,
+        metadata: &serde_json::Value,
+    ) -> Result<PasswordResetToken, sqlx::Error> {
+        let id = uuid::Uuid::new_v4();
+        let sql = format!(
+            "INSERT INTO {TABLE_NAME} (id, user_id, token_hash, expires_at, is_used, metadata) \
+             VALUES ($1, $2, $3, $4, false, $5) RETURNING *"
+        );
+        let row = sqlx::query_as::<_, PasswordResetToken>(&sql)
+            .bind(id)
+            .bind(user_id)
+            .bind(token_hash)
+            .bind(expires_at)
+            .bind(metadata)
+            .fetch_one(&mut *conn)
+            .await?;
+        Ok(row)
+    }
+}

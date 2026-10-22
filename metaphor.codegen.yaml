@@ -268,6 +268,19 @@ user_owned:
   - "src/application/queries/workflow_execution_queries.rs"
   - "src/application/queries/workflow_queries.rs"
   - "src/application/queries/workflow_step_queries.rs"
+  # Hand-written halves of the engine workflows (ADR-0035): one
+  # `<Name>ActionsImpl` beside each generated trait, and the shared runtime
+  # bindings the Actions impls read.
+  - "src/application/workflows/mod.ext.rs"
+  - "src/application/workflows/account_deletion_workflow.ext.rs"
+  - "src/application/workflows/data_export_request_workflow.ext.rs"
+  - "src/application/workflows/impersonation_request_workflow.ext.rs"
+  - "src/application/workflows/mfa_setup_workflow.ext.rs"
+  - "src/application/workflows/password_reset_workflow.ext.rs"
+  - "src/application/workflows/security_event_response_workflow.ext.rs"
+  - "src/application/workflows/temporary_permission_grant_workflow.ext.rs"
+  - "src/application/workflows/user_anonymization_request_workflow.ext.rs"
+  - "src/application/workflows/user_suspension_workflow.ext.rs"
   # Hand-written halves of the compiled hook triggers (ADR-0034): one
   # `<Model>TriggersImpl` beside each generated trait.
   - "src/application/triggers/analytics_event_triggers.ext.rs"
@@ -385,6 +398,7 @@ user_owned:
   - "src/infrastructure/mod.rs"
   - "src/infrastructure/persistence/email_verification_token_repository.ext.rs"
   - "src/infrastructure/persistence/password_reset_token_repository.ext.rs"
+  - "src/infrastructure/persistence/profile_repository.ext.rs"
   - "src/infrastructure/persistence/session_repository.ext.rs"
   - "src/infrastructure/persistence/user_repository.ext.rs"
   - "src/infrastructure/persistence/integration_credential_repository.rs"

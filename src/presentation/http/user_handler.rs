@@ -556,6 +556,64 @@ pub async fn suspend_transition(
     }
 }
 
+/// Execute unsuspend transition on a User.
+///
+/// POST /users/:id/transitions/unsuspend
+pub async fn unsuspend_transition(
+    axum::extract::State(service): axum::extract::State<Arc<UserService>>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+    auth: Option<axum::Extension<AuthContext>>,
+    waiver: Option<axum::Extension<backbone_auth::PermissionWaiver>>,
+) -> impl axum::response::IntoResponse {
+    use axum::{http::StatusCode, Json};
+
+    // Check permission
+    let Some(axum::Extension(auth)) = auth else {
+        return backbone_core::http::unauthenticated_refusal::<serde_json::Value>();
+    };
+    if waiver.is_none() {
+        let allowed_roles = UserTransition::Unsuspend.allowed_roles();
+        let has_role = auth.roles.iter().any(|r| allowed_roles.contains(&r.as_str()));
+        if let (false, Err(refused)) = (has_role, auth.require_with("user:unsuspend", &["sapiens:unsuspend"])) {
+            return backbone_core::http::permission_refusal::<serde_json::Value>(&refused);
+        }
+    }
+
+    // Get current entity
+    let entity = match service.get_by_id(&id).await {
+        Ok(Some(e)) => e,
+        Ok(None) => return (StatusCode::NOT_FOUND, Json(ApiResponse::<serde_json::Value>::not_found("User", &id))),
+        Err(e) => return backbone_core::http::service_error_response::<serde_json::Value>(&e),
+    };
+
+    // Create state machine from entity's actual status and validate transition
+    let current_state: UserState = match entity.status.to_string().parse() {
+        Ok(s) => s,
+        Err(_) => return (StatusCode::CONFLICT, Json(ApiResponse::<serde_json::Value>::error("The stored state is not a state of this machine"))),
+    };
+    let sm = UserStateMachine::from_state(current_state);
+    if !sm.can_transition(UserTransition::Unsuspend) {
+        let refusal = backbone_core::service::ServiceError::Violations(vec![backbone_core::Violation::new("status", "transition_not_allowed", "unsuspend is not allowed from the current state")
+            .with_param("transition", "unsuspend")
+            .with_param("from", serde_json::to_value(&entity.status).unwrap_or_default())
+            .with_param("to", "active")]);
+        return backbone_core::http::service_error_response::<serde_json::Value>(&refusal);
+    }
+
+    // Apply transition via partial update
+    let mut fields: HashMap<String, serde_json::Value> = HashMap::new();
+    fields.insert("status".to_string(), serde_json::Value::String("active".to_string()));
+
+    match backbone_core::write_guard::as_transition("unsuspend", service.partial_update(&id, fields)).await {
+        Ok(Some(updated)) => {
+            let response: UserResponseDto = updated.into();
+            (StatusCode::OK, Json(ApiResponse::ok(backbone_core::http::without_secrets::<User, _>(response))))
+        }
+        Ok(None) => (StatusCode::NOT_FOUND, Json(ApiResponse::<serde_json::Value>::not_found("User", &id))),
+        Err(e) => backbone_core::http::service_error_response::<serde_json::Value>(&e),
+    }
+}
+
 /// Create routes for state transitions.
 pub fn create_user_transition_routes(service: Arc<UserService>) -> Router {
     use axum::routing::post;
@@ -566,6 +624,7 @@ pub fn create_user_transition_routes(service: Arc<UserService>) -> Router {
         .route("/users/:id/transitions/deactivate", post(deactivate_transition))
         .route("/users/:id/transitions/reactivate", post(reactivate_transition))
         .route("/users/:id/transitions/suspend", post(suspend_transition))
+        .route("/users/:id/transitions/unsuspend", post(unsuspend_transition))
         .with_state(service)
         .layer(axum::middleware::from_fn(backbone_core::http::correlation_middleware))
 }

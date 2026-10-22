@@ -216,6 +216,8 @@ pub struct SapiensModule {
     pub workflow_action_execution_service: Arc<WorkflowActionExecutionService>,
     // <<< CUSTOM: Add auth_service to module
     pub auth_service: Arc<AuthService>,
+    // <<< CUSTOM: The workflow engine of the module's engine workflows (ADR-0035).
+    pub workflow_tasks: backbone_core::workflow::BackgroundTasks,
     // <<< CUSTOM: Auth hardening services (public-form surface). These back the
     // gated public auth router (presentation::http::public_auth_routes) — they
     // are fields here so a host mounting that router gets them pre-wired, but
@@ -236,6 +238,16 @@ pub struct SapiensModule {
 }
 
 impl SapiensModule {
+    /// The background tasks of the module's workflows with `config.executor: engine`: the engine,
+    /// whose [`deliver`](backbone_core::workflow::BackgroundTasks::deliver) is the outbox relay's
+    /// sink for the events it subscribes to, and whose
+    /// [`timer_sweep`](backbone_core::workflow::BackgroundTasks::timer_sweep) is the job
+    /// `workflow_timer_sweep`, every minute. The composing service registers both; the module
+    /// only hands them over.
+    pub fn background_tasks(&self) -> &backbone_core::workflow::BackgroundTasks {
+        &self.workflow_tasks
+    }
+
     /// Create a new module builder
     pub fn builder() -> SapiensModuleBuilder {
         SapiensModuleBuilder::new()
@@ -749,7 +761,37 @@ impl SapiensModuleBuilder {
         });
         // >>> END CUSTOM
 
+        // The workflow engine of the module's `executor: engine` workflows
+        // (ADR-0035), writing through the services this build made; the
+        // Actions impls take the wider runtime by the same binding.
+        let workflow_services = Arc::new(application::workflows::WorkflowServices {
+            anonymization_record: anonymization_record_service.clone(),
+            data_export: data_export_service.clone(),
+            impersonation_session: impersonation_session_service.clone(),
+            mfa_device: mfa_device_service.clone(),
+            temporary_permission: temporary_permission_service.clone(),
+            user: user_service.clone(),
+        });
+        application::workflows::bind_workflow_runtime(Arc::new(application::workflows::WorkflowRuntime {
+            workflows: (*workflow_services.clone()).clone_shallow(),
+            user_settings: user_settings_service.clone(),
+            profile: profile_service.clone(),
+            profile_repository: profile_repository.clone(),
+            session: session_service.clone(),
+            password_reset_token: password_reset_token_service.clone(),
+            user_permission: user_permission_service.clone(),
+            user_role: user_role_service.clone(),
+            role: role_service.clone(),
+            permission: permission_service.clone(),
+            security_event: security_event_service.clone(),
+            mfa_backup_code: mfa_backup_code_service.clone(),
+            effective_permission_cache: effective_permission_cache_service.clone(),
+        }));
+        let workflow_tasks =
+            application::workflows::build_background_tasks(db_pool.clone(), (*workflow_services.clone()).clone_shallow());
+
         Ok(SapiensModule {
+            workflow_tasks,
             analytics_event_service,
             analytics_metric_service,
             analytics_report_service,

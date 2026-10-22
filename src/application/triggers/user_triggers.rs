@@ -61,64 +61,64 @@ use crate::domain::entity::User;
 #[allow(non_snake_case)]
 #[async_trait]
 pub trait UserTriggers: Send + Sync {
-    /// `after_create` (user.hook.yaml:229): `create: Profile(user_id: id, first_name: $input.first_name ?? '')`
+    /// `after_create` (user.hook.yaml:238): `create: Profile(user_id: id, first_name: $input.first_name ?? '')`
     async fn after_create__create_profile(&self, ctx: &WriteCtx, e: &User) -> ServiceResult<()>;
 
-    /// `after_create` (user.hook.yaml:229): `create: UserSettings(user_id: id, theme: system, language: en, timezone: UTC)`
+    /// `after_create` (user.hook.yaml:238): `create: UserSettings(user_id: id, theme: system, language: en, timezone: UTC)`
     async fn after_create__create_user_settings(&self, ctx: &WriteCtx, e: &User) -> ServiceResult<()>;
 
-    /// `after_update_email` (user.hook.yaml:241): `set: email_verified = false`
+    /// `after_update_email` (user.hook.yaml:250): `set: email_verified = false`
     async fn after_update_email__set_email_verified(&self, ctx: &WriteCtx, old: &User, e: &User) -> ServiceResult<()>;
 
-    /// `after_update_email` (user.hook.yaml:241): `set: status = pending_verification`
+    /// `after_update_email` (user.hook.yaml:250): `set: status = pending_verification`
     async fn after_update_email__set_status(&self, ctx: &WriteCtx, old: &User, e: &User) -> ServiceResult<()>;
 
-    /// `after_update_email` (user.hook.yaml:241): `trigger: invalidate_all_sessions`
+    /// `after_update_email` (user.hook.yaml:250): `trigger: invalidate_all_sessions`
     async fn after_update_email__invalidate_all_sessions(&self, ctx: &WriteCtx, old: &User, e: &User) -> ServiceResult<()>;
 
-    /// `after_update_password_hash` (user.hook.yaml:252): `trigger: invalidate_all_sessions`
+    /// `after_update_password_hash` (user.hook.yaml:261): `trigger: invalidate_all_sessions`
     async fn after_update_password_hash__invalidate_all_sessions(&self, ctx: &WriteCtx, old: &User, e: &User) -> ServiceResult<()>;
 
-    /// `after_update_password_hash` (user.hook.yaml:252): `set: failed_login_attempts = 0`
+    /// `after_update_password_hash` (user.hook.yaml:261): `set: failed_login_attempts = 0`
     async fn after_update_password_hash__set_failed_login_attempts(&self, ctx: &WriteCtx, old: &User, e: &User) -> ServiceResult<()>;
 
-    /// `after_update_password_hash` (user.hook.yaml:252): `set: locked_until = null`
+    /// `after_update_password_hash` (user.hook.yaml:261): `set: locked_until = null`
     async fn after_update_password_hash__set_locked_until(&self, ctx: &WriteCtx, old: &User, e: &User) -> ServiceResult<()>;
 
-    /// `after_update_password_hash` (user.hook.yaml:252): `emit: UserPasswordChangedEvent(user_id: id, reason: $context.reason)`
+    /// `after_update_password_hash` (user.hook.yaml:261): `emit: UserPasswordChangedEvent(user_id: id, reason: $context.reason)`
     async fn after_update_password_hash__emit_user_password_changed_event(&self, ctx: &WriteCtx, old: &User, e: &User) -> ServiceResult<()>;
 
-    /// `after_delete` (user.hook.yaml:270): `trigger: invalidate_all_sessions`
+    /// `after_delete` (user.hook.yaml:279): `trigger: invalidate_all_sessions`
     async fn after_delete__invalidate_all_sessions(&self, ctx: &WriteCtx, e: &User) -> ServiceResult<()>;
 
-    /// `after_delete` (user.hook.yaml:270): `delete: Profile(user_id: id)`
+    /// `after_delete` (user.hook.yaml:279): `delete: Profile(user_id: id)`
     async fn after_delete__delete_profile(&self, ctx: &WriteCtx, e: &User) -> ServiceResult<()>;
 
-    /// `after_delete` (user.hook.yaml:270): `delete: UserSettings(user_id: id)`
+    /// `after_delete` (user.hook.yaml:279): `delete: UserSettings(user_id: id)`
     async fn after_delete__delete_user_settings(&self, ctx: &WriteCtx, e: &User) -> ServiceResult<()>;
 
-    /// `after_delete` (user.hook.yaml:270): `emit: UserDeletedEvent(user_id: id, reason: $context.deletion_reason)`
+    /// `after_delete` (user.hook.yaml:279): `emit: UserDeletedEvent(user_id: id, reason: $context.deletion_reason)`
     async fn after_delete__emit_user_deleted_event(&self, ctx: &WriteCtx, e: &User) -> ServiceResult<()>;
 
-    /// `after_login` (user.hook.yaml:279): `set: last_login = now()`
+    /// `after_login` (user.hook.yaml:288): `set: last_login = now()`
     async fn after_login__set_last_login(&self, ctx: &WriteCtx, e: &User) -> ServiceResult<()>;
 
-    /// `after_login` (user.hook.yaml:279): `set: failed_login_attempts = 0`
+    /// `after_login` (user.hook.yaml:288): `set: failed_login_attempts = 0`
     async fn after_login__set_failed_login_attempts(&self, ctx: &WriteCtx, e: &User) -> ServiceResult<()>;
 
-    /// `after_login` (user.hook.yaml:279): `set: locked_until = null`
+    /// `after_login` (user.hook.yaml:288): `set: locked_until = null`
     async fn after_login__set_locked_until(&self, ctx: &WriteCtx, e: &User) -> ServiceResult<()>;
 
-    /// `after_login` (user.hook.yaml:279): `emit: UserLoggedInEvent(user_id: id, session_id: $context.session_id, ip_address: $context.ip_address)`
+    /// `after_login` (user.hook.yaml:288): `emit: UserLoggedInEvent(user_id: id, session_id: $context.session_id, ip_address: $context.ip_address)`
     async fn after_login__emit_user_logged_in_event(&self, ctx: &WriteCtx, e: &User) -> ServiceResult<()>;
 
-    /// `after_login_failed` (user.hook.yaml:287): `set: failed_login_attempts = failed_login_attempts + 1`
+    /// `after_login_failed` (user.hook.yaml:296): `set: failed_login_attempts = failed_login_attempts + 1`
     async fn after_login_failed__set_failed_login_attempts(&self, ctx: &WriteCtx, e: &User) -> ServiceResult<()>;
 
-    /// `after_login_failed` (user.hook.yaml:287): `set: locked_until = now() + 15.minutes`
+    /// `after_login_failed` (user.hook.yaml:296): `set: locked_until = now() + 15.minutes`
     async fn after_login_failed__set_locked_until(&self, ctx: &WriteCtx, e: &User) -> ServiceResult<()>;
 
-    /// `after_login_failed` (user.hook.yaml:287): `emit: LoginFailedEvent(email_or_username: $context.identifier, reason: $context.failure_reason, ip_address: $context.ip_address)`
+    /// `after_login_failed` (user.hook.yaml:296): `emit: LoginFailedEvent(email_or_username: $context.identifier, reason: $context.failure_reason, ip_address: $context.ip_address)`
     async fn after_login_failed__emit_login_failed_event(&self, ctx: &WriteCtx, e: &User) -> ServiceResult<()>;
 
     /// `on_enter active` (user.hook.yaml:21): `set: email_verified = true`

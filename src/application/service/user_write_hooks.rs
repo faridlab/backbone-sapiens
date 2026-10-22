@@ -35,7 +35,7 @@ impl UserWriteHooks {
         Self { triggers }
     }
 
-    /// Run `after_login` (user.hook.yaml:279): called by the hand verb that is its moment, inside the verb's transaction,
+    /// Run `after_login` (user.hook.yaml:288): called by the hand verb that is its moment, inside the verb's transaction,
     /// with the row as it now stands.
     #[allow(unused_variables, unused_assignments)]
     pub async fn fire_after_login(&self, write: &WriteCtx, subject: &User) -> ServiceResult<()> {
@@ -49,7 +49,7 @@ impl UserWriteHooks {
             let aggregate_id = subject.entity_id();
             let company = write.company_of(row);
             let _ = (&aggregate_id, company);
-            // `after_login`: hand-fired (user.hook.yaml:279)
+            // `after_login`: hand-fired (user.hook.yaml:288)
             if true {
                 self.triggers.after_login__set_last_login(write, subject).await?;
                 self.triggers.after_login__set_failed_login_attempts(write, subject).await?;
@@ -62,7 +62,7 @@ impl UserWriteHooks {
         .await
     }
 
-    /// Run `after_login_failed` (user.hook.yaml:287): called by the hand verb that is its moment, inside the verb's transaction,
+    /// Run `after_login_failed` (user.hook.yaml:296): called by the hand verb that is its moment, inside the verb's transaction,
     /// with the row as it now stands.
     #[allow(unused_variables, unused_assignments)]
     pub async fn fire_after_login_failed(&self, write: &WriteCtx, subject: &User) -> ServiceResult<()> {
@@ -76,7 +76,7 @@ impl UserWriteHooks {
             let aggregate_id = subject.entity_id();
             let company = write.company_of(row);
             let _ = (&aggregate_id, company);
-            // `after_login_failed`: hand-fired (user.hook.yaml:287)
+            // `after_login_failed`: hand-fired (user.hook.yaml:296)
             if r::holds(&r::ge(r::field(row, "failed_login_attempts"), r::Val::Num(5.0_f64))) {
                 self.triggers.after_login_failed__set_failed_login_attempts(write, subject).await?;
                 self.triggers.after_login_failed__set_locked_until(write, subject).await?;
@@ -107,7 +107,7 @@ impl WriteHooks<User> for UserWriteHooks {
             let _ = (&ctx, &old_row, &aggregate_id, company);
             {
                 let row = &serde_json::to_value(change.subject()).unwrap_or(serde_json::Value::Null);
-                // `before_delete`: before_delete (user.hook.yaml:266)
+                // `before_delete`: before_delete (user.hook.yaml:275)
                 if matches!(change, Change::Deleted { hard: false, .. }) {
                     tracing::info!(target: "backbone::trigger", trigger = "User.before_delete", correlation_id = %write.correlation_id, log_event = "user.deleting", user_id = %r::to_json(&r::field(row, "id")));
                 }
@@ -133,7 +133,7 @@ impl WriteHooks<User> for UserWriteHooks {
         let _ = &ctx;
 
         backbone_core::write_hooks::in_trigger(async {
-            // `after_create`: after_create (user.hook.yaml:229)
+            // `after_create`: after_create (user.hook.yaml:238)
             if matches!(change, Change::Created { .. }) {
                 {
                     let mut data = serde_json::Map::new();
@@ -152,7 +152,7 @@ impl WriteHooks<User> for UserWriteHooks {
                 self.triggers.after_create__create_user_settings(write, subject).await?;
                 tracing::info!(target: "backbone::trigger", trigger = "User.after_create", correlation_id = %write.correlation_id, log_event = "user.created", user_id = %r::to_json(&r::field(row, "id")), email = %r::to_json(&r::field(row, "email")));
             }
-            // `after_update_email`: after_update email (user.hook.yaml:241)
+            // `after_update_email`: after_update email (user.hook.yaml:250)
             if matches!(change, Change::Updated { .. } | Change::Transitioned { .. }) && change.field_changed("email") && r::holds(&r::eq(r::field(row, "status"), r::text("active"))) {
                 {
                     let mut data = serde_json::Map::new();
@@ -194,7 +194,7 @@ impl WriteHooks<User> for UserWriteHooks {
                     write.stage(event.record_for(&aggregate_id, company, write)).await?;
                 }
             }
-            // `after_update_password_hash`: after_update password_hash (user.hook.yaml:252)
+            // `after_update_password_hash`: after_update password_hash (user.hook.yaml:261)
             if matches!(change, Change::Updated { .. } | Change::Transitioned { .. }) && change.field_changed("password_hash") {
                 self.triggers.after_update_password_hash__invalidate_all_sessions(write, change.before().unwrap_or(subject), subject).await?;
                 {
@@ -215,7 +215,7 @@ impl WriteHooks<User> for UserWriteHooks {
                 self.triggers.after_update_password_hash__set_locked_until(write, change.before().unwrap_or(subject), subject).await?;
                 self.triggers.after_update_password_hash__emit_user_password_changed_event(write, change.before().unwrap_or(subject), subject).await?;
             }
-            // `after_update_status`: after_update status (user.hook.yaml:261)
+            // `after_update_status`: after_update status (user.hook.yaml:270)
             if matches!(change, Change::Updated { .. } | Change::Transitioned { .. }) && change.field_changed("status") {
                 tracing::info!(target: "backbone::trigger", trigger = "User.after_update_status", correlation_id = %write.correlation_id, log_event = "user.status_changed", user_id = %r::to_json(&r::field(row, "id")), old_status = %r::to_json(&r::field(old_row, "status")), new_status = %r::to_json(&r::field(row, "status")));
                 {
@@ -228,7 +228,7 @@ impl WriteHooks<User> for UserWriteHooks {
                     write.stage(event.record_for(&aggregate_id, company, write)).await?;
                 }
             }
-            // `after_delete`: after_delete (user.hook.yaml:270)
+            // `after_delete`: after_delete (user.hook.yaml:279)
             if matches!(change, Change::Deleted { hard: false, .. }) {
                 self.triggers.after_delete__invalidate_all_sessions(write, subject).await?;
                 self.triggers.after_delete__delete_profile(write, subject).await?;

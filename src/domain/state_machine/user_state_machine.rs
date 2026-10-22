@@ -84,6 +84,8 @@ pub enum UserTransition {
     Reactivate,
     /// active, inactive -> suspended
     Suspend,
+    /// suspended -> active
+    Unsuspend,
 }
 
 impl std::fmt::Display for UserTransition {
@@ -94,6 +96,7 @@ impl std::fmt::Display for UserTransition {
             Self::Deactivate => write!(f, "deactivate"),
             Self::Reactivate => write!(f, "reactivate"),
             Self::Suspend => write!(f, "suspend"),
+            Self::Unsuspend => write!(f, "unsuspend"),
         }
     }
 }
@@ -108,6 +111,7 @@ impl FromStr for UserTransition {
             "deactivate" => Ok(Self::Deactivate),
             "reactivate" => Ok(Self::Reactivate),
             "suspend" => Ok(Self::Suspend),
+            "unsuspend" => Ok(Self::Unsuspend),
             _ => Err(StateMachineError::InvalidTransition(s.to_string())),
         }
     }
@@ -122,6 +126,7 @@ impl UserTransition {
             Self::Deactivate => UserState::Inactive,
             Self::Reactivate => UserState::Active,
             Self::Suspend => UserState::Suspended,
+            Self::Unsuspend => UserState::Active,
         }
     }
 
@@ -133,6 +138,7 @@ impl UserTransition {
             Self::Deactivate,
             Self::Reactivate,
             Self::Suspend,
+            Self::Unsuspend,
         ]
     }
 
@@ -144,6 +150,7 @@ impl UserTransition {
             Self::Deactivate => &["admin", "owner"],
             Self::Reactivate => &["admin", "owner"],
             Self::Suspend => &["admin"],
+            Self::Unsuspend => &["admin"],
         }
     }
 }
@@ -176,10 +183,6 @@ impl UserStateMachine {
 
     /// Check if a transition is allowed from the current state
     pub fn can_transition(&self, transition: UserTransition) -> bool {
-        if matches!(self.current_state, UserState::Suspended) {
-            return false;
-        }
-
         match (self.current_state, transition) {
             (UserState::PendingVerification, UserTransition::Verify) => true,
             (UserState::PendingVerification, UserTransition::Activate) => true,
@@ -187,6 +190,7 @@ impl UserStateMachine {
             (UserState::Inactive, UserTransition::Reactivate) => true,
             (UserState::Active, UserTransition::Suspend) => true,
             (UserState::Inactive, UserTransition::Suspend) => true,
+            (UserState::Suspended, UserTransition::Unsuspend) => true,
             _ => false,
         }
     }
