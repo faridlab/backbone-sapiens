@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-10-22
+
+### Changed
+
+- The hook triggers the schema declares now run, compiled, in the write's own transaction
+  (ADR-0034, generator 0.43.0): `legacy_triggers` is dropped, every `emit:` stages its declared
+  event with the row that raised it, `log`/`send_email`/`notify` and the sayable `set:` compile,
+  and what only Rust can do became one required hand method per action (263 across 33 generated
+  trigger traits, in `src/application/triggers/`), written as documented no-ops except where the
+  module's hand code held the real behaviour. Requires backbone-core, backbone-orm and
+  backbone-outbox 3.19.0, with backbone-outbox's `write-tx` feature enabled.
+
+- The one real behaviour the declarations promised and nothing performed now runs: a user whose
+  password hash changes, is deleted, or enters `inactive`/`suspended` has every live session
+  revoked, on the write's transaction, through `SessionRepository::revoke_all_user_sessions_on_tx`
+  (the module's own revocation statement). A generic write still cannot change `password_hash`
+  (`field_not_writable`); the hand auth flow owns that path and keeps its own revocation.
+
+- The `UserCreated` outbox fact stays where it was: the hand `UserLifecycleOutboxPublisher`
+  (its wire shape and duplicate-email suppression) stages it, so the compiled
+  `UserCreatedEvent` emit the old declaration carried is dropped rather than published twice
+  under two names.
+
+### Fixed
+
+- Three field-change triggers were keyed on `is_active`, a field no model has: MFADevice and
+  OAuthProvider rekey on `status`, and UserPermission's revocation trigger on the move into
+  `inactive` (`after_update_status_inactive`). The `resource`/`action` split a permission's name
+  carries became the hand method `before_create__derive_resource_and_action` (the rule language
+  cannot say `name.split(':')`). The shared events of `_module.config.yaml` name their aggregate,
+  so the eight a trigger stages (`ProfileCreatedEvent`, `RoleCreatedEvent`, ...) land in the
+  outbox under it instead of an empty one.
+
 ## [0.14.4] - 2026-10-19
 - Register no longer derives a username from the full email address: the declared username pattern admits
   letters, digits, dot, underscore and hyphen only, so every email-derived username was refused by the format
