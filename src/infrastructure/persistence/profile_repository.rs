@@ -34,3 +34,8 @@ impl ProfileRepository {
 }
 
 backbone_core::impl_crud_repository!(ProfileRepository, Profile, soft_delete);
+
+// This file's extension (hand-written; ADR-0031).
+#[path = "profile_repository.ext.rs"]
+mod profile_repository_ext;
+pub use profile_repository_ext::*;

@@ -5,6 +5,38 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.16.0] - 2026-10-22
+
+### Changed
+
+- Nine of the module's ten workflows now run on the engine (ADR-0035): `config.executor: engine`
+  generates each workflow's spec, its `<Name>Actions` trait and the engine tables, and
+  `SapiensModule::background_tasks()` hands the engine to the composing service (relay sink +
+  `workflow_timer_sweep` job). What the schema cannot say is implemented in
+  `src/application/workflows/<name>_workflow.ext.rs` (54 methods over the module's own services
+  and repositories: the role checks read the module's role tables, the session revocation reuses
+  `SessionRepository::revoke_all_user_sessions_on_tx`, the state moves run the machines' own
+  verbs through `as_transition`, and the recordless deletes are keyed by user_id).
+  `UserRegistration` stays documented as `implemented_by: AuthService::register` — its trigger
+  event is staged today and an engine twin would double-send the verification e-mail and fight
+  the hand verb at activation. Declaration alignments: `MFASetupCompletedEvent` and
+  `AccountDeletedEvent` are declared with the payloads they emit, the escalation "ticket" is the
+  security-lead notification (no Ticket entity lives here), `archived` ends `expired`, and the
+  backup codes are hashed into their own records, never onto the device.
+- The User machine gains an `unsuspend` verb (suspended -> active): the suspension flow's own
+  paths (timer, appeal, admin) lift a suspension through the machine instead of writing the
+  state field; entering `active` fires the state's on_enter list exactly as `reactivate` does.
+- `generators: disabled:` no longer names `workflow` (an engine workflow refuses validation
+  beside it).
+
+### Added
+
+- `SapiensModule::background_tasks()`, `WorkflowServices`, `WorkflowRuntime` and
+  `bind_workflow_runtime`; `ProfileRepository::find_by_user` / `delete_by_user` (the profiles
+  table is keyed by user_id, which the generic cursor list cannot read);
+  `PasswordResetTokenRepository::create_reset_token_on_tx`.
+- Migration `20261013090029_state_transition_check_users` for the `unsuspend` move.
+
 ## [Unreleased]
 
 ## [0.15.0] - 2026-10-22
