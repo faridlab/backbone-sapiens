@@ -56,19 +56,12 @@ impl WriteHooks<PasswordResetToken> for PasswordResetTokenWriteHooks {
         let _ = &ctx;
 
         backbone_core::write_hooks::in_trigger(async {
-            // `after_create`: after_create (password_reset_token.hook.yaml:133)
+            // `after_create`: after_create (password_reset_token.hook.yaml:137)
             if matches!(change, Change::Created { .. }) {
                 self.triggers.after_create__send_email_password_reset(write, subject).await?;
-                {
-                    let mut payload = serde_json::Map::new();
-                    payload.insert("user_id".to_string(), r::to_json(&r::field(row, "user_id")));
-                    payload.insert("ip_address".to_string(), r::to_json(&r::field(row, "ip_address")));
-                    let event: declared::PasswordResetRequestedEvent = serde_json::from_value(serde_json::Value::Object(payload))
-                        .map_err(|e| ServiceError::Internal(format!("trigger `PasswordResetToken.after_create` could not build PasswordResetRequestedEvent: {e}")))?;
-                    write.stage(event.record_for(&aggregate_id, company, write)).await?;
-                }
+                self.triggers.after_create__emit_password_reset_requested_event(write, subject).await?;
             }
-            // `after_update_is_used`: after_update is_used (password_reset_token.hook.yaml:138)
+            // `after_update_is_used`: after_update is_used (password_reset_token.hook.yaml:142)
             if matches!(change, Change::Updated { .. } | Change::Transitioned { .. }) && change.field_changed("is_used") && r::holds(&r::eq(r::field(row, "is_used"), r::Val::Bool(true))) {
                 self.triggers.after_update_is_used__invalidate_other_reset_tokens(write, change.before().unwrap_or(subject), subject).await?;
                 {
