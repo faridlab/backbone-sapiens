@@ -1,18 +1,18 @@
 // This directory's extension (hand-written; ADR-0031). The generated mod.rs pulls it
 // in with include!, so its lines resolve against this directory.
 
-// What the workflow Actions impls share: the module's own services, bound
-// once by the module's build (the impls themselves are built with `Default`
-// and hold nothing). Held weakly, exactly as the triggers' bindings are: the
-// module owns the strong handles.
+// What the workflow Actions impls share: the module's own services, over the
+// one database an engine runs on. Each engine carries its own runtime into its
+// definitions (`build_background_tasks_with_runtime`), so an engine built over
+// a tenant's pool acts only on that tenant's services; there is no process-wide
+// binding a second build could leave pointing at another database.
 
 // `Arc` is already in scope: the generated mod.rs imports it.
-use std::sync::OnceLock;
-
 use backbone_core::service::{ServiceError, ServiceResult};
 
 /// The wider set of services the bespoke verbs call (the generated
-/// `WorkflowServices` holds only what entity actions write through).
+/// `WorkflowServices` holds only what entity actions write through). Every
+/// service in it must be built over the same pool as the engine it serves.
 pub struct WorkflowRuntime {
     pub workflows: WorkflowServices,
     pub user_settings: Arc<crate::application::service::UserSettingsService>,
@@ -31,22 +31,91 @@ pub struct WorkflowRuntime {
     pub effective_permission_cache: Arc<crate::application::service::EffectivePermissionCacheService>,
 }
 
-static RUNTIME: OnceLock<Arc<WorkflowRuntime>> = OnceLock::new();
+/// The runtime one Actions impl acts through. Empty only for an impl built
+/// with `Default`, which the generated `build_background_tasks` does: such an
+/// impl refuses every bespoke verb instead of guessing which database to act on.
+#[derive(Clone, Default)]
+pub(crate) struct RuntimeHandle(Option<Arc<WorkflowRuntime>>);
 
-/// Bind the runtime the Actions impls call; the module's build does this once.
-/// Held strongly: the module's own build keeps the only other handle, and a
-/// dropped bind would silently starve every later step (a test that lets its
-/// Arc go must not take the binding with it).
-pub fn bind_workflow_runtime(runtime: Arc<WorkflowRuntime>) {
-    let _ = RUNTIME.set(runtime);
+impl RuntimeHandle {
+    /// A handle over `runtime`.
+    pub(crate) fn new(runtime: Arc<WorkflowRuntime>) -> Self {
+        Self(Some(runtime))
+    }
+
+    /// The runtime, or a refusal naming how to build an engine that has one.
+    pub(crate) fn get(&self) -> ServiceResult<&WorkflowRuntime> {
+        self.0.as_deref().ok_or_else(|| {
+            ServiceError::Internal(
+                "this sapiens workflow engine was built without a runtime: build it with \
+                 build_background_tasks_with_runtime (or SapiensModule::builder) so its \
+                 bespoke steps act on the engine's own database"
+                    .into(),
+            )
+        })
+    }
 }
 
-/// The bound runtime, or a refusal naming what is missing.
-pub fn runtime() -> ServiceResult<Arc<WorkflowRuntime>> {
-    RUNTIME
-        .get()
-        .cloned()
-        .ok_or_else(|| ServiceError::Internal("the sapiens workflow runtime was never bound".into()))
+/// The engine over the module's workflows for one database: entity actions
+/// write through `runtime.workflows` and the bespoke verbs act through
+/// `runtime`, so every step of every instance runs on that database's services.
+///
+/// `pool` and every service in `runtime` must be built over the same database.
+/// The module builder calls this for the pool it is given, so a composing
+/// service that runs one engine per database (a boot database and one per
+/// tenant) builds the module over each pool and takes its engine:
+///
+/// ```ignore
+/// let tasks = backbone_sapiens::SapiensModule::builder()
+///     .with_database(tenant_pool)
+///     .build()?
+///     .into_background_tasks();
+/// ```
+///
+/// or calls this directly with a runtime it assembled over that pool.
+///
+/// The generated `build_background_tasks(pool, services)` builds the hand
+/// halves with `Default`, so its bespoke steps carry no runtime and refuse;
+/// use this function instead.
+pub fn build_background_tasks_with_runtime(
+    pool: backbone_orm::PgPool,
+    runtime: Arc<WorkflowRuntime>,
+) -> backbone_core::workflow::BackgroundTasks {
+    let services = Arc::new(runtime.workflows.clone_shallow());
+    let definitions: Vec<Arc<dyn backbone_core::workflow::WorkflowDefinition>> = vec![
+        Arc::new(AccountDeletionWorkflow::new(
+            services.clone(),
+            Arc::new(AccountDeletionActionsImpl::new(runtime.clone())),
+        )),
+        Arc::new(UserAnonymizationRequestWorkflow::new(
+            services.clone(),
+            Arc::new(UserAnonymizationRequestActionsImpl::new(runtime.clone())),
+        )),
+        Arc::new(DataExportRequestWorkflow::new(
+            services.clone(),
+            Arc::new(DataExportRequestActionsImpl::new(runtime.clone())),
+        )),
+        Arc::new(ImpersonationRequestWorkflow::new(
+            services.clone(),
+            Arc::new(ImpersonationRequestActionsImpl::new(runtime.clone())),
+        )),
+        Arc::new(MFASetupWorkflow::new(services.clone(), Arc::new(MFASetupActionsImpl::new(runtime.clone())))),
+        Arc::new(PasswordResetWorkflow::new(services.clone(), Arc::new(PasswordResetActionsImpl))),
+        Arc::new(SecurityEventResponseWorkflow::new(
+            services.clone(),
+            Arc::new(SecurityEventResponseActionsImpl::new(runtime.clone())),
+        )),
+        Arc::new(TemporaryPermissionGrantWorkflow::new(
+            services.clone(),
+            Arc::new(TemporaryPermissionGrantActionsImpl::new(runtime.clone())),
+        )),
+        Arc::new(UserSuspensionWorkflow::new(services, Arc::new(UserSuspensionActionsImpl::new(runtime)))),
+    ];
+    backbone_core::workflow::BackgroundTasks::new(Arc::new(backbone_core::workflow::WorkflowEngine::new(
+        pool,
+        WORKFLOW_SCHEMA,
+        definitions,
+    )))
 }
 
 /// The `id` parameter of a step, as a uuid.

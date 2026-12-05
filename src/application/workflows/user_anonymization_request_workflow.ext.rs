@@ -12,17 +12,28 @@ use backbone_core::service::{ServiceError, ServiceResult};
 use backbone_core::write_hooks::WriteCtx;
 use serde_json::{json, Value};
 
-use super::super::{fields_of, id_of, runtime, user_email, user_has_role, user_of};
+use super::super::{RuntimeHandle, fields_of, id_of, user_email, user_has_role, user_of};
 use super::*;
 
+/// The hand half of the workflow, acting through the services of the engine it was
+/// built for (see [`build_background_tasks_with_runtime`](super::super::build_background_tasks_with_runtime)).
 #[derive(Default)]
-pub struct UserAnonymizationRequestActionsImpl;
+pub struct UserAnonymizationRequestActionsImpl {
+    rt: RuntimeHandle,
+}
+
+impl UserAnonymizationRequestActionsImpl {
+    /// The hand half acting through `runtime`: the services of one database.
+    pub fn new(runtime: std::sync::Arc<super::super::WorkflowRuntime>) -> Self {
+        Self { rt: RuntimeHandle::new(runtime) }
+    }
+}
 
 impl UserAnonymizationRequestActionsImpl {
     /// Write a status (and fields) on the record through its generated
     /// service; the record has no machine, so a plain update carries it.
     async fn record_write(&self, id: &str, params: &Value) -> ServiceResult<Value> {
-        let service = &runtime()?.workflows.anonymization_record;
+        let service = &self.rt.get()?.workflows.anonymization_record;
         let saved = service
             .partial_update(id, fields_of(params))
             .await?
@@ -39,10 +50,10 @@ impl UserAnonymizationRequestActions for UserAnonymizationRequestActionsImpl {
         let requester = super::super::user_of(params, "requester_id")?;
         let target = super::super::user_of(params, "target_user_id")?;
         let reason = params.get("reason").and_then(Value::as_str).unwrap_or_default();
-        let rt = runtime()?;
+        let rt = self.rt.get()?;
         let (authorized, error) = if requester == target {
             (false, json!("a user cannot anonymize their own account through this flow"))
-        } else if !user_has_role(&rt, requester, "admin").await? {
+        } else if !user_has_role(rt, requester, "admin").await? {
             (false, json!("only an admin may anonymize an account"))
         } else if reason.trim().is_empty() {
             (false, json!("anonymization requires a detailed reason"))
@@ -68,7 +79,7 @@ impl UserAnonymizationRequestActions for UserAnonymizationRequestActionsImpl {
     /// own sweep; this performs what this module owns.
     async fn anonymize_user(&self, _ctx: &WriteCtx, params: &Value, _wf: &Value) -> ServiceResult<Value> {
         let user = user_of(params, "user_id")?;
-        let rt = runtime()?;
+        let rt = self.rt.get()?;
         let mut count = 0u64;
 
         // Drop the profile (keyed by user_id — its repository's own path) and
@@ -154,8 +165,8 @@ impl UserAnonymizationRequestActions for UserAnonymizationRequestActionsImpl {
             .and_then(|s| uuid::Uuid::parse_str(s).ok())
             .ok_or_else(|| ServiceError::Validation("the function names no user id".into()))?;
         let role = args.get(1).and_then(Value::as_str).unwrap_or_default();
-        let rt = runtime()?;
-        Ok(Value::Bool(user_has_role(&rt, user, role).await?))
+        let rt = self.rt.get()?;
+        Ok(Value::Bool(user_has_role(rt, user, role).await?))
     }
 
     /// `get_user_email(user)` — the module's own user table.
@@ -165,7 +176,7 @@ impl UserAnonymizationRequestActions for UserAnonymizationRequestActionsImpl {
             .and_then(Value::as_str)
             .and_then(|s| uuid::Uuid::parse_str(s).ok())
             .ok_or_else(|| ServiceError::Validation("the function names no user id".into()))?;
-        let rt = runtime()?;
-        Ok(Value::String(user_email(&rt, user).await?))
+        let rt = self.rt.get()?;
+        Ok(Value::String(user_email(rt, user).await?))
     }
 }

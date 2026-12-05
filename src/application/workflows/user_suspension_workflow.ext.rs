@@ -13,11 +13,22 @@ use backbone_core::service::{ServiceError, ServiceResult};
 use backbone_core::write_hooks::WriteCtx;
 use serde_json::Value;
 
-use super::super::{id_of, runtime, user_of};
+use super::super::{RuntimeHandle, id_of, user_of};
 use super::*;
 
+/// The hand half of the workflow, acting through the services of the engine it was
+/// built for (see [`build_background_tasks_with_runtime`](super::super::build_background_tasks_with_runtime)).
 #[derive(Default)]
-pub struct UserSuspensionActionsImpl;
+pub struct UserSuspensionActionsImpl {
+    rt: RuntimeHandle,
+}
+
+impl UserSuspensionActionsImpl {
+    /// The hand half acting through `runtime`: the services of one database.
+    pub fn new(runtime: std::sync::Arc<super::super::WorkflowRuntime>) -> Self {
+        Self { rt: RuntimeHandle::new(runtime) }
+    }
+}
 
 impl UserSuspensionActionsImpl {
     /// Run a User verb as a transition through the generated service.
@@ -27,7 +38,7 @@ impl UserSuspensionActionsImpl {
         verb: &str,
         status: &str,
     ) -> ServiceResult<Value> {
-        let service = &runtime()?.workflows.user;
+        let service = &self.rt.get()?.workflows.user;
         let mut fields = HashMap::new();
         fields.insert("status".to_string(), Value::String(status.to_string()));
         let moved = backbone_core::write_guard::as_transition(verb, service.partial_update(id, fields))

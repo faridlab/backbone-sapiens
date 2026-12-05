@@ -12,11 +12,22 @@ use backbone_core::service::{ServiceError, ServiceResult};
 use backbone_core::write_hooks::WriteCtx;
 use serde_json::{json, Value};
 
-use super::super::{fields_of, id_of, runtime, user_of};
+use super::super::{RuntimeHandle, fields_of, id_of, user_of};
 use super::*;
 
+/// The hand half of the workflow, acting through the services of the engine it was
+/// built for (see [`build_background_tasks_with_runtime`](super::super::build_background_tasks_with_runtime)).
 #[derive(Default)]
-pub struct AccountDeletionActionsImpl;
+pub struct AccountDeletionActionsImpl {
+    rt: RuntimeHandle,
+}
+
+impl AccountDeletionActionsImpl {
+    /// The hand half acting through `runtime`: the services of one database.
+    pub fn new(runtime: std::sync::Arc<super::super::WorkflowRuntime>) -> Self {
+        Self { rt: RuntimeHandle::new(runtime) }
+    }
+}
 
 impl AccountDeletionActionsImpl {
     /// Read a user row's metadata as a JSON map.
@@ -71,30 +82,34 @@ impl AccountDeletionActions for AccountDeletionActionsImpl {
     async fn mark_deletion_scheduled(&self, _ctx: &WriteCtx, params: &Value, _wf: &Value) -> ServiceResult<Value> {
         let id = id_of(params)?.to_string();
         let scheduled_for = params.get("scheduled_for").cloned().unwrap_or(Value::Null);
-        let rt = runtime()?;
-        let mut meta = self.user_meta(&rt, &id).await?;
+        let rt = self.rt.get()?;
+        let mut meta = self.user_meta(rt, &id).await?;
         meta.insert("deletion_scheduled_at".into(), scheduled_for);
-        self.set_user_meta(&rt, &id, meta).await
+        self.set_user_meta(rt, &id, meta).await
     }
 
     /// Clear the schedule on cancellation; the user was never deactivated.
     async fn clear_deletion_schedule(&self, _ctx: &WriteCtx, params: &Value, _wf: &Value) -> ServiceResult<Value> {
         let id = id_of(params)?.to_string();
-        let rt = runtime()?;
-        let mut meta = self.user_meta(&rt, &id).await?;
+        let rt = self.rt.get()?;
+        let mut meta = self.user_meta(rt, &id).await?;
         meta.remove("deletion_scheduled_at");
-        self.set_user_meta(&rt, &id, meta).await
+        self.set_user_meta(rt, &id, meta).await
     }
 
     /// The anonymizing export of a user's own rows, as a JSON blob (the
     /// module's tables only; the composing service's storage owns the file).
     async fn generate_data_export(&self, _ctx: &WriteCtx, params: &Value, _wf: &Value) -> ServiceResult<Value> {
         let user = user_of(params, "user_id")?;
-        let rt = runtime()?;
+        let rt = self.rt.get()?;
         let mut filters = HashMap::new();
         filters.insert("user_id".to_string(), user.to_string());
         let (settings, _) = rt.user_settings.list(1, 10, filters.clone()).await?;
-        let (profile, _) = rt.profile.list(1, 10, filters.clone()).await?;
+        // The profiles table has no id column, so the generic cursor list cannot
+        // read it; the repository's by-user path can.
+        let profile = rt.profile_repository.find_by_user(user).await.map_err(|e| {
+            ServiceError::Repository(backbone_core::RepositoryError::DatabaseError(e.to_string()))
+        })?;
         let (roles, _) = rt.user_role.list(1, 100, filters.clone()).await?;
         let (permissions, _) = rt.user_permission.list(1, 100, filters.clone()).await?;
         let export = json!({
@@ -128,7 +143,7 @@ impl AccountDeletionActions for AccountDeletionActionsImpl {
     async fn delete_all_for_user(&self, _ctx: &WriteCtx, params: &Value, _wf: &Value) -> ServiceResult<Value> {
         let user = user_of(params, "user_id")?;
         let entity = params.get("entity").and_then(Value::as_str).unwrap_or_default();
-        let rt = runtime()?;
+        let rt = self.rt.get()?;
         let mut filters = HashMap::new();
         filters.insert("user_id".to_string(), user.to_string());
         let deleted = match entity {
@@ -145,7 +160,7 @@ impl AccountDeletionActions for AccountDeletionActionsImpl {
     /// Drop the user's settings row.
     async fn delete_user_settings(&self, _ctx: &WriteCtx, params: &Value, _wf: &Value) -> ServiceResult<Value> {
         let user = user_of(params, "user_id")?;
-        let rt = runtime()?;
+        let rt = self.rt.get()?;
         let mut filters = HashMap::new();
         filters.insert("user_id".to_string(), user.to_string());
         let (rows, _) = rt.user_settings.list(1, 10, filters).await?;
@@ -165,7 +180,7 @@ impl AccountDeletionActions for AccountDeletionActionsImpl {
     /// path; the table has no id the generic list could sort by).
     async fn delete_profile(&self, _ctx: &WriteCtx, params: &Value, _wf: &Value) -> ServiceResult<Value> {
         let user = user_of(params, "user_id")?;
-        let rt = runtime()?;
+        let rt = self.rt.get()?;
         let deleted = rt.profile_repository.delete_by_user(user).await
             .map_err(|e| ServiceError::Repository(backbone_core::RepositoryError::DatabaseError(e.to_string())))?;
         Ok(json!({ "deleted": deleted }))
@@ -176,8 +191,8 @@ impl AccountDeletionActions for AccountDeletionActionsImpl {
     /// the same update; the machine's own on_enter effects apply).
     async fn soft_delete_user(&self, _ctx: &WriteCtx, params: &Value, _wf: &Value) -> ServiceResult<Value> {
         let id = id_of(params)?.to_string();
-        let rt = runtime()?;
-        let mut meta = self.user_meta(&rt, &id).await?;
+        let rt = self.rt.get()?;
+        let mut meta = self.user_meta(rt, &id).await?;
         meta.insert("deleted_at".into(), json!(chrono::Utc::now().to_rfc3339()));
         let mut fields = fields_of(params);
         fields.insert("metadata".to_string(), Value::Object(meta));

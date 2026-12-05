@@ -12,11 +12,22 @@ use backbone_core::service::{ServiceError, ServiceResult};
 use backbone_core::write_hooks::WriteCtx;
 use serde_json::{json, Value};
 
-use super::super::{id_of, runtime, user_email, user_name, user_of};
+use super::super::{RuntimeHandle, id_of, user_email, user_name, user_of};
 use super::*;
 
+/// The hand half of the workflow, acting through the services of the engine it was
+/// built for (see [`build_background_tasks_with_runtime`](super::super::build_background_tasks_with_runtime)).
 #[derive(Default)]
-pub struct ImpersonationRequestActionsImpl;
+pub struct ImpersonationRequestActionsImpl {
+    rt: RuntimeHandle,
+}
+
+impl ImpersonationRequestActionsImpl {
+    /// The hand half acting through `runtime`: the services of one database.
+    pub fn new(runtime: std::sync::Arc<super::super::WorkflowRuntime>) -> Self {
+        Self { rt: RuntimeHandle::new(runtime) }
+    }
+}
 
 #[async_trait]
 impl ImpersonationRequestActions for ImpersonationRequestActionsImpl {
@@ -26,10 +37,10 @@ impl ImpersonationRequestActions for ImpersonationRequestActionsImpl {
         let admin = super::super::user_of(params, "admin_id")?;
         let target = super::super::user_of(params, "target_user_id")?;
         let reason = params.get("reason").and_then(Value::as_str).unwrap_or_default();
-        let rt = runtime()?;
+        let rt = self.rt.get()?;
         let (can, error) = if admin == target {
             (false, json!("an admin cannot impersonate themselves"))
-        } else if !super::super::user_has_role(&rt, admin, "admin").await? {
+        } else if !super::super::user_has_role(rt, admin, "admin").await? {
             (false, json!("only an admin may impersonate"))
         } else if reason.trim().is_empty() {
             (false, json!("impersonation requires a reason"))
@@ -42,7 +53,7 @@ impl ImpersonationRequestActions for ImpersonationRequestActionsImpl {
     /// The admin's live impersonation sessions.
     async fn count_active_sessions(&self, _ctx: &WriteCtx, params: &Value, _wf: &Value) -> ServiceResult<Value> {
         let admin = super::super::user_of(params, "admin_id")?;
-        let rt = runtime()?;
+        let rt = self.rt.get()?;
         let mut filters = HashMap::new();
         filters.insert("admin_id".to_string(), admin.to_string());
         filters.insert("status".to_string(), "active".to_string());
@@ -54,7 +65,7 @@ impl ImpersonationRequestActions for ImpersonationRequestActionsImpl {
     /// generated service.
     async fn auto_expire_session(&self, _ctx: &WriteCtx, params: &Value, _wf: &Value) -> ServiceResult<Value> {
         let id = id_of(params)?;
-        let service = &runtime()?.workflows.impersonation_session;
+        let service = &self.rt.get()?.workflows.impersonation_session;
         let mut fields = HashMap::new();
         fields.insert("status".to_string(), json!("expired"));
         let moved = backbone_core::write_guard::as_transition("auto_expire", service.partial_update(&id.to_string(), fields))
@@ -70,7 +81,7 @@ impl ImpersonationRequestActions for ImpersonationRequestActionsImpl {
             .and_then(Value::as_str)
             .and_then(|s| uuid::Uuid::parse_str(s).ok())
             .ok_or_else(|| ServiceError::Validation("the function names no session".into()))?;
-        let rt = runtime()?;
+        let rt = self.rt.get()?;
         let session = rt
             .workflows
             .impersonation_session
@@ -94,8 +105,8 @@ impl ImpersonationRequestActions for ImpersonationRequestActionsImpl {
             .and_then(Value::as_str)
             .and_then(|s| uuid::Uuid::parse_str(s).ok())
             .ok_or_else(|| ServiceError::Validation("the function names no user id".into()))?;
-        let rt = runtime()?;
-        Ok(Value::String(user_email(&rt, user).await?))
+        let rt = self.rt.get()?;
+        Ok(Value::String(user_email(rt, user).await?))
     }
 
     /// `get_user_name(user)` — the module's own user table.
@@ -105,7 +116,7 @@ impl ImpersonationRequestActions for ImpersonationRequestActionsImpl {
             .and_then(Value::as_str)
             .and_then(|s| uuid::Uuid::parse_str(s).ok())
             .ok_or_else(|| ServiceError::Validation("the function names no user id".into()))?;
-        let rt = runtime()?;
-        Ok(Value::String(user_name(&rt, user).await?))
+        let rt = self.rt.get()?;
+        Ok(Value::String(user_name(rt, user).await?))
     }
 }
