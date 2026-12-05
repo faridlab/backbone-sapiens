@@ -13,16 +13,27 @@ use backbone_core::service::{ServiceError, ServiceResult};
 use backbone_core::write_hooks::WriteCtx;
 use serde_json::{json, Value};
 
-use super::super::{id_of, runtime};
+use super::super::{RuntimeHandle, id_of};
 use super::*;
 
+/// The hand half of the workflow, acting through the services of the engine it was
+/// built for (see [`build_background_tasks_with_runtime`](super::super::build_background_tasks_with_runtime)).
 #[derive(Default)]
-pub struct SecurityEventResponseActionsImpl;
+pub struct SecurityEventResponseActionsImpl {
+    rt: RuntimeHandle,
+}
+
+impl SecurityEventResponseActionsImpl {
+    /// The hand half acting through `runtime`: the services of one database.
+    pub fn new(runtime: std::sync::Arc<super::super::WorkflowRuntime>) -> Self {
+        Self { rt: RuntimeHandle::new(runtime) }
+    }
+}
 
 impl SecurityEventResponseActionsImpl {
     /// The event's own row.
     async fn event(&self, id: &str) -> ServiceResult<serde_json::Value> {
-        let found = runtime()?
+        let found = self.rt.get()?
             .security_event
             .get_by_id(id)
             .await?
@@ -32,7 +43,7 @@ impl SecurityEventResponseActionsImpl {
 
     /// The users holding the module's `security` role, as rows.
     async fn security_role_holders(&self) -> ServiceResult<Vec<serde_json::Value>> {
-        let rt = runtime()?;
+        let rt = self.rt.get()?;
         let mut filters = HashMap::new();
         filters.insert("name".to_string(), "security".to_string());
         let (roles, _) = rt.role.list(1, 10, filters).await?;
@@ -85,7 +96,7 @@ impl SecurityEventResponseActions for SecurityEventResponseActionsImpl {
         let mut executed: Vec<String> = Vec::new();
         let mut locked = false;
         if !user.is_empty() && actions.iter().any(|a| a == "lock_account_if_compromised") {
-            let rt = runtime()?;
+            let rt = self.rt.get()?;
             let mut fields = HashMap::new();
             fields.insert("status".to_string(), json!("suspended"));
             if backbone_core::write_guard::as_transition("suspend", rt.workflows.user.partial_update(&user, fields))
@@ -113,7 +124,7 @@ impl SecurityEventResponseActions for SecurityEventResponseActionsImpl {
     /// The escalation the module can perform: notify the security lead
     /// directly (no Ticket entity lives here) with the critical alert.
     async fn escalate_to_lead(&self, _ctx: &WriteCtx, params: &Value, _wf: &Value) -> ServiceResult<Value> {
-        let rt = runtime()?;
+        let rt = self.rt.get()?;
         let lead = self.security_role_holders().await?.into_iter().next();
         let lead_id = lead
             .as_ref()
@@ -144,7 +155,7 @@ impl SecurityEventResponseActions for SecurityEventResponseActionsImpl {
     /// generated service.
     async fn auto_resolve_event(&self, _ctx: &WriteCtx, params: &Value, _wf: &Value) -> ServiceResult<Value> {
         let id = id_of(params)?;
-        let service = &runtime()?.security_event;
+        let service = &self.rt.get()?.security_event;
         let mut fields = HashMap::new();
         fields.insert("resolved".to_string(), Value::Bool(true));
         let moved = backbone_core::write_guard::as_transition("auto_resolve", service.partial_update(&id.to_string(), fields))
@@ -156,7 +167,7 @@ impl SecurityEventResponseActions for SecurityEventResponseActionsImpl {
     /// `get_security_team_emails()` — the addresses of the module's security
     /// role holders.
     async fn fn_get_security_team_emails(&self, _ctx: &WriteCtx, _args: &[Value]) -> ServiceResult<Value> {
-        let rt = runtime()?;
+        let rt = self.rt.get()?;
         let mut emails = Vec::new();
         for grant in self.security_role_holders().await? {
             if let Some(user) = grant.get("user_id").and_then(Value::as_str) {

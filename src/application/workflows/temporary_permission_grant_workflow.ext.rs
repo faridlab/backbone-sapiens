@@ -12,11 +12,22 @@ use backbone_core::service::{ServiceError, ServiceResult};
 use backbone_core::write_hooks::WriteCtx;
 use serde_json::{json, Value};
 
-use super::super::{id_of, runtime, user_email, user_of};
+use super::super::{RuntimeHandle, id_of, user_email, user_of};
 use super::*;
 
+/// The hand half of the workflow, acting through the services of the engine it was
+/// built for (see [`build_background_tasks_with_runtime`](super::super::build_background_tasks_with_runtime)).
 #[derive(Default)]
-pub struct TemporaryPermissionGrantActionsImpl;
+pub struct TemporaryPermissionGrantActionsImpl {
+    rt: RuntimeHandle,
+}
+
+impl TemporaryPermissionGrantActionsImpl {
+    /// The hand half acting through `runtime`: the services of one database.
+    pub fn new(runtime: std::sync::Arc<super::super::WorkflowRuntime>) -> Self {
+        Self { rt: RuntimeHandle::new(runtime) }
+    }
+}
 
 #[async_trait]
 impl TemporaryPermissionGrantActions for TemporaryPermissionGrantActionsImpl {
@@ -54,7 +65,7 @@ impl TemporaryPermissionGrantActions for TemporaryPermissionGrantActionsImpl {
     ) -> ServiceResult<Value> {
         let user = user_of(params, "user_id")?;
         let permission = super::super::user_of(params, "permission_id")?;
-        let rt = runtime()?;
+        let rt = self.rt.get()?;
         let mut filters = HashMap::new();
         filters.insert("user_id".to_string(), user.to_string());
         filters.insert("permission_id".to_string(), permission.to_string());
@@ -68,7 +79,7 @@ impl TemporaryPermissionGrantActions for TemporaryPermissionGrantActionsImpl {
     async fn activate_permission(&self, _ctx: &WriteCtx, params: &Value, _wf: &Value) -> ServiceResult<Value> {
         let user = user_of(params, "user_id")?;
         let permission = super::super::user_of(params, "permission_id")?;
-        let rt = runtime()?;
+        let rt = self.rt.get()?;
         let mut filters = HashMap::new();
         filters.insert("user_id".to_string(), user.to_string());
         filters.insert("permission_id".to_string(), permission.to_string());
@@ -95,7 +106,7 @@ impl TemporaryPermissionGrantActions for TemporaryPermissionGrantActionsImpl {
     /// the next permission read rebuilds them).
     async fn invalidate_permission_cache(&self, _ctx: &WriteCtx, params: &Value, _wf: &Value) -> ServiceResult<Value> {
         let user = user_of(params, "user_id")?;
-        let rt = runtime()?;
+        let rt = self.rt.get()?;
         let mut filters = HashMap::new();
         filters.insert("user_id".to_string(), user.to_string());
         let (rows, _) = rt.effective_permission_cache.list(1, 1000, filters).await?;
@@ -114,7 +125,7 @@ impl TemporaryPermissionGrantActions for TemporaryPermissionGrantActionsImpl {
     /// The machine's `auto_expire` verb on the grant.
     async fn auto_expire_permission(&self, _ctx: &WriteCtx, params: &Value, _wf: &Value) -> ServiceResult<Value> {
         let id = id_of(params)?;
-        let service = &runtime()?.workflows.temporary_permission;
+        let service = &self.rt.get()?.workflows.temporary_permission;
         let mut fields = HashMap::new();
         fields.insert("status".to_string(), json!("expired"));
         let moved = backbone_core::write_guard::as_transition("auto_expire", service.partial_update(&id.to_string(), fields))
@@ -146,7 +157,7 @@ impl TemporaryPermissionGrantActions for TemporaryPermissionGrantActionsImpl {
             .and_then(Value::as_str)
             .and_then(|s| uuid::Uuid::parse_str(s).ok())
             .ok_or_else(|| ServiceError::Validation("the function names no permission".into()))?;
-        let permission = runtime()?.permission.get_by_id(&id.to_string()).await?.ok_or(ServiceError::NotFound)?;
+        let permission = self.rt.get()?.permission.get_by_id(&id.to_string()).await?.ok_or(ServiceError::NotFound)?;
         serde_json::to_value(&permission)
             .map(|v| v.get("name").cloned().unwrap_or(Value::Null))
             .map_err(|e| ServiceError::Internal(e.to_string()))
@@ -159,7 +170,7 @@ impl TemporaryPermissionGrantActions for TemporaryPermissionGrantActionsImpl {
             .and_then(Value::as_str)
             .and_then(|s| uuid::Uuid::parse_str(s).ok())
             .ok_or_else(|| ServiceError::Validation("the function names no user id".into()))?;
-        let rt = runtime()?;
-        Ok(Value::String(user_email(&rt, user).await?))
+        let rt = self.rt.get()?;
+        Ok(Value::String(user_email(rt, user).await?))
     }
 }

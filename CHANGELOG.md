@@ -5,6 +5,46 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.0] - 2026-12-05
+
+### Changed
+
+- Each workflow engine now acts on its own database. The hand halves of the engine workflows
+  carry the `WorkflowRuntime` of the engine they were built for instead of reading a
+  process-wide binding that the first module build set, so a module built over a tenant's pool
+  runs its bespoke steps on that tenant's services and never on the boot database's.
+  `SapiensModule::builder().with_database(pool).build()?` gives an engine for any database;
+  `build_background_tasks_with_runtime(pool, runtime)` is the lower-level form. The generated
+  `build_background_tasks(pool, services)` builds the hand halves with `Default`; their bespoke
+  steps now refuse with an error naming the builder to use, instead of acting on whichever
+  database was bound first.
+- `ProfileRepository::find_by_user` and `delete_by_user` run through the framework's
+  tenant-agnostic statement helpers: they ride the caller's write transaction or request scope
+  (and its fence) and see that transaction's rows, instead of a bare pool connection.
+- `PasswordResetRequestedEvent` carries the user's `email` (nullable). It is staged when a token
+  is created through the generated service, read on the write's own transaction, so the
+  engine's `PasswordReset` workflow finds the user instead of filtering on a missing address and
+  ending silently.
+- The `PasswordReset` workflow's `invalidate_tokens` step marks the user's unused tokens used on
+  the step's transaction (the statement `reset_password` runs). The generic write it used is
+  refused on the state field, and the `use` transition would stage `PasswordResetCompletedEvent`
+  and wake the same run's wait as if the password had changed.
+- The `AccountDeletion` workflow's export step reads the profile through
+  `ProfileRepository::find_by_user`; the generic list it used cannot read the profiles table,
+  which has no id column.
+
+### Added
+
+- `build_background_tasks_with_runtime` and `SapiensModule::into_background_tasks`;
+  `XActionsImpl::new(runtime)` for each engine workflow's hand half.
+- `UserRepository::email_on_tx` and `PasswordResetTokenRepository::invalidate_unused_on_tx`.
+- Live tests over databases built per test by `backbone-testing`
+  (`tests/engine_per_database.rs`), with a stub of the organization module's `org_units` table.
+
+### Removed
+
+- `bind_workflow_runtime` and `workflows::runtime()`: the process-wide runtime binding.
+
 ## [0.16.0] - 2026-10-22
 
 ### Changed

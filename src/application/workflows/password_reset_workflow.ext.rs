@@ -5,47 +5,35 @@
 //! the hand auth verbs already use, so the event-started twin performs exactly
 //! what `AuthService::forgot_password` / `reset_password` perform.
 
-use std::collections::HashMap;
-
 use async_trait::async_trait;
 use backbone_core::service::{ServiceError, ServiceResult};
 use backbone_core::write_hooks::WriteCtx;
 use serde_json::{json, Value};
 
-use super::super::runtime;
 use super::*;
 
-fn arg(args: &[Value], i: usize) -> Value {
-    args.get(i).cloned().unwrap_or(Value::Null)
-}
-
+/// The hand half of the workflow. Its three verbs act on the step's own write
+/// transaction, so they need no services: the engine's database is the step's.
 #[derive(Default)]
 pub struct PasswordResetActionsImpl;
 
 #[async_trait]
 impl PasswordResetActions for PasswordResetActionsImpl {
-    /// Mark every unused password-reset token of the user used (the same
-    /// invalidation `reset_password` performs on the presented token).
+    /// Mark every unused password-reset token of the user used, on the step's
+    /// transaction: the same statement `reset_password` runs on the presented
+    /// token. Not through the generic service: `is_used` is the token's state
+    /// field, which a generic write may not move, and its `use` transition
+    /// stages `PasswordResetCompletedEvent`, which would wake this very run's
+    /// wait as if the password had been changed.
     async fn invalidate_tokens(&self, _ctx: &WriteCtx, params: &Value, _wf: &Value) -> ServiceResult<Value> {
         let user = super::super::user_of(params, "user_id")?;
-        let rt = runtime()?;
-        let mut filters = HashMap::new();
-        filters.insert("user_id".to_string(), user.to_string());
-        let (tokens, _) = rt.password_reset_token.list(1, 100, filters).await?;
-        let mut invalidated = 0u64;
-        for token in tokens {
-            let row = serde_json::to_value(&token).map_err(|e| ServiceError::Internal(e.to_string()))?;
-            let id = row.get("id").and_then(Value::as_str).unwrap_or_default().to_string();
-            if row.get("is_used").and_then(Value::as_bool).unwrap_or(true) || id.is_empty() {
-                continue;
-            }
-            let mut fields = HashMap::new();
-            fields.insert("is_used".to_string(), Value::Bool(true));
-            fields.insert("used_at".to_string(), json!(chrono::Utc::now().to_rfc3339()));
-            if rt.password_reset_token.partial_update(&id, fields).await?.is_some() {
-                invalidated += 1;
-            }
-        }
+        let tx = backbone_orm::current_write_tx()
+            .ok_or_else(|| ServiceError::Internal("no write transaction is active for the step".into()))?;
+        let mut conn = tx.conn().await;
+        let invalidated =
+            crate::infrastructure::persistence::PasswordResetTokenRepository::invalidate_unused_on_tx(&mut conn, user)
+                .await
+                .map_err(|e| ServiceError::Internal(format!("invalidate the reset tokens: {e}")))?;
         Ok(json!({ "invalidated": invalidated }))
     }
 
@@ -65,9 +53,6 @@ impl PasswordResetActions for PasswordResetActionsImpl {
         let otp = crate::infrastructure::auth::crypto::generate_otp();
         let hash = crate::infrastructure::auth::crypto::hash_token(&otp);
         let expires = chrono::Utc::now() + chrono::Duration::minutes(minutes);
-        let rt = runtime()?;
-        let mut filters = HashMap::new();
-        filters.insert("user_id".to_string(), user.to_string());
         // The repository's own insert, on the step's transaction (the same
         // shape the hand verb uses).
         if let Some(tx) = backbone_orm::current_write_tx() {

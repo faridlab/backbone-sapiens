@@ -12,7 +12,7 @@ use backbone_core::service::{ServiceError, ServiceResult};
 use backbone_core::write_hooks::WriteCtx;
 use serde_json::{json, Value};
 
-use super::super::{runtime, user_of};
+use super::super::{RuntimeHandle, user_of};
 use super::*;
 
 /// The TOTP secrets the module mints: base32 of 20 random bytes.
@@ -25,8 +25,19 @@ fn random_base32() -> String {
         + &bytes.iter().map(|b| ALPHABET[(b & 0x07) as usize] as char).collect::<String>()
 }
 
+/// The hand half of the workflow, acting through the services of the engine it was
+/// built for (see [`build_background_tasks_with_runtime`](super::super::build_background_tasks_with_runtime)).
 #[derive(Default)]
-pub struct MFASetupActionsImpl;
+pub struct MFASetupActionsImpl {
+    rt: RuntimeHandle,
+}
+
+impl MFASetupActionsImpl {
+    /// The hand half acting through `runtime`: the services of one database.
+    pub fn new(runtime: std::sync::Arc<super::super::WorkflowRuntime>) -> Self {
+        Self { rt: RuntimeHandle::new(runtime) }
+    }
+}
 
 impl MFASetupActionsImpl {
     /// The user's settings row, by user_id.
@@ -102,7 +113,7 @@ impl MFASetupActions for MFASetupActionsImpl {
     ) -> ServiceResult<Value> {
         let user = user_of(params, "user_id")?;
         let count = params.get("count").and_then(Value::as_u64).unwrap_or(10).clamp(1, 20) as usize;
-        let rt = runtime()?;
+        let rt = self.rt.get()?;
         let batch = uuid::Uuid::new_v4();
         let now = chrono::Utc::now();
         let mut codes = Vec::with_capacity(count);
@@ -131,8 +142,8 @@ impl MFASetupActions for MFASetupActionsImpl {
     /// Set `mfa_enabled` on the user's settings row.
     async fn enable_mfa(&self, _ctx: &WriteCtx, params: &Value, _wf: &Value) -> ServiceResult<Value> {
         let user = user_of(params, "user_id")?;
-        let rt = runtime()?;
-        let id = self.settings_id(&rt, user).await?;
+        let rt = self.rt.get()?;
+        let id = self.settings_id(rt, user).await?;
         let mut fields = HashMap::new();
         fields.insert("mfa_enabled".to_string(), Value::Bool(true));
         let saved = rt.user_settings.partial_update(&id, fields).await?.ok_or(ServiceError::NotFound)?;
@@ -143,9 +154,9 @@ impl MFASetupActions for MFASetupActionsImpl {
     /// went with them).
     async fn delete_backup_devices(&self, _ctx: &WriteCtx, params: &Value, _wf: &Value) -> ServiceResult<Value> {
         let user = user_of(params, "user_id")?;
-        let rt = runtime()?;
+        let rt = self.rt.get()?;
         let mut deleted = 0u64;
-        for id in self.backup_device_ids(&rt, user).await? {
+        for id in self.backup_device_ids(rt, user).await? {
             if rt.workflows.mfa_device.soft_delete(&id).await? {
                 deleted += 1;
             }
@@ -156,8 +167,8 @@ impl MFASetupActions for MFASetupActionsImpl {
     /// Compensation: clear `mfa_enabled` on the user's settings row.
     async fn disable_mfa(&self, _ctx: &WriteCtx, params: &Value, _wf: &Value) -> ServiceResult<Value> {
         let user = user_of(params, "user_id")?;
-        let rt = runtime()?;
-        let id = self.settings_id(&rt, user).await?;
+        let rt = self.rt.get()?;
+        let id = self.settings_id(rt, user).await?;
         let mut fields = HashMap::new();
         fields.insert("mfa_enabled".to_string(), Value::Bool(false));
         let saved = rt.user_settings.partial_update(&id, fields).await?.ok_or(ServiceError::NotFound)?;

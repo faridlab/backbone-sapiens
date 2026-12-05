@@ -99,4 +99,18 @@ impl UserRepository {
         .await?;
         Ok(())
     }
+
+    /// The e-mail address of user `user_id`, read on `conn` (a write transaction's connection,
+    /// so the read sees that transaction's rows and fence); `None` when the row is not there
+    /// or not visible to it.
+    ///
+    /// # Errors
+    /// A database error.
+    pub async fn email_on_tx(conn: &mut sqlx::PgConnection, user_id: Uuid) -> Result<Option<String>> {
+        let email = sqlx::query_scalar::<_, String>(&format!("SELECT email FROM {TABLE_NAME} WHERE id = $1"))
+            .bind(user_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+        Ok(email)
+    }
 }

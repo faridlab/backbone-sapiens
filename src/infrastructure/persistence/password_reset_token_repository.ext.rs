@@ -77,4 +77,15 @@ impl PasswordResetTokenRepository {
             .await?;
         Ok(row)
     }
+
+    /// Mark every unused token of `user_id` used, on the caller's open write transaction;
+    /// answers how many it marked.
+    ///
+    /// # Errors
+    /// A database error.
+    pub async fn invalidate_unused_on_tx(conn: &mut sqlx::PgConnection, user_id: uuid::Uuid) -> Result<u64, sqlx::Error> {
+        let sql = format!("UPDATE {TABLE_NAME} SET is_used = true, used_at = NOW() WHERE user_id = $1 AND is_used = false");
+        let result = sqlx::query(&sql).bind(user_id).execute(&mut *conn).await?;
+        Ok(result.rows_affected())
+    }
 }

@@ -12,7 +12,7 @@ use backbone_core::service::{ServiceError, ServiceResult};
 use backbone_core::write_hooks::WriteCtx;
 use serde_json::{json, Value};
 
-use super::super::{fields_of, id_of, runtime, user_email, user_has_role};
+use super::super::{RuntimeHandle, fields_of, id_of, user_email, user_has_role};
 use super::*;
 
 fn arg_uuid(args: &[Value], i: usize) -> ServiceResult<uuid::Uuid> {
@@ -22,13 +22,24 @@ fn arg_uuid(args: &[Value], i: usize) -> ServiceResult<uuid::Uuid> {
         .ok_or_else(|| ServiceError::Validation("the function names no user id".into()))
 }
 
+/// The hand half of the workflow, acting through the services of the engine it was
+/// built for (see [`build_background_tasks_with_runtime`](super::super::build_background_tasks_with_runtime)).
 #[derive(Default)]
-pub struct DataExportRequestActionsImpl;
+pub struct DataExportRequestActionsImpl {
+    rt: RuntimeHandle,
+}
+
+impl DataExportRequestActionsImpl {
+    /// The hand half acting through `runtime`: the services of one database.
+    pub fn new(runtime: std::sync::Arc<super::super::WorkflowRuntime>) -> Self {
+        Self { rt: RuntimeHandle::new(runtime) }
+    }
+}
 
 impl DataExportRequestActionsImpl {
     /// Run a DataExport verb as a transition through the generated service.
     async fn export_transition(&self, id: &str, verb: &str, status: &str, params: &Value) -> ServiceResult<Value> {
-        let service = &runtime()?.workflows.data_export;
+        let service = &self.rt.get()?.workflows.data_export;
         let mut fields = fields_of(params);
         fields.insert("status".to_string(), Value::String(status.to_string()));
         let moved = backbone_core::write_guard::as_transition(verb, service.partial_update(id, fields))
@@ -51,10 +62,10 @@ impl DataExportRequestActions for DataExportRequestActionsImpl {
         let requester = super::super::user_of(params, "requester_id")?;
         let user = super::super::user_of(params, "user_id")?;
         let justification = params.get("justification").and_then(Value::as_str).unwrap_or_default();
-        let rt = runtime()?;
+        let rt = self.rt.get()?;
         let (authorized, error) = if requester == user {
             (true, Value::Null)
-        } else if user_has_role(&rt, requester, "admin").await? {
+        } else if user_has_role(rt, requester, "admin").await? {
             if justification.trim().is_empty() {
                 (false, json!("an export of another user's data needs a justification"))
             } else {
@@ -69,7 +80,7 @@ impl DataExportRequestActions for DataExportRequestActionsImpl {
     /// Collect the user's rows from this module's tables.
     async fn collect_user_data(&self, _ctx: &WriteCtx, params: &Value, _wf: &Value) -> ServiceResult<Value> {
         let user = super::super::user_of(params, "user_id")?;
-        let rt = runtime()?;
+        let rt = self.rt.get()?;
         let mut filters = HashMap::new();
         filters.insert("user_id".to_string(), user.to_string());
         let (settings, _) = rt.user_settings.list(1, 10, filters.clone()).await?;
@@ -155,15 +166,15 @@ impl DataExportRequestActions for DataExportRequestActionsImpl {
     async fn fn_has_role(&self, _ctx: &WriteCtx, args: &[Value]) -> ServiceResult<Value> {
         let user = arg_uuid(args, 0)?;
         let role = args.get(1).and_then(Value::as_str).unwrap_or_default();
-        let rt = runtime()?;
-        Ok(Value::Bool(user_has_role(&rt, user, role).await?))
+        let rt = self.rt.get()?;
+        Ok(Value::Bool(user_has_role(rt, user, role).await?))
     }
 
     /// `get_user_email(user)` — the module's own user table.
     async fn fn_get_user_email(&self, _ctx: &WriteCtx, args: &[Value]) -> ServiceResult<Value> {
         let user = arg_uuid(args, 0)?;
-        let rt = runtime()?;
-        Ok(Value::String(user_email(&rt, user).await?))
+        let rt = self.rt.get()?;
+        Ok(Value::String(user_email(rt, user).await?))
     }
 
     /// `format_file_size(bytes)` — a human-readable size for a notification.

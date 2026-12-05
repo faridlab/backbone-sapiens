@@ -24,7 +24,7 @@ use uuid::Uuid;
 
 use backbone_sapiens::application::service as svc;
 use backbone_sapiens::application::workflows::{
-    bind_workflow_runtime, build_background_tasks, DataExportRequestActions,
+    build_background_tasks_with_runtime, DataExportRequestActions,
     DataExportRequestActionsImpl, UserSuspensionActions, UserSuspensionActionsImpl, WorkflowRuntime,
     WorkflowServices,
 };
@@ -73,7 +73,7 @@ fn services(pool: &PgPool) -> Arc<WorkflowServices> {
 }
 
 fn runtime_of(pool: &PgPool, workflows: Arc<WorkflowServices>) -> Arc<WorkflowRuntime> {
-    let rt = Arc::new(WorkflowRuntime {
+    Arc::new(WorkflowRuntime {
         workflows: clone_shallow(&workflows),
         user_settings: Arc::new(svc::UserSettingsService::with_repository(Arc::new(repo::UserSettingsRepository::new(pool.clone())))),
         profile: Arc::new(svc::build_profile_service(Arc::new(repo::ProfileRepository::new(pool.clone())))),
@@ -98,9 +98,7 @@ fn runtime_of(pool: &PgPool, workflows: Arc<WorkflowServices>) -> Arc<WorkflowRu
             svc::EffectivePermissionCacheService::with_repository(Arc::new(repo::EffectivePermissionCacheRepository::new(pool.clone())))
                 .with_guard(Arc::new(svc::effective_permission_cache_service::EffectivePermissionCacheRowRules)),
         ),
-    });
-    bind_workflow_runtime(rt.clone());
-    rt
+    })
 }
 
 fn clone_shallow(s: &WorkflowServices) -> WorkflowServices {
@@ -146,9 +144,12 @@ async fn a_staged_export_event_runs_data_export_once() {
     migrate_outbox(&pool).await;
     sqlx::query("DELETE FROM sapiens.bb_workflow_steps").execute(&pool).await.unwrap();
     sqlx::query("DELETE FROM sapiens.bb_workflow_instances").execute(&pool).await.unwrap();
-    let started_at = chrono::Utc::now();
+    // The database's clock, not the host's: the instance's created_at is the
+    // database's now(), and the two clocks may differ by a few milliseconds.
+    let started_at: chrono::DateTime<chrono::Utc> =
+        sqlx::query_scalar("SELECT now()").fetch_one(&pool).await.unwrap();
     let services = services(&pool);
-    let _rt = runtime_of(&pool, services.clone());
+    let rt = runtime_of(&pool, services.clone());
     let user = seed_user(&pool, &services).await;
 
     // Creating the pending export stages the trigger event on the write's
@@ -171,7 +172,7 @@ async fn a_staged_export_event_runs_data_export_once() {
     // event; the test stages exactly what it would.
     let export_row = serde_json::to_value(&export).unwrap();
     let export_id = export_row.get("id").and_then(Value::as_str).unwrap().to_string();
-    let tasks = build_background_tasks(pool.clone(), clone_shallow(&services));
+    let tasks = build_background_tasks_with_runtime(pool.clone(), rt.clone());
     tasks
         .deliver(backbone_outbox::OutboxRecord {
             id: Uuid::new_v4(),
@@ -208,12 +209,12 @@ async fn a_staged_export_event_runs_data_export_once() {
     // The hand halves answer what their declarations promise: the e-mail of a
     // user the module knows, a byte size for a notification body.
     let ctx = WriteCtx::current(None);
-    let email = DataExportRequestActionsImpl::default()
+    let email = DataExportRequestActionsImpl::new(rt.clone())
         .fn_get_user_email(&ctx, &[json!(user.to_string())])
         .await
         .unwrap();
     assert!(email.as_str().unwrap_or_default().contains("example.org"));
-    let size = DataExportRequestActionsImpl::default()
+    let size = DataExportRequestActionsImpl::new(rt.clone())
         .fn_format_file_size(&ctx, &[json!(2048)])
         .await
         .unwrap();
@@ -230,11 +231,11 @@ async fn the_suspension_verb_refuses_a_self_suspension() {
         .expect("connect DB");
     migrate_outbox(&pool).await;
     let services = services(&pool);
-    let _rt = runtime_of(&pool, services.clone());
+    let rt = runtime_of(&pool, services.clone());
     let user = seed_user(&pool, &services).await;
 
     let ctx = WriteCtx::current(None);
-    let refusal = UserSuspensionActionsImpl::default()
+    let refusal = UserSuspensionActionsImpl::new(rt)
         .suspend_user(
             &ctx,
             &json!({ "user_id": user.to_string(), "requested_by": user.to_string() }),

@@ -244,8 +244,23 @@ impl SapiensModule {
     /// [`timer_sweep`](backbone_core::workflow::BackgroundTasks::timer_sweep) is the job
     /// `workflow_timer_sweep`, every minute. The composing service registers both; the module
     /// only hands them over.
+    ///
+    /// The engine acts only on the database the module was built over. A composing service that
+    /// runs one engine per database builds the module over each pool and takes its engine with
+    /// [`into_background_tasks`](Self::into_background_tasks).
     pub fn background_tasks(&self) -> &backbone_core::workflow::BackgroundTasks {
         &self.workflow_tasks
+    }
+
+    /// The module's background tasks, owned: the engine over the database this module was built
+    /// over, for a composing service that keeps one engine per database (a boot database and one
+    /// per tenant) without keeping the rest of the module alive:
+    ///
+    /// ```ignore
+    /// let tenant_tasks = SapiensModule::builder().with_database(tenant_pool).build()?.into_background_tasks();
+    /// ```
+    pub fn into_background_tasks(self) -> backbone_core::workflow::BackgroundTasks {
+        self.workflow_tasks
     }
 
     /// Create a new module builder
@@ -762,18 +777,20 @@ impl SapiensModuleBuilder {
         // >>> END CUSTOM
 
         // The workflow engine of the module's `executor: engine` workflows
-        // (ADR-0035), writing through the services this build made; the
-        // Actions impls take the wider runtime by the same binding.
-        let workflow_services = Arc::new(application::workflows::WorkflowServices {
+        // (ADR-0035), writing through the services this build made over
+        // `db_pool`; the Actions impls act through the same services, carried
+        // into this engine's definitions (never a process-wide binding, so a
+        // module built over another database gets an engine of its own).
+        let workflow_services = application::workflows::WorkflowServices {
             anonymization_record: anonymization_record_service.clone(),
             data_export: data_export_service.clone(),
             impersonation_session: impersonation_session_service.clone(),
             mfa_device: mfa_device_service.clone(),
             temporary_permission: temporary_permission_service.clone(),
             user: user_service.clone(),
-        });
-        application::workflows::bind_workflow_runtime(Arc::new(application::workflows::WorkflowRuntime {
-            workflows: (*workflow_services.clone()).clone_shallow(),
+        };
+        let workflow_runtime = Arc::new(application::workflows::WorkflowRuntime {
+            workflows: workflow_services,
             user_settings: user_settings_service.clone(),
             profile: profile_service.clone(),
             profile_repository: profile_repository.clone(),
@@ -786,9 +803,9 @@ impl SapiensModuleBuilder {
             security_event: security_event_service.clone(),
             mfa_backup_code: mfa_backup_code_service.clone(),
             effective_permission_cache: effective_permission_cache_service.clone(),
-        }));
+        });
         let workflow_tasks =
-            application::workflows::build_background_tasks(db_pool.clone(), (*workflow_services.clone()).clone_shallow());
+            application::workflows::build_background_tasks_with_runtime(db_pool.clone(), workflow_runtime);
 
         Ok(SapiensModule {
             workflow_tasks,

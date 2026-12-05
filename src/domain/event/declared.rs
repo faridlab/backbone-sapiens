@@ -538,6 +538,7 @@ impl DeclaredEvent for OAuthProviderDeletedEvent {
 pub struct PasswordResetRequestedEvent {
     pub user_id: uuid::Uuid,
     pub ip_address: Option<String>,
+    pub email: Option<String>,
 }
 
 impl DeclaredEvent for PasswordResetRequestedEvent {

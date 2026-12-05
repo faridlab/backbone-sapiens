@@ -22,6 +22,7 @@
 //! #[async_trait]
 //! impl PasswordResetTokenTriggers for PasswordResetTokenTriggersImpl {
 //!     async fn after_create__send_email_password_reset(&self, ctx: &WriteCtx, e: &PasswordResetToken) -> ServiceResult<()> { todo!() }
+//!     async fn after_create__emit_password_reset_requested_event(&self, ctx: &WriteCtx, e: &PasswordResetToken) -> ServiceResult<()> { todo!() }
 //!     async fn after_update_is_used__invalidate_other_reset_tokens(&self, ctx: &WriteCtx, old: &PasswordResetToken, e: &PasswordResetToken) -> ServiceResult<()> { todo!() }
 //!     async fn scheduled__scheduled_cleanup(&self, ctx: &WriteCtx) -> ServiceResult<()> { todo!() }
 //!     async fn on_enter_true__set_used_at(&self, ctx: &WriteCtx, old: &PasswordResetToken, e: &PasswordResetToken) -> ServiceResult<()> { todo!() }
@@ -41,13 +42,16 @@ use crate::domain::entity::PasswordResetToken;
 #[allow(non_snake_case)]
 #[async_trait]
 pub trait PasswordResetTokenTriggers: Send + Sync {
-    /// `after_create` (password_reset_token.hook.yaml:133): `send_email(password_reset, user.email, { reset_link: $context.reset_url, expires_in: '1 hour' })`
+    /// `after_create` (password_reset_token.hook.yaml:137): `send_email(password_reset, user.email, { reset_link: $context.reset_url, expires_in: '1 hour' })`
     async fn after_create__send_email_password_reset(&self, ctx: &WriteCtx, e: &PasswordResetToken) -> ServiceResult<()>;
 
-    /// `after_update_is_used` (password_reset_token.hook.yaml:138): `trigger: invalidate_other_reset_tokens`
+    /// `after_create` (password_reset_token.hook.yaml:137): `emit: PasswordResetRequestedEvent(user_id: user_id, ip_address: ip_address, email: user.email)`
+    async fn after_create__emit_password_reset_requested_event(&self, ctx: &WriteCtx, e: &PasswordResetToken) -> ServiceResult<()>;
+
+    /// `after_update_is_used` (password_reset_token.hook.yaml:142): `trigger: invalidate_other_reset_tokens`
     async fn after_update_is_used__invalidate_other_reset_tokens(&self, ctx: &WriteCtx, old: &PasswordResetToken, e: &PasswordResetToken) -> ServiceResult<()>;
 
-    /// `scheduled_cleanup` (password_reset_token.hook.yaml:144): `trigger: cleanup_expired_tokens(hours: 24)`
+    /// `scheduled_cleanup` (password_reset_token.hook.yaml:148): `trigger: cleanup_expired_tokens(hours: 24)`
     async fn scheduled__scheduled_cleanup(&self, ctx: &WriteCtx) -> ServiceResult<()>;
 
     /// `on_enter true` (password_reset_token.hook.yaml): `set: used_at = now()`
