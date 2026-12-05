@@ -491,6 +491,7 @@ dependencies = [
  "backbone-messaging",
  "backbone-orm",
  "backbone-outbox",
+ "backbone-testing",
  "base64 0.22.1",
  "chrono",
  "config",
@@ -526,6 +527,18 @@ dependencies = [
  "uuid",
  "validator",
  "zeroize",
+]
+
+[[package]]
+name = "backbone-testing"
+version = "3.20.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "67ca57989bc2d26d462499dfee03b4b7611e63a7a908f50cbbcef27b0d02ecfc"
+dependencies = [
+ "sha2",
+ "sqlx",
+ "thiserror 1.0.69",
+ "tokio",
 ]
 
 [[package]]

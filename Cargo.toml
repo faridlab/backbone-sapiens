@@ -107,6 +107,10 @@ graphql = ["dep:async-graphql"]
 tonic-build = "0.12"
 
 [dev-dependencies]
+# An isolated, migrated database per live test (a template clone from
+# DATABASE_URL). Default features off: the org-scope helpers would pull a
+# second backbone-orm.
+backbone-testing = { version = "3.20.0", default-features = false }
 tempfile = "3.0"
 tokio-test = "0.4"
 mockall = "0.12"
