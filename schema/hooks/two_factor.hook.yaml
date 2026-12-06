@@ -1,0 +1,103 @@
+# Two-factor sign-in (TOTP): the rules the hand-written verbs hold.
+#
+# Pure checks live in src/domain/mfa, the orchestration in
+# src/application/service/mfa_service.rs and auth_service.rs, and the
+# compare-and-set writes in src/infrastructure/persistence/mfa_repository.rs.
+# Each error_code is the stable code of the refusal (`MfaError::code`) that the
+# routes answer in their `code` field. The device rules a write guard or an
+# index holds (distinct names, one confirmed TOTP device, at most ten devices)
+# stay in mfa_device.hook.yaml.
+
+module: sapiens
+version: 1
+
+rules:
+  - id: MFA-1
+    name: totp_code_rfc6238
+    entity: MFADevice
+    when: verify
+    enforced_by: "src/domain/mfa/totp.rs::verify, src/application/service/mfa_service.rs::check_code_against, src/infrastructure/persistence/mfa_repository.rs::accept_code"
+    assert: "a code is the RFC 6238 HMAC-SHA1 6-digit code of the device seed for the current 30-second step or one step either side"
+    message: "The code is not valid"
+    error_code: MFA_CODE_INVALID
+
+  - id: MFA-2
+    name: totp_code_single_use
+    entity: MFADevice
+    when: verify
+    enforced_by: "src/domain/mfa/totp.rs::verify, src/infrastructure/persistence/mfa_repository.rs::accept_code, src/infrastructure/persistence/mfa_repository.rs::activate_with_backup_codes"
+    assert: "a code is accepted only for a time step later than the device's totp_last_used_step, set by a compare-and-set in the same write"
+    message: "The code was already used; wait for the next one"
+    error_code: MFA_CODE_REPLAYED
+
+  - id: MFA-3
+    name: code_attempt_lockout
+    entity: MFADevice
+    when: verify
+    enforced_by: "src/infrastructure/persistence/mfa_repository.rs::claim_code_attempt, src/infrastructure/persistence/mfa_repository.rs::record_code_failure"
+    assert: "an attempt is counted before its code is checked; five refused codes in a row lock the device for 15 minutes, during which no code is checked"
+    message: "Too many refused codes; try again later or use a backup code"
+    error_code: MFA_DEVICE_LOCKED
+
+  - id: MFA-4
+    name: totp_seed_sealed
+    entity: MFADevice
+    when: create
+    enforced_by: "src/application/service/mfa_service.rs::seal_seed, src/application/service/mfa_service.rs::open_seed, src/infrastructure/persistence/mfa_repository.rs::replace_pending_totp_device"
+    assert: "the TOTP seed is stored only sealed with AES-256-GCM under a key derived from CREDENTIAL_MASTER_KEY, bound to its user, as <key id>:<base64> in secret; without the key, enrolment and code checks fail closed"
+    message: "The two-factor secret store is unavailable"
+    error_code: MFA_SECRET_STORE_UNAVAILABLE
+
+  - id: MFA-5
+    name: enrolment_confirmed_by_code
+    entity: MFADevice
+    when: confirm
+    enforced_by: "src/application/service/mfa_service.rs::confirm_enrolment, src/infrastructure/persistence/mfa_repository.rs::activate_with_backup_codes"
+    assert: "a device counts as enrolled only once a code from it is accepted (verified_at set); confirming stores the backup-code hashes and sets user_settings.mfa_enabled in the same transaction, and answers the backup codes once"
+    message: "No enrolment is waiting to be confirmed; start again"
+    error_code: MFA_NO_PENDING_ENROLMENT
+
+  - id: MFA-6
+    name: backup_codes_hashed
+    entity: MFABackupCode
+    when: create
+    enforced_by: "src/domain/mfa/backup_code.rs::generate_batch, src/application/service/mfa_service.rs::hash_backup_codes, src/infrastructure/persistence/mfa_repository.rs::insert_backup_codes"
+    assert: "a batch is 10 distinct codes of 10 characters from a 32-letter alphabet without 0, O, 1 and I; only an argon2id hash of each is stored, never the code"
+    message: "The backup code is not valid"
+    error_code: MFA_BACKUP_CODE_INVALID
+
+  - id: MFA-7
+    name: backup_code_single_use
+    entity: MFABackupCode
+    when: consume
+    enforced_by: "src/application/service/mfa_service.rs::consume_backup_code, src/infrastructure/persistence/mfa_repository.rs::consume_backup_code"
+    assert: "a backup code verifies once: consuming it is a compare-and-set on is_consumed, and revoked or consumed codes never verify"
+    message: "The backup code is not valid"
+    error_code: MFA_BACKUP_CODE_INVALID
+
+  - id: MFA-8
+    name: sensitive_change_needs_proof
+    entity: MFADevice
+    when: [regenerate, disable]
+    enforced_by: "src/application/service/mfa_service.rs::regenerate_backup_codes, src/application/service/mfa_service.rs::disable, src/infrastructure/persistence/mfa_repository.rs::replace_backup_codes, src/infrastructure/persistence/mfa_repository.rs::disable"
+    assert: "regenerating backup codes needs a current code; turning two-factor off needs a current code or a backup code"
+    message: "Send a code or a backup code"
+    error_code: MFA_PROOF_REQUIRED
+
+  - id: MFA-9
+    name: sign_in_challenge
+    entity: MFASession
+    when: sign_in
+    enforced_by: "src/application/service/auth_service.rs::login, src/application/service/mfa_service.rs::redeem_sign_in_challenge, src/infrastructure/persistence/mfa_repository.rs::claim_challenge_attempt, src/infrastructure/persistence/mfa_repository.rs::complete_challenge"
+    assert: "a user with a confirmed device gets no tokens from the password alone: sign-in answers a single-use challenge that lives 5 minutes and allows 5 attempts, each claimed before its code is checked"
+    message: "The sign-in step expired; sign in again"
+    error_code: MFA_CHALLENGE_INVALID
+
+  - id: MFA-10
+    name: enrolment_required_by_policy
+    entity: MFASession
+    when: sign_in
+    enforced_by: "src/domain/mfa/sign_in.rs::next_step, src/application/service/auth_service.rs::login, src/infrastructure/persistence/mfa_repository.rs::open_challenge"
+    assert: "when the host's MfaPolicy answers Required and its grace has passed, sign-in answers enrolment_required with an enrolment challenge instead of tokens; inside the grace it answers tokens and the grace's end"
+    message: "Two-factor sign-in must be set up before signing in"
+    error_code: MFA_ENROLMENT_REQUIRED

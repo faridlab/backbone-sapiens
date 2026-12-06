@@ -8,6 +8,11 @@ This directory contains all technical and business documentation for the Sapiens
 
 ### 1. Technical Specifications
 
+#### [two-factor.md](two-factor.md)
+**Two-factor sign-in (TOTP)**: enrolment, codes, backup codes, the sign-in
+challenge, the routes and error codes, and what a host does to adopt it
+(`MfaPolicy`, `CREDENTIAL_MASTER_KEY`).
+
 #### [domain.md](domain.md) (75 KB)
 **Complete Technical Domain Specification**
 

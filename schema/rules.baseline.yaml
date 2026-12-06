@@ -1,6 +1,6 @@
 # The rule ratchet (schema doctor): these counts may only go down. Regenerate with
 # `metaphor schema rules . --update-baseline` after enforcing a rule.
-unenforced: 45
+unenforced: 43
 warnings: 4
 machines_without_verbs: 3
 untested_rule_ids: 0
@@ -17,8 +17,6 @@ unenforced_rules:
 - 'ldap_directory.hook.yaml: bind_dn_valid'
 - 'ldap_directory.hook.yaml: host_required'
 - 'ldap_directory.hook.yaml: user_search_filter_valid'
-- 'mfa_device.hook.yaml: max_devices'
-- 'mfa_device.hook.yaml: single_active_totp'
 - 'notification.hook.yaml: reasonable_expiry'
 - 'notification.hook.yaml: template_has_required_placeholders'
 - 'notification.hook.yaml: valid_notification_type'

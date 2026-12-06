@@ -5,6 +5,73 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Two-factor sign-in with an authenticator app (RFC 6238 TOTP: HMAC-SHA1, 6 digits, 30-second
+  step, one step of drift either side). See `docs/two-factor.md`.
+  - `MfaService` (`SapiensModule::mfa_service`): `start_enrolment` (secret and `otpauth://` URL;
+    the device is pending), `confirm_enrolment` (activates the device, sets
+    `user_settings.mfa_enabled`, answers 10 backup codes once), `verify_code`,
+    `consume_backup_code`, `regenerate_backup_codes` (needs a current code), `disable` (needs a
+    current code or a backup code) and `is_enrolled` / `status`.
+  - Replay protection: a device accepts a code only for a step later than the last it accepted
+    (`mfa_devices.totp_last_used_step`, a compare-and-set). Five refused codes in a row lock the
+    device for 15 minutes.
+  - The sign-in challenge: a user with a confirmed authenticator gets no tokens from the password.
+    `AuthService::login` answers `LoginOutcome::MfaRequired` with a single-use token (5 minutes,
+    5 attempts), completed by `complete_mfa_login` or `POST /login/mfa`
+    `{mfa_token, code | backup_code}` on the gated public router.
+  - The host's policy: `MfaPolicy` (`SapiensModuleBuilder::with_mfa_policy`) answers `Optional` or
+    `Required { grace_until }` per user. Past the grace, sign-in answers
+    `LoginOutcome::MfaEnrolmentRequired` (`403 MFA_ENROLMENT_REQUIRED` on `/login`) with an
+    enrolment challenge, completed by `POST /login/mfa/enrolment` and
+    `/login/mfa/enrolment/confirm`. Inside the grace the token answer carries
+    `mfa_enrolment_due_at`.
+  - `create_mfa_routes`: the signed-in user's own two-factor settings (`GET /mfa`,
+    `POST /mfa/enrolment`, `/mfa/enrolment/confirm`, `/mfa/verify`, `/mfa/backup-codes/consume`,
+    `/mfa/backup-codes/regenerate`, `/mfa/disable`), for the host to mount behind authentication.
+  - `SapiensModuleBuilder::with_mfa_issuer`: the name authenticator apps show.
+  - Rules `MFA-1` to `MFA-10` in `schema/hooks/two_factor.hook.yaml`, each with a stable error
+    code; `single_active_totp` and `max_devices` are now enforced (the rule ratchet's unenforced
+    count goes from 45 to 43).
+
+### Security
+
+- Backup codes were stored in plain text (`mfa_backup_codes.code`) beside an unsalted SHA-256, and
+  could not be created at all (24 digits into a 10-character column). They are now 10 codes of 10
+  characters from a readable alphabet, stored only as argon2id hashes, each usable once. The
+  migration revokes every code stored the old way and drops the `code` column.
+- The TOTP seed is sealed with AES-256-GCM under `CREDENTIAL_MASTER_KEY`, bound to its user, in
+  `mfa_devices.secret`. The migration clears any `totp_secret` and retires TOTP devices whose
+  secret is not a sealed seed (they could never verify a code).
+- `MFASetupCompletedEvent`, which would have carried the backup codes in plain text on the outbox,
+  is removed with the `MFASetup` workflow.
+
+### Removed
+
+- The `MFASetup` engine workflow (`schema/workflows/mfa_setup.workflow.yaml`). Nothing started it
+  and its wait step could never finish; enrolment is now plain service code.
+  `WorkflowServices::mfa_device` moved to `WorkflowRuntime::mfa_device`.
+
+### Changed
+
+- `AuthService::login` takes a `&ClientInfo` and answers `LoginOutcome` instead of `LoginResult`
+  (`LoginOutcome::tokens()` gives the old value when there is no second step). A host that calls
+  it must handle the challenge: the compile error is deliberate, so no host signs an enrolled user
+  in on the password alone.
+- `mfa_sessions.device_id` may be null (an enrolment challenge has no device yet); new columns
+  `challenge_purpose` and `remember_me`. `mfa_backup_codes.code_hash` holds up to 255 characters.
+
+### Upgrading
+
+- Set `CREDENTIAL_MASTER_KEY` (32 bytes, raw or base64) wherever the module runs; without it
+  enrolment and code checks fail closed.
+- Run the migrations `20261013090030_add_declared_checks_882414c4` and
+  `20261206120000_mfa_totp_two_factor`.
+- Adapt every call of `AuthService::login` to `LoginOutcome`, and mount `create_mfa_routes`.
+
 ## [0.18.0] - 2026-12-06
 
 ### Security
