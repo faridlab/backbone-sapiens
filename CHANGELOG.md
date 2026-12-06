@@ -5,6 +5,42 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.18.0] - 2026-12-06
+
+### Security
+
+- `SapiensModule::routes()` no longer mounts the generic CRUD routes of the credential tables:
+  `/sessions`, `/user_permissions`, `/mfa_devices`, `/o_auth_providers` and `/user_o_auth_links`.
+  They were mounted with no authentication and no permission check, so an anonymous caller could
+  list every session and write a session row whose refresh token `/auth/refresh` would then honour,
+  minting tokens for any user; an OAuth link or MFA device written for someone else took over
+  their account. Anonymous requests to those paths now answer 404.
+- `create_session_routes`, `create_user_permission_routes`, `create_mfa_device_routes`,
+  `create_o_auth_provider_routes` and `create_user_o_auth_link_routes` (and their read and write
+  halves) now guard every route with the entity's own permission (`session:read`,
+  `mfa_device:create`, ...): no caller answers 401, a caller without the permission 403. The
+  module-wide `sapiens:<action>` grant is deliberately not accepted for these tables.
+
+### Added
+
+- `SapiensModule::credential_routes()`: the five credential tables' guarded routes, for a host that
+  administers them. Mount it explicitly, behind the authentication layer.
+  `presentation::http::credential_routes::CREDENTIAL_BASES` lists their base paths.
+
+### Fixed
+
+- A row whose `metadata` timestamps were written in SQL in Postgres's text form
+  (`to_jsonb(now()::text)`, `2026-12-06 17:00:00.17+07`) failed to decode, so restoring a role an
+  operator had soft-deleted answered 500 before the database could refuse or allow it. The audit
+  timestamps now read both RFC 3339 and the Postgres text forms, and a database refusal of that
+  restore (a check violation naming its constraint) answers the typed violation.
+
+### Upgrading
+
+- A host that served any of the five credential tables through `routes()` mounts
+  `credential_routes()` behind its authentication layer and grants the per-entity permissions to
+  the roles that administer them. A host that hid those paths itself can drop its workaround.
+
 ## [0.17.0] - 2026-12-05
 
 ### Changed

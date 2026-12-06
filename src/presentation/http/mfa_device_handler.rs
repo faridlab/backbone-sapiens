@@ -107,6 +107,14 @@ pub mod mfa_device_errors {
 // Route Configuration
 // =============================================================================
 
+/// The permissions of the `MFADevice` generic routes: `mfa_device:<action>` only. The module-wide
+/// `sapiens:<action>` spelling is deliberately not accepted, because these rows are credentials
+/// (a session row signs in as its user) and a broad grant must never reach them.
+#[must_use]
+pub fn mfa_device_permissions() -> backbone_core::http::CrudPermissions {
+    backbone_core::http::CrudPermissions::new("mfa_device")
+}
+
 /// Create Axum router with all 16 Backbone endpoints for MFADevice.
 ///
 /// # Routes
@@ -136,21 +144,23 @@ pub mod mfa_device_errors {
 /// let router = create_mfa_device_routes(service);
 /// ```
 pub fn create_mfa_device_routes(service: Arc<MFADeviceService>) -> Router {
-    BackboneCrudHandler::<MFADeviceService, MFADevice, CreateMFADeviceDto, UpdateMFADeviceDto, MFADeviceResponseDto>::routes(
+    BackboneCrudHandler::<MFADeviceService, MFADevice, CreateMFADeviceDto, UpdateMFADeviceDto, MFADeviceResponseDto>::routes_guarded(
         service,
         "/mfa_devices",
+        mfa_device_permissions(),
     )
 }
 
 /// Create Axum router with only the read (GET) endpoints for MFADevice.
 ///
-/// Safe for public, unauthenticated exposure (e.g., reference data).
+/// Each route requires the entity's `read` permission, so it needs an authenticated caller.
 /// Mutations must be served separately via `create_mfa_device_write_routes`,
 /// typically wrapped in an auth middleware layer.
 pub fn create_mfa_device_read_routes(service: Arc<MFADeviceService>) -> Router {
-    BackboneCrudHandler::<MFADeviceService, MFADevice, CreateMFADeviceDto, UpdateMFADeviceDto, MFADeviceResponseDto>::read_routes(
+    BackboneCrudHandler::<MFADeviceService, MFADevice, CreateMFADeviceDto, UpdateMFADeviceDto, MFADeviceResponseDto>::read_routes_guarded(
         service,
         "/mfa_devices",
+        mfa_device_permissions(),
     )
 }
 
@@ -159,9 +169,10 @@ pub fn create_mfa_device_read_routes(service: Arc<MFADeviceService>) -> Router {
 /// These routes must NOT be publicly exposed. Wrap them with an auth
 /// middleware before nesting into the application router.
 pub fn create_mfa_device_write_routes(service: Arc<MFADeviceService>) -> Router {
-    BackboneCrudHandler::<MFADeviceService, MFADevice, CreateMFADeviceDto, UpdateMFADeviceDto, MFADeviceResponseDto>::write_routes(
+    BackboneCrudHandler::<MFADeviceService, MFADevice, CreateMFADeviceDto, UpdateMFADeviceDto, MFADeviceResponseDto>::write_routes_guarded(
         service,
         "/mfa_devices",
+        mfa_device_permissions(),
     )
 }
 

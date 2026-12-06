@@ -271,6 +271,8 @@ impl SapiensModule {
     /// Configure HTTP routes for this module using Axum
     ///
     /// Returns an Axum Router with all 12 Backbone CRUD endpoints per entity.
+    ///
+    /// The credential tables are left out; see [`credential_routes`](Self::credential_routes).
     pub fn routes(&self) -> Router {
         use presentation::http::{
             create_analytics_event_routes,
@@ -288,12 +290,9 @@ impl SapiensModule {
             create_impersonation_session_routes,
             create_ldap_directory_routes,
             create_mfa_backup_code_routes,
-            create_mfa_device_routes,
             create_mfa_session_routes,
             create_notification_log_routes,
             create_notification_preference_routes,
-            create_o_auth_provider_routes,
-            create_user_o_auth_link_routes,
             create_organization_permission_routes,
             create_organization_role_routes,
             create_organization_user_routes,
@@ -314,13 +313,11 @@ impl SapiensModule {
             create_role_permission_routes,
             create_saml_provider_routes,
             create_security_event_routes,
-            create_session_routes,
             create_session_limit_routes,
             create_system_settings_routes,
             create_temporary_permission_routes,
             create_user_routes,
             create_profile_routes,
-            create_user_permission_routes,
             create_user_role_routes,
             create_user_saml_link_routes,
             create_user_settings_routes,
@@ -348,8 +345,12 @@ impl SapiensModule {
             .merge(create_impersonation_session_routes(self.impersonation_session_service.clone()))
             .merge(create_ldap_directory_routes(self.ldap_directory_service.clone()))
             .merge(create_mfa_backup_code_routes(self.mfa_backup_code_service.clone()))
-            .merge(create_mfa_device_routes(self.mfa_device_service.clone()))
             .merge(create_mfa_session_routes(self.mfa_session_service.clone()))
+            // The credential tables (sessions, user_permissions, mfa_devices,
+            // o_auth_providers, user_o_auth_links) are not mounted here: a row
+            // written in one of them signs in as, or takes over, its user. A host
+            // that administers them mounts `credential_routes()`, whose every
+            // route requires the entity's own permission.
             // Notification and notification_template CRUD routes are owned by
             // the backbone-notification module (/notifications,
             // /notification_templates). Registering them here as well would
@@ -360,8 +361,6 @@ impl SapiensModule {
             // backbone-notification and stay mounted here.
             .merge(create_notification_log_routes(self.notification_log_service.clone()))
             .merge(create_notification_preference_routes(self.notification_preference_service.clone()))
-            .merge(create_o_auth_provider_routes(self.o_auth_provider_service.clone()))
-            .merge(create_user_o_auth_link_routes(self.user_o_auth_link_service.clone()))
             .merge(create_organization_permission_routes(self.organization_permission_service.clone()))
             .merge(create_organization_role_routes(self.organization_role_service.clone()))
             .merge(create_organization_user_routes(self.organization_user_service.clone()))
@@ -382,13 +381,11 @@ impl SapiensModule {
             .merge(create_role_permission_routes(self.role_permission_service.clone()))
             .merge(create_saml_provider_routes(self.saml_provider_service.clone()))
             .merge(create_security_event_routes(self.security_event_service.clone()))
-            .merge(create_session_routes(self.session_service.clone()))
             .merge(create_session_limit_routes(self.session_limit_service.clone()))
             .merge(create_system_settings_routes(self.system_settings_service.clone()))
             .merge(create_temporary_permission_routes(self.temporary_permission_service.clone()))
             .merge(create_user_routes(self.user_service.clone()))
             .merge(create_profile_routes(self.profile_service.clone()))
-            .merge(create_user_permission_routes(self.user_permission_service.clone()))
             .merge(create_user_role_routes(self.user_role_service.clone()))
             .merge(create_user_saml_link_routes(self.user_saml_link_service.clone()))
             .merge(create_user_settings_routes(self.user_settings_service.clone()))

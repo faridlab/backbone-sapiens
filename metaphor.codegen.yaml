@@ -595,6 +595,7 @@ user_owned:
   - "src/presentation/http/auth/workflow_definition_auth.rs"
   - "src/presentation/http/auth/workflow_execution_auth.rs"
   - "src/presentation/http/auth/workflow_step_auth.rs"
+  - "src/presentation/http/credential_routes.rs"
   - "src/presentation/http/integration_credential_handler.rs"
   - "src/presentation/http/mfa_device_handler.rs"
   - "src/presentation/http/mod.rs"
