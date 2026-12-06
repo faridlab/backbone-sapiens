@@ -104,6 +104,9 @@ pub use application::service::WorkflowActionExecutionService;
 
 // <<< CUSTOM: Re-export auth_service types
 pub use application::service::{AuthService, AuthError, RegisterInput};
+pub use application::service::{
+    LoginOutcome, MfaError, MfaPolicy, MfaPolicyError, MfaRequirement, MfaService, MfaSubject, OptionalMfa,
+};
 // >>> END CUSTOM
 // <<< CUSTOM: Credential store (verbs only; routes composed by the host behind its own gates)
 pub use application::service::integration_credential_service::{
@@ -216,6 +219,9 @@ pub struct SapiensModule {
     pub workflow_action_execution_service: Arc<WorkflowActionExecutionService>,
     // <<< CUSTOM: Add auth_service to module
     pub auth_service: Arc<AuthService>,
+    // <<< CUSTOM: Two-factor sign-in (TOTP). The same service the auth service
+    // signs in with; mount presentation::http::create_mfa_routes over it.
+    pub mfa_service: Arc<MfaService>,
     // <<< CUSTOM: The workflow engine of the module's engine workflows (ADR-0035).
     pub workflow_tasks: backbone_core::workflow::BackgroundTasks,
     // <<< CUSTOM: Auth hardening services (public-form surface). These back the
@@ -404,6 +410,10 @@ pub struct SapiensModuleBuilder {
     // <<< CUSTOM BUILDER FIELDS
     // Optional integration event bus for cross-module communication
     integration_bus: Option<Arc<IntegrationEventBus>>,
+    // The host's two-factor policy (who must enrol); OptionalMfa when unset.
+    mfa_policy: Option<Arc<dyn MfaPolicy>>,
+    // The issuer authenticator apps show; the module's default when unset.
+    mfa_issuer: Option<String>,
     // >>> END CUSTOM
 }
 
@@ -415,6 +425,8 @@ impl SapiensModuleBuilder {
             // <<< CUSTOM BUILDER DEFAULTS
             // Initialize integration_bus to None
             integration_bus: None,
+            mfa_policy: None,
+            mfa_issuer: None,
             // >>> END CUSTOM
         }
     }
@@ -429,6 +441,21 @@ impl SapiensModuleBuilder {
     /// Set the integration event bus
     pub fn with_integration_bus(mut self, bus: Arc<IntegrationEventBus>) -> Self {
         self.integration_bus = Some(bus);
+        self
+    }
+
+    /// Set the host's two-factor policy: who must enrol an authenticator, and
+    /// by when. Without one, two-factor is every user's choice; an enrolled
+    /// user is challenged at sign-in either way.
+    pub fn with_mfa_policy(mut self, policy: Arc<dyn MfaPolicy>) -> Self {
+        self.mfa_policy = Some(policy);
+        self
+    }
+
+    /// Name the issuer authenticator apps show beside the account (the
+    /// product's name, e.g. "Serpa").
+    pub fn with_mfa_issuer(mut self, issuer: impl Into<String>) -> Self {
+        self.mfa_issuer = Some(issuer.into());
         self
     }
     // >>> END CUSTOM
@@ -740,6 +767,12 @@ impl SapiensModuleBuilder {
         let jwt_config = crate::infrastructure::auth::jwt::JwtConfig::from_env();
         let jwt = Arc::new(crate::infrastructure::auth::jwt::JwtService::new(jwt_config));
         let email = Arc::new(crate::infrastructure::auth::email::AuthEmailService::from_env());
+        let mut mfa_service = MfaService::new(db_pool.clone());
+        if let Some(issuer) = self.mfa_issuer {
+            mfa_service = mfa_service.with_issuer(issuer);
+        }
+        let mfa_service = Arc::new(mfa_service);
+        let mfa_policy: Arc<dyn MfaPolicy> = self.mfa_policy.unwrap_or_else(|| Arc::new(OptionalMfa));
         let auth_service = Arc::new(AuthService::new(
             Arc::new(UserRepository::new(db_pool.clone())),
             Arc::new(SessionRepository::new(db_pool.clone())),
@@ -749,7 +782,9 @@ impl SapiensModuleBuilder {
             email,
             db_pool.clone(),
         )
-        .with_domain_event_bus(user_domain_event_bus.clone()));
+        .with_domain_event_bus(user_domain_event_bus.clone())
+        .with_mfa_service(mfa_service.clone())
+        .with_mfa_policy(mfa_policy));
         // <<< CUSTOM: Auth hardening services — the signup kill-switch policy,
         // the durable public-form throttler, and the trusted-device keys. All
         // three back the gated public auth router; a host that does not mount
@@ -782,7 +817,6 @@ impl SapiensModuleBuilder {
             anonymization_record: anonymization_record_service.clone(),
             data_export: data_export_service.clone(),
             impersonation_session: impersonation_session_service.clone(),
-            mfa_device: mfa_device_service.clone(),
             temporary_permission: temporary_permission_service.clone(),
             user: user_service.clone(),
         };
@@ -799,6 +833,7 @@ impl SapiensModuleBuilder {
             permission: permission_service.clone(),
             security_event: security_event_service.clone(),
             mfa_backup_code: mfa_backup_code_service.clone(),
+            mfa_device: mfa_device_service.clone(),
             effective_permission_cache: effective_permission_cache_service.clone(),
         });
         let workflow_tasks =
@@ -868,6 +903,7 @@ impl SapiensModuleBuilder {
             workflow_action_execution_service,
             // <<< CUSTOM: Add auth_service to module
             auth_service,
+            mfa_service,
             // <<< CUSTOM: Auth hardening services (public-form surface)
             signup_policy_service,
             auth_throttle_service,

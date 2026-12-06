@@ -41,12 +41,12 @@ models:
       totp_secret:
         type: string?
         attributes: ["@max(64)", "@sensitive"]
-        description: "TOTP secret key (encrypted)"
+        description: "Not written: a TOTP device keeps its seed sealed in `secret`, never in plain text here"
 
       secret:
         type: string?
         attributes: ["@max(255)", "@sensitive"]
-        description: "Generic secret for MFA device (encrypted)"
+        description: "The device secret, sealed with AES-256-GCM under a key derived from CREDENTIAL_MASTER_KEY, stored as `<key id>:<base64>`; for a TOTP device it is the RFC 6238 seed"
 
       hardware_key_id:
         type: string?
@@ -186,6 +186,11 @@ models:
         type: string?
         attributes: ["@max(500)"]
         description: "Reason for device lock"
+
+      totp_last_used_step:
+        type: int64?
+        attributes: ["@immutable"]
+        description: "The last RFC 6238 time step whose code this device accepted; a code is accepted only for a later step, so a code once used cannot be used again"
 
       risk_score:
         type: int

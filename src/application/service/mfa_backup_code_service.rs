@@ -66,21 +66,13 @@ impl backbone_core::write_guard::WriteGuard<MFABackupCode> for MFABackupCodeRowR
         if (create || (update && r::changed(old.as_ref(), row, &["batch_id"]))) && !r::holds(&r::and(r::is_not_null(r::field(row, "batch_id")), r::not(r::is_empty(r::trim(r::field(row, "batch_id")))))) {
             refuse.push(Violation::new("batch_id", "required", "batch_id is required"));
         }
-        // `code_required` (@required on MFABackupCode.code)
-        if (create || (update && r::changed(old.as_ref(), row, &["code"]))) && !r::holds(&r::and(r::is_not_null(r::field(row, "code")), r::not(r::is_empty(r::trim(r::field(row, "code")))))) {
-            refuse.push(Violation::new("code", "required", "code is required"));
-        }
-        // `code_max_length` (@max(10) on MFABackupCode.code)
-        if (create || (update && r::changed(old.as_ref(), row, &["code"]))) && !r::holds(&r::le(r::length(r::field(row, "code")), r::Val::Num(10.0_f64))) {
-            refuse.push(Violation::new("code", "max_length", "code must be at most 10 characters").with_param("max", 10_i64));
-        }
         // `code_hash_required` (@required on MFABackupCode.code_hash)
         if (create || (update && r::changed(old.as_ref(), row, &["code_hash"]))) && !r::holds(&r::and(r::is_not_null(r::field(row, "code_hash")), r::not(r::is_empty(r::trim(r::field(row, "code_hash")))))) {
             refuse.push(Violation::new("code_hash", "required", "code_hash is required"));
         }
-        // `code_hash_max_length` (@max(64) on MFABackupCode.code_hash)
-        if (create || (update && r::changed(old.as_ref(), row, &["code_hash"]))) && !r::holds(&r::le(r::length(r::field(row, "code_hash")), r::Val::Num(64.0_f64))) {
-            refuse.push(Violation::new("code_hash", "max_length", "code_hash must be at most 64 characters").with_param("max", 64_i64));
+        // `code_hash_max_length` (@max(255) on MFABackupCode.code_hash)
+        if (create || (update && r::changed(old.as_ref(), row, &["code_hash"]))) && !r::holds(&r::le(r::length(r::field(row, "code_hash")), r::Val::Num(255.0_f64))) {
+            refuse.push(Violation::new("code_hash", "max_length", "code_hash must be at most 255 characters").with_param("max", 255_i64));
         }
         // `code_index_min` (@min(1) on MFABackupCode.code_index)
         if (create || (update && r::changed(old.as_ref(), row, &["code_index"]))) && !r::holds(&r::ge(r::field(row, "code_index"), r::Val::Num(1.0_f64))) {

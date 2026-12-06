@@ -66,6 +66,10 @@ mod workflow_action_repository;
 mod workflow_execution_repository;
 mod workflow_action_execution_repository;
 // <<< CUSTOM: Load custom repository extension modules
+// The hand-written two-factor persistence (raw SQL the generic repositories
+// cannot express: compare-and-set code acceptance, claimed challenge attempts).
+pub mod mfa_repository;
+pub use mfa_repository::MfaRepository;
 // >>> END CUSTOM
 
 // Custom persistence modules

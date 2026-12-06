@@ -44,10 +44,11 @@ use serde::Deserialize;
 use crate::application::service::auth_throttle::{ThrottleDecision, ThrottleLimit};
 use crate::application::service::signup_policy::{InvitationVerifier, SignupMode};
 use crate::application::service::{
-    AuthService, AuthError, AuthThrottleService, DeviceTrustKeyService, RegisterInput,
-    SignupPolicyService,
+    AuthService, AuthError, AuthThrottleService, ClientInfo, DeviceTrustKeyService, LoginOutcome,
+    LoginResult, RegisterInput, SignupPolicyService,
 };
-use crate::infrastructure::auth::refresh_cookie;
+use crate::infrastructure::auth::{crypto, refresh_cookie};
+use crate::presentation::http::mfa_routes::{mfa_error_response, ProofRequest};
 
 // ── Declared throttle postures (Tier B) ─────────────────────────────────────
 //
@@ -71,6 +72,11 @@ const FORGOT_IP_LIMIT: ThrottleLimit = ThrottleLimit::ip_const(20, TimeDelta::ho
 const VERIFY_IDENTITY_LIMIT: ThrottleLimit =
     ThrottleLimit::identity_const(10, TimeDelta::hours(1));
 const VERIFY_IP_LIMIT: ThrottleLimit = ThrottleLimit::ip_const(60, TimeDelta::hours(1));
+/// The second sign-in step. Each challenge allows five codes on its own; these
+/// buckets bound how many challenges one address can burn through.
+const MFA_CHALLENGE_IDENTITY_LIMIT: ThrottleLimit =
+    ThrottleLimit::identity_const(10, TimeDelta::minutes(15));
+const MFA_CHALLENGE_IP_LIMIT: ThrottleLimit = ThrottleLimit::ip_const(30, TimeDelta::minutes(15));
 
 /// Everything the gated handlers need, wired from the module build. The
 /// invitation verifier is optional: with none wired, `InvitationOnly` mode
@@ -160,6 +166,12 @@ pub fn create_public_auth_routes(state: PublicAuthState) -> Router {
         .route("/forgot-password", post(forgot_password))
         .route("/reset-password", post(reset_password))
         .route("/change-password", post(change_password))
+        // unguarded: the second sign-in step; its caller has no token yet, only the challenge it was given
+        .route("/login/mfa", post(login_mfa))
+        // unguarded: enrolment a policy requires before sign-in; authorised by the enrolment challenge
+        .route("/login/mfa/enrolment", post(login_mfa_enrolment))
+        // unguarded: enrolment a policy requires before sign-in; authorised by the enrolment challenge
+        .route("/login/mfa/enrolment/confirm", post(login_mfa_enrolment_confirm))
         .with_state(state)
 }
 
@@ -191,6 +203,17 @@ fn throttled() -> axum::response::Response {
         "error",
         "Too many attempts. Please try again later.",
     )
+}
+
+/// Where a request came from, as the two-factor rows record it.
+pub(crate) fn client_info(headers: &HeaderMap) -> ClientInfo {
+    ClientInfo {
+        ip: client_ip(headers),
+        user_agent: headers
+            .get(axum::http::header::USER_AGENT)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string),
+    }
 }
 
 /// The client address the per-IP buckets key on. Behind the reverse proxy the
@@ -264,6 +287,24 @@ struct LoginRequest {
 #[derive(Deserialize)]
 struct RefreshRequest {
     refresh_token: String,
+}
+
+#[derive(Deserialize)]
+struct MfaLoginRequest {
+    mfa_token: String,
+    #[serde(flatten)]
+    proof: ProofRequest,
+}
+
+#[derive(Deserialize)]
+struct MfaEnrolmentRequest {
+    mfa_token: String,
+}
+
+#[derive(Deserialize)]
+struct MfaEnrolmentConfirmRequest {
+    mfa_token: String,
+    code: String,
 }
 
 #[derive(Deserialize)]
@@ -395,33 +436,41 @@ async fn login(
         return response;
     }
 
-    let browser = state.browser_origin(&headers).is_some();
-    let remembered = browser && req.remember_me;
-    match state.auth.login(&req.email, &req.password, req.remember_me).await {
-        Ok(result) => {
-            let mut body = serde_json::json!({
-                "access_token": result.access_token,
-                "expires_in": result.expires_in,
-            });
-            if browser {
-                let Some(path) = state.cookie_path() else {
-                    unreachable!("browser_origin is Some only when cookie mode is armed")
-                };
-                let mut response = (StatusCode::OK, Json(body)).into_response();
-                response.headers_mut().insert(
-                    axum::http::header::SET_COOKIE,
-                    refresh_cookie::refresh_cookie_header(
-                        &result.refresh_token,
-                        path,
-                        // 30 days: the session row's own refresh lifetime.
-                        remembered.then_some(2_592_000_i64),
-                    ),
-                );
-                return response;
-            }
-            body["refresh_token"] = serde_json::json!(result.refresh_token);
-            (StatusCode::OK, Json(body)).into_response()
+    match state
+        .auth
+        .login(&req.email, &req.password, req.remember_me, &client_info(&headers))
+        .await
+    {
+        Ok(LoginOutcome::Tokens { tokens, mfa_enrolment_due }) => {
+            let extra = mfa_enrolment_due
+                .map(|due| serde_json::json!({ "mfa_enrolment_due_at": due.to_rfc3339() }));
+            token_response(&state, &headers, &tokens, req.remember_me, extra)
         }
+        // The password is right and a second step is needed: the body carries
+        // the challenge and no token. 200, since the first step succeeded.
+        Ok(LoginOutcome::MfaRequired(challenge)) => (
+            StatusCode::OK,
+            Json(serde_json::json!({
+                "mfa_required": true,
+                "mfa_token": challenge.token,
+                "expires_in": challenge.expires_in,
+                "methods": ["totp", "backup_code"],
+            })),
+        )
+            .into_response(),
+        // The policy requires enrolment and the grace has passed: 403, so a
+        // client that does not know the step fails instead of signing in.
+        Ok(LoginOutcome::MfaEnrolmentRequired(challenge)) => (
+            StatusCode::FORBIDDEN,
+            Json(serde_json::json!({
+                "error": "Two-factor sign-in must be set up before signing in",
+                "code": "MFA_ENROLMENT_REQUIRED",
+                "enrolment_required": true,
+                "mfa_token": challenge.token,
+                "expires_in": challenge.expires_in,
+            })),
+        )
+            .into_response(),
         Err(AuthError::InvalidCredentials) => unauthorized("Invalid email or password"),
         // A locked or unverified account is still an authentication refusal;
         // the distinct message helps the legitimate owner without revealing
@@ -431,6 +480,141 @@ async fn login(
         Err(AuthError::EmailNotVerified) => unauthorized("Invalid email or password"),
         Err(AuthError::AccountInactive(_)) => unauthorized("Invalid email or password"),
         Err(_) => axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+/// The answer of a completed sign-in: the access token in the body, and the
+/// refresh token in the body (mobile, CLI) or, for a browser of an armed
+/// cookie mode, in an httpOnly cookie that persists only when remembered.
+/// `extra` fields are merged into the body.
+fn token_response(
+    state: &PublicAuthState,
+    headers: &HeaderMap,
+    tokens: &LoginResult,
+    remember_me: bool,
+    extra: Option<serde_json::Value>,
+) -> axum::response::Response {
+    let mut body = serde_json::json!({
+        "access_token": tokens.access_token,
+        "expires_in": tokens.expires_in,
+    });
+    if let (Some(serde_json::Value::Object(fields)), Some(target)) = (extra, body.as_object_mut()) {
+        target.extend(fields);
+    }
+    if state.browser_origin(headers).is_some() {
+        if let Some(path) = state.cookie_path() {
+            let mut response = (StatusCode::OK, Json(body)).into_response();
+            response.headers_mut().insert(
+                axum::http::header::SET_COOKIE,
+                refresh_cookie::refresh_cookie_header(
+                    &tokens.refresh_token,
+                    path,
+                    // 30 days: the session row's own refresh lifetime.
+                    remember_me.then_some(2_592_000_i64),
+                ),
+            );
+            return response;
+        }
+    }
+    body["refresh_token"] = serde_json::json!(tokens.refresh_token);
+    (StatusCode::OK, Json(body)).into_response()
+}
+
+/// The answer to a refused held sign-in: a dead challenge, a refused code, or
+/// an account that changed since the password step. Account refusals keep the
+/// login's single 401 body.
+fn held_sign_in_refusal(error: &AuthError) -> axum::response::Response {
+    match error {
+        AuthError::Mfa(e) => mfa_error_response(e),
+        AuthError::InvalidCredentials
+        | AuthError::AccountLocked
+        | AuthError::EmailNotVerified
+        | AuthError::AccountInactive(_) => unauthorized("Invalid email or password"),
+        _ => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+/// Throttle a held sign-in step by its challenge and by address. The bucket
+/// keys on the token's hash: the token itself is a credential and is not stored.
+async fn challenge_throttle(
+    state: &PublicAuthState,
+    headers: &HeaderMap,
+    mfa_token: &str,
+) -> Option<axum::response::Response> {
+    throttle_gate(
+        &state.throttle,
+        headers,
+        &crypto::hash_token(mfa_token),
+        MFA_CHALLENGE_IDENTITY_LIMIT,
+        MFA_CHALLENGE_IP_LIMIT,
+    )
+    .await
+}
+
+/// POST /login/mfa — the second sign-in step: `{mfa_token, code}` or
+/// `{mfa_token, backup_code}`. Answers the tokens exactly as `/login` does.
+/// The challenge is single use, lives five minutes and allows five tries.
+async fn login_mfa(
+    State(state): State<PublicAuthState>,
+    headers: HeaderMap,
+    Json(req): Json<MfaLoginRequest>,
+) -> axum::response::Response {
+    if let Some(response) = challenge_throttle(&state, &headers, &req.mfa_token).await {
+        return response;
+    }
+    let Some(proof) = req.proof.into_proof() else {
+        return bad_request("Send a code or a backup code");
+    };
+    let client = client_info(&headers);
+    match state.auth.complete_mfa_login(&req.mfa_token, &proof, &client).await {
+        Ok(tokens) => {
+            let remembered = state.auth.is_remembered(&tokens.refresh_token).await;
+            token_response(&state, &headers, &tokens, remembered, None)
+        }
+        Err(e) => held_sign_in_refusal(&e),
+    }
+}
+
+/// POST /login/mfa/enrolment — `{mfa_token}` of an enrolment challenge:
+/// start enrolment, answering the secret and the `otpauth://` URL.
+async fn login_mfa_enrolment(
+    State(state): State<PublicAuthState>,
+    headers: HeaderMap,
+    Json(req): Json<MfaEnrolmentRequest>,
+) -> axum::response::Response {
+    if let Some(response) = challenge_throttle(&state, &headers, &req.mfa_token).await {
+        return response;
+    }
+    match state.auth.start_mfa_enrolment_login(&req.mfa_token, &client_info(&headers)).await {
+        Ok(start) => Json(serde_json::json!({
+            "device_id": start.device_id,
+            "secret": start.secret,
+            "otpauth_url": start.otpauth_url,
+        }))
+        .into_response(),
+        Err(e) => held_sign_in_refusal(&e),
+    }
+}
+
+/// POST /login/mfa/enrolment/confirm — `{mfa_token, code}`: confirm the
+/// enrolment and complete the sign-in. Answers the tokens and, this once, the
+/// ten backup codes.
+async fn login_mfa_enrolment_confirm(
+    State(state): State<PublicAuthState>,
+    headers: HeaderMap,
+    Json(req): Json<MfaEnrolmentConfirmRequest>,
+) -> axum::response::Response {
+    if let Some(response) = challenge_throttle(&state, &headers, &req.mfa_token).await {
+        return response;
+    }
+    let client = client_info(&headers);
+    match state.auth.complete_mfa_enrolment_login(&req.mfa_token, &req.code, &client).await {
+        Ok(done) => {
+            let remembered = state.auth.is_remembered(&done.tokens.refresh_token).await;
+            let extra = serde_json::json!({ "backup_codes": done.backup_codes });
+            token_response(&state, &headers, &done.tokens, remembered, Some(extra))
+        }
+        Err(e) => held_sign_in_refusal(&e),
     }
 }
 

@@ -20,4 +20,6 @@ pub use computed::*;
 pub use entity::*;
 
 // <<< CUSTOM
+// Two-factor sign-in, the pure half (RFC 6238 codes, backup codes, the sign-in decision).
+pub mod mfa;
 // END CUSTOM

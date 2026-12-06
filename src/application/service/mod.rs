@@ -78,6 +78,9 @@ pub mod workflow_action_execution_service;
 pub mod signup_policy;
 pub mod auth_throttle;
 pub mod device_trust_key_service;
+// Two-factor sign-in (TOTP): the service, and the host's policy seam.
+pub mod mfa_policy;
+pub mod mfa_service;
 
 // The write hooks of the models with `triggers:` or staged events (ADR-0034):
 // they run the compiled triggers and stage the declared events in the write's
@@ -218,7 +221,12 @@ mod auth_service;
 pub use auth_service::{
     AuthService, AuthError, RegisterInput, LoginResult, RegisterResult,
     VerifyEmailResult, UserProfile, PublicFormAccepted, RefreshTokenOwner,
-    SessionTimeoutPolicy, SESSION_TIMEOUT_POLICY,
+    SessionTimeoutPolicy, SESSION_TIMEOUT_POLICY, LoginOutcome, MfaLoginResult,
+};
+pub use mfa_policy::{MfaPolicy, MfaPolicyError, MfaRequirement, MfaSubject, OptionalMfa};
+pub use mfa_service::{
+    ClientInfo, CompletedChallenge, EnrolmentStart, IssuedChallenge, MfaError, MfaProof, MfaService,
+    MfaStatus,
 };
 pub use signup_policy::{
     SignupMode, SignupPolicyService, VerifiedInvitation, InvitationVerifier,

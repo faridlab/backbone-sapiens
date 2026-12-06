@@ -40,10 +40,10 @@ use crate::domain::entity::MFADevice;
 #[allow(non_snake_case)]
 #[async_trait]
 pub trait MFADeviceTriggers: Send + Sync {
-    /// `after_create` (mfa_device.hook.yaml:140): `trigger: update_user_mfa_status`
+    /// `after_create` (mfa_device.hook.yaml:147): `trigger: update_user_mfa_status`
     async fn after_create__update_user_mfa_status(&self, ctx: &WriteCtx, e: &MFADevice) -> ServiceResult<()>;
 
-    /// `after_update_status` (mfa_device.hook.yaml:147): `trigger: update_user_mfa_status`
+    /// `after_update_status` (mfa_device.hook.yaml:154): `trigger: update_user_mfa_status`
     async fn after_update_status__update_user_mfa_status(&self, ctx: &WriteCtx, old: &MFADevice, e: &MFADevice) -> ServiceResult<()>;
 
     /// `on_enter inactive` (mfa_device.hook.yaml:20): `send_email(mfa_device_disabled, user.email)`

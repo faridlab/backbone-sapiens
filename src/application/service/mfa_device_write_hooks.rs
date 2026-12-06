@@ -56,7 +56,7 @@ impl WriteHooks<MFADevice> for MFADeviceWriteHooks {
         let _ = &ctx;
 
         backbone_core::write_hooks::in_trigger(async {
-            // `after_create`: after_create (mfa_device.hook.yaml:140)
+            // `after_create`: after_create (mfa_device.hook.yaml:147)
             if matches!(change, Change::Created { .. }) {
                 self.triggers.after_create__update_user_mfa_status(write, subject).await?;
                 {
@@ -69,7 +69,7 @@ impl WriteHooks<MFADevice> for MFADeviceWriteHooks {
                     write.stage(event.record_for(&aggregate_id, company, write)).await?;
                 }
             }
-            // `after_update_status`: after_update status (mfa_device.hook.yaml:147)
+            // `after_update_status`: after_update status (mfa_device.hook.yaml:154)
             if matches!(change, Change::Updated { .. } | Change::Transitioned { .. }) && change.field_changed("status") {
                 self.triggers.after_update_status__update_user_mfa_status(write, change.before().unwrap_or(subject), subject).await?;
                 {
@@ -82,7 +82,7 @@ impl WriteHooks<MFADevice> for MFADeviceWriteHooks {
                     write.stage(event.record_for(&aggregate_id, company, write)).await?;
                 }
             }
-            // `after_update_last_used`: after_update last_used (mfa_device.hook.yaml:152)
+            // `after_update_last_used`: after_update last_used (mfa_device.hook.yaml:159)
             if matches!(change, Change::Updated { .. } | Change::Transitioned { .. }) && change.field_changed("last_used") {
                 tracing::info!(target: "backbone::trigger", trigger = "MFADevice.after_update_last_used", correlation_id = %write.correlation_id, log_event = "mfa.verification_success", user_id = %r::to_json(&r::field(row, "user_id")), device_id = %r::to_json(&r::field(row, "id")));
             }

@@ -54,7 +54,6 @@ fn services(pool: &PgPool) -> Arc<WorkflowServices> {
         impersonation_session: Arc::new(svc::build_impersonation_session_service(Arc::new(
             repo::ImpersonationSessionRepository::new(pool.clone()),
         ))),
-        mfa_device: Arc::new(svc::build_mfa_device_service(Arc::new(repo::MFADeviceRepository::new(pool.clone())))),
         temporary_permission: Arc::new(svc::build_temporary_permission_service(Arc::new(
             repo::TemporaryPermissionRepository::new(pool.clone()),
         ))),
@@ -94,6 +93,7 @@ fn runtime_of(pool: &PgPool, workflows: Arc<WorkflowServices>) -> Arc<WorkflowRu
             svc::MFABackupCodeService::with_repository(Arc::new(repo::MFABackupCodeRepository::new(pool.clone())))
                 .with_guard(Arc::new(svc::mfa_backup_code_service::MFABackupCodeRowRules)),
         ),
+        mfa_device: Arc::new(svc::build_mfa_device_service(Arc::new(repo::MFADeviceRepository::new(pool.clone())))),
         effective_permission_cache: Arc::new(
             svc::EffectivePermissionCacheService::with_repository(Arc::new(repo::EffectivePermissionCacheRepository::new(pool.clone())))
                 .with_guard(Arc::new(svc::effective_permission_cache_service::EffectivePermissionCacheRowRules)),
@@ -106,7 +106,6 @@ fn clone_shallow(s: &WorkflowServices) -> WorkflowServices {
         anonymization_record: s.anonymization_record.clone(),
         data_export: s.data_export.clone(),
         impersonation_session: s.impersonation_session.clone(),
-        mfa_device: s.mfa_device.clone(),
         temporary_permission: s.temporary_permission.clone(),
         user: s.user.clone(),
     }

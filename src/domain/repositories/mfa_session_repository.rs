@@ -9,7 +9,7 @@ use async_trait::async_trait;
 use anyhow::Result;
 use uuid::Uuid;
 
-use crate::domain::entity::{MFASession, DeviceTrustStatus, MFASessionStatus, MFAVerificationMethod, MfaTrustLevel, NetworkQuality, PrimaryAuthMethod};
+use crate::domain::entity::{MFASession, DeviceTrustStatus, MFAChallengePurpose, MFASessionStatus, MFAVerificationMethod, MfaTrustLevel, NetworkQuality, PrimaryAuthMethod};
 
 /// Pagination parameters for list queries
 #[derive(Debug, Clone, Default)]
@@ -46,6 +46,8 @@ pub struct MFASessionPaginatedResult {
 pub struct MFASessionFilter {
     pub user_id: Option<Uuid>,
     pub device_id: Option<Uuid>,
+    pub challenge_purpose: Option<MFAChallengePurpose>,
+    pub remember_me: Option<bool>,
     pub session_token: Option<String>,
     pub session_hash: Option<String>,
     pub primary_authentication_method: Option<PrimaryAuthMethod>,
@@ -74,7 +76,7 @@ pub struct MFASessionFilter {
 impl MFASessionFilter {
     /// Check if any filter is set
     pub fn has_filters(&self) -> bool {
-        self.user_id.is_some() || self.device_id.is_some() || self.session_token.is_some() || self.session_hash.is_some() || self.primary_authentication_method.is_some() || self.mfa_required.is_some() || self.trust_level.is_some() || self.adaptive_authentication_triggered.is_some() || self.location_anomaly.is_some() || self.time_anomaly.is_some() || self.verification_method.is_some() || self.verification_success.is_some() || self.device_trust_status.is_some() || self.is_terminated.is_some() || self.termination_reason.is_some() || self.ip_address.is_some() || self.user_agent.is_some() || self.device_fingerprint.is_some() || self.country.is_some() || self.region.is_some() || self.city.is_some() || self.auto_renew_enabled.is_some() || self.network_quality.is_some() || self.audit_log_required.is_some() || self.status.is_some()
+        self.user_id.is_some() || self.device_id.is_some() || self.challenge_purpose.is_some() || self.remember_me.is_some() || self.session_token.is_some() || self.session_hash.is_some() || self.primary_authentication_method.is_some() || self.mfa_required.is_some() || self.trust_level.is_some() || self.adaptive_authentication_triggered.is_some() || self.location_anomaly.is_some() || self.time_anomaly.is_some() || self.verification_method.is_some() || self.verification_success.is_some() || self.device_trust_status.is_some() || self.is_terminated.is_some() || self.termination_reason.is_some() || self.ip_address.is_some() || self.user_agent.is_some() || self.device_fingerprint.is_some() || self.country.is_some() || self.region.is_some() || self.city.is_some() || self.auto_renew_enabled.is_some() || self.network_quality.is_some() || self.audit_log_required.is_some() || self.status.is_some()
     }
 }
 

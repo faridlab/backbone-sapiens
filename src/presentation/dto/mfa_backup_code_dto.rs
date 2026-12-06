@@ -39,8 +39,6 @@ pub struct CreateMFABackupCodeDto {
     #[serde(alias = "batch_id")]
     pub batch_id: Uuid,
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
-    pub code: String,
-    #[cfg_attr(feature = "openapi", schema(example = "example"))]
     #[serde(alias = "code_hash")]
     pub code_hash: String,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
@@ -188,8 +186,6 @@ pub struct UpdateMFABackupCodeDto {
     #[cfg_attr(feature = "openapi", schema(example = "550e8400-e29b-41d4-a716-446655440000"))]
     #[serde(alias = "batch_id")]
     pub batch_id: Uuid,
-    #[cfg_attr(feature = "openapi", schema(example = "example"))]
-    pub code: String,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(alias = "code_index")]
     pub code_index: i32,
@@ -306,9 +302,6 @@ pub struct PatchMFABackupCodeDto {
     #[cfg_attr(feature = "openapi", schema(example = "550e8400-e29b-41d4-a716-446655440000"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "batch_id")]
     pub batch_id: Option<Uuid>,
-    #[cfg_attr(feature = "openapi", schema(example = "example"))]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub code: Option<String>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "code_index")]
     pub code_index: Option<i32>,
@@ -409,7 +402,7 @@ pub struct PatchMFABackupCodeDto {
 impl PatchMFABackupCodeDto {
     /// Check if any field is set
     pub fn has_changes(&self) -> bool {
-        self.user_id.is_some() || self.device_id.is_some() || self.batch_id.is_some() || self.code.is_some() || self.code_index.is_some() || self.generated_at.is_some() || self.generated_by.is_some() || self.generation_method.is_some() || self.generation_ip.is_some() || self.algorithm_version.is_some() || self.used_at.is_some() || self.used_ip.is_some() || self.used_user_agent.is_some() || self.session_id.is_some() || self.verification_attempt.is_some() || self.time_since_generation.is_some() || self.usage_risk_score.is_some() || self.is_consumed.is_some() || self.consumption_attempts.is_some() || self.successful_verification.is_some() || self.is_revoked.is_some() || self.revoked_at.is_some() || self.revoked_by.is_some() || self.revocation_reason.is_some() || self.compromised.is_some() || self.compromised_detected_at.is_some() || self.compromise_detection_method.is_some() || self.expires_at.is_some() || self.created_with_expiry.is_some() || self.grace_period_hours.is_some() || self.auto_renew_enabled.is_some() || self.renewal_reminder_sent.is_some() || self.last_access_before_expiry.is_some() || self.creation_notification_sent.is_some() || self.expiry_warning_sent.is_some() || self.usage_notification_sent.is_some() || self.security_alert_sent.is_some() || self.last_notification_at.is_some() || self.gdpr_compliant.is_some() || self.audit_log_required.is_some() || self.data_retention_days.is_some()
+        self.user_id.is_some() || self.device_id.is_some() || self.batch_id.is_some() || self.code_index.is_some() || self.generated_at.is_some() || self.generated_by.is_some() || self.generation_method.is_some() || self.generation_ip.is_some() || self.algorithm_version.is_some() || self.used_at.is_some() || self.used_ip.is_some() || self.used_user_agent.is_some() || self.session_id.is_some() || self.verification_attempt.is_some() || self.time_since_generation.is_some() || self.usage_risk_score.is_some() || self.is_consumed.is_some() || self.consumption_attempts.is_some() || self.successful_verification.is_some() || self.is_revoked.is_some() || self.revoked_at.is_some() || self.revoked_by.is_some() || self.revocation_reason.is_some() || self.compromised.is_some() || self.compromised_detected_at.is_some() || self.compromise_detection_method.is_some() || self.expires_at.is_some() || self.created_with_expiry.is_some() || self.grace_period_hours.is_some() || self.auto_renew_enabled.is_some() || self.renewal_reminder_sent.is_some() || self.last_access_before_expiry.is_some() || self.creation_notification_sent.is_some() || self.expiry_warning_sent.is_some() || self.usage_notification_sent.is_some() || self.security_alert_sent.is_some() || self.last_notification_at.is_some() || self.gdpr_compliant.is_some() || self.audit_log_required.is_some() || self.data_retention_days.is_some()
     }
 }
 
@@ -432,8 +425,6 @@ pub struct MFABackupCodeResponseDto {
     pub device_id: Option<Uuid>,
     #[cfg_attr(feature = "openapi", schema(example = "550e8400-e29b-41d4-a716-446655440000"))]
     pub batch_id: Uuid,
-    #[cfg_attr(feature = "openapi", schema(example = "example"))]
-    pub code: String,
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
     pub code_hash: String,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
@@ -568,7 +559,6 @@ impl From<MFABackupCode> for MFABackupCodeResponseDto {
             user_id: entity.user_id,
             device_id: entity.device_id,
             batch_id: entity.batch_id,
-            code: entity.code,
             code_hash: entity.code_hash,
             code_index: entity.code_index,
             generated_at: entity.generated_at,
@@ -632,7 +622,6 @@ impl From<CreateMFABackupCodeDto> for MFABackupCode {
             user_id: dto.user_id,
             device_id: dto.device_id,
             batch_id: dto.batch_id,
-            code: dto.code,
             code_hash: dto.code_hash,
             code_index: dto.code_index,
             generated_at: dto.generated_at,
@@ -683,7 +672,6 @@ impl From<&MFABackupCode> for MFABackupCodeResponseDto {
             user_id: entity.user_id.clone(),
             device_id: entity.device_id.clone(),
             batch_id: entity.batch_id.clone(),
-            code: entity.code.clone(),
             code_hash: entity.code_hash.clone(),
             code_index: entity.code_index.clone(),
             generated_at: entity.generated_at.clone(),
@@ -738,7 +726,6 @@ impl backbone_core::ApplyUpdateDto<UpdateMFABackupCodeDto> for MFABackupCode {
         self.user_id = dto.user_id;
         self.device_id = dto.device_id;
         self.batch_id = dto.batch_id;
-        self.code = dto.code;
         self.code_index = dto.code_index;
         self.generated_at = dto.generated_at;
         self.generated_by = dto.generated_by;

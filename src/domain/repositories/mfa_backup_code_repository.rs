@@ -47,7 +47,6 @@ pub struct MFABackupCodeFilter {
     pub user_id: Option<Uuid>,
     pub device_id: Option<Uuid>,
     pub batch_id: Option<Uuid>,
-    pub code: Option<String>,
     pub code_hash: Option<String>,
     pub generated_by: Option<Uuid>,
     pub generation_method: Option<GenerationMethod>,
@@ -77,7 +76,7 @@ pub struct MFABackupCodeFilter {
 impl MFABackupCodeFilter {
     /// Check if any filter is set
     pub fn has_filters(&self) -> bool {
-        self.user_id.is_some() || self.device_id.is_some() || self.batch_id.is_some() || self.code.is_some() || self.code_hash.is_some() || self.generated_by.is_some() || self.generation_method.is_some() || self.generation_ip.is_some() || self.algorithm_version.is_some() || self.used_ip.is_some() || self.used_user_agent.is_some() || self.session_id.is_some() || self.is_consumed.is_some() || self.successful_verification.is_some() || self.is_revoked.is_some() || self.revoked_by.is_some() || self.revocation_reason.is_some() || self.compromised.is_some() || self.compromise_detection_method.is_some() || self.created_with_expiry.is_some() || self.auto_renew_enabled.is_some() || self.renewal_reminder_sent.is_some() || self.creation_notification_sent.is_some() || self.expiry_warning_sent.is_some() || self.usage_notification_sent.is_some() || self.security_alert_sent.is_some() || self.gdpr_compliant.is_some() || self.audit_log_required.is_some()
+        self.user_id.is_some() || self.device_id.is_some() || self.batch_id.is_some() || self.code_hash.is_some() || self.generated_by.is_some() || self.generation_method.is_some() || self.generation_ip.is_some() || self.algorithm_version.is_some() || self.used_ip.is_some() || self.used_user_agent.is_some() || self.session_id.is_some() || self.is_consumed.is_some() || self.successful_verification.is_some() || self.is_revoked.is_some() || self.revoked_by.is_some() || self.revocation_reason.is_some() || self.compromised.is_some() || self.compromise_detection_method.is_some() || self.created_with_expiry.is_some() || self.auto_renew_enabled.is_some() || self.renewal_reminder_sent.is_some() || self.creation_notification_sent.is_some() || self.expiry_warning_sent.is_some() || self.usage_notification_sent.is_some() || self.security_alert_sent.is_some() || self.gdpr_compliant.is_some() || self.audit_log_required.is_some()
     }
 }
 

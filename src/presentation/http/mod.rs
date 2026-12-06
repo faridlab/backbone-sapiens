@@ -76,6 +76,9 @@ pub mod public_auth_routes;
 // the generated CRUD router for this entity must never be mounted — the table
 // has no org column and its only fence is `user_id`.
 pub mod notification_inbox;
+// The signed-in person's two-factor settings (enrol, verify, backup codes,
+// turn off). Exported only: the host mounts it behind its authentication.
+pub mod mfa_routes;
 // The credential tables' generic routes: kept off routes() and mounted only by a
 // host that asks for them, behind their permissions.
 pub mod credential_routes;
@@ -148,4 +151,5 @@ pub use notification_inbox::{
 };
 // <<< CUSTOM: Gated public auth router export (mounting is a host decision)
 pub use public_auth_routes::{create_public_auth_routes, PublicAuthState};
+pub use mfa_routes::{create_mfa_routes, MfaRoutesState};
 // END CUSTOM

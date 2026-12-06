@@ -1327,19 +1327,6 @@ impl DeclaredEvent for ImpersonationEnded {
 
 /// Declared in `_module.config.yaml`; staged by hand code.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct MFASetupCompletedEvent {
-    pub user_id: uuid::Uuid,
-    pub backup_codes: Vec<String>,
-}
-
-impl DeclaredEvent for MFASetupCompletedEvent {
-    const NAME: &'static str = "MFASetupCompletedEvent";
-    const VERSION: i32 = 1;
-    const AGGREGATE: &'static str = "";
-}
-
-/// Declared in `_module.config.yaml`; staged by hand code.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AccountDeletedEvent {
     pub user_id: uuid::Uuid,
     pub reason: Option<String>,

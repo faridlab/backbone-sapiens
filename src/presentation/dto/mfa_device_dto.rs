@@ -114,6 +114,8 @@ pub struct CreateMFADeviceDto {
     pub locked_until: Option<DateTime<Utc>>,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "lock_reason")]
     pub lock_reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none", alias = "totp_last_used_step")]
+    pub totp_last_used_step: Option<i64>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     #[serde(default, alias = "risk_score")]
     pub risk_score: i32,
@@ -413,6 +415,7 @@ pub struct MFADeviceResponseDto {
     pub locked_at: Option<DateTime<Utc>>,
     pub locked_until: Option<DateTime<Utc>>,
     pub lock_reason: Option<String>,
+    pub totp_last_used_step: Option<i64>,
     #[cfg_attr(feature = "openapi", schema(example = 42))]
     pub risk_score: i32,
     pub status: MFADeviceStatus,
@@ -523,6 +526,7 @@ impl From<MFADevice> for MFADeviceResponseDto {
             locked_at: entity.locked_at,
             locked_until: entity.locked_until,
             lock_reason: entity.lock_reason,
+            totp_last_used_step: entity.totp_last_used_step,
             risk_score: entity.risk_score,
             status: entity.status,
             backup_codes_data: entity.backup_codes_data,
@@ -583,6 +587,7 @@ impl From<CreateMFADeviceDto> for MFADevice {
             locked_at: dto.locked_at,
             locked_until: dto.locked_until,
             lock_reason: dto.lock_reason,
+            totp_last_used_step: dto.totp_last_used_step,
             risk_score: dto.risk_score,
             status: MFADeviceStatus::Active,
             backup_codes_data: dto.backup_codes_data,
@@ -630,6 +635,7 @@ impl From<&MFADevice> for MFADeviceResponseDto {
             locked_at: entity.locked_at.clone(),
             locked_until: entity.locked_until.clone(),
             lock_reason: entity.lock_reason.clone(),
+            totp_last_used_step: entity.totp_last_used_step.clone(),
             risk_score: entity.risk_score.clone(),
             status: entity.status.clone(),
             backup_codes_data: entity.backup_codes_data.clone(),

@@ -54,7 +54,6 @@ pub struct MFABackupCode {
     pub user_id: Uuid,
     pub device_id: Option<Uuid>,
     pub batch_id: Uuid,
-    pub code: String,
     pub code_hash: String,
     pub code_index: i32,
     pub generated_at: DateTime<Utc>,
@@ -105,13 +104,12 @@ impl MFABackupCode {
     }
 
     /// Create a new MFABackupCode with required fields
-    pub fn new(user_id: Uuid, batch_id: Uuid, code: String, code_hash: String, code_index: i32, generated_at: DateTime<Utc>, generation_method: GenerationMethod, generation_ip: String, algorithm_version: String, is_consumed: bool, consumption_attempts: i32, successful_verification: bool, is_revoked: bool, compromised: bool, expires_at: DateTime<Utc>, created_with_expiry: bool, grace_period_hours: i32, auto_renew_enabled: bool, renewal_reminder_sent: bool, creation_notification_sent: bool, expiry_warning_sent: bool, usage_notification_sent: bool, security_alert_sent: bool, gdpr_compliant: bool, audit_log_required: bool, data_retention_days: i32) -> Self {
+    pub fn new(user_id: Uuid, batch_id: Uuid, code_hash: String, code_index: i32, generated_at: DateTime<Utc>, generation_method: GenerationMethod, generation_ip: String, algorithm_version: String, is_consumed: bool, consumption_attempts: i32, successful_verification: bool, is_revoked: bool, compromised: bool, expires_at: DateTime<Utc>, created_with_expiry: bool, grace_period_hours: i32, auto_renew_enabled: bool, renewal_reminder_sent: bool, creation_notification_sent: bool, expiry_warning_sent: bool, usage_notification_sent: bool, security_alert_sent: bool, gdpr_compliant: bool, audit_log_required: bool, data_retention_days: i32) -> Self {
         Self {
             id: Uuid::new_v4(),
             user_id,
             device_id: None,
             batch_id,
-            code,
             code_hash,
             code_index,
             generated_at,
@@ -322,9 +320,6 @@ impl MFABackupCode {
                 "batch_id" => {
                     if let Ok(v) = serde_json::from_value(value) { self.batch_id = v; }
                 }
-                "code" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.code = v; }
-                }
                 "code_hash" => {
                     if let Ok(v) = serde_json::from_value(value) { self.code_hash = v; }
                 }
@@ -522,7 +517,7 @@ impl backbone_orm::EntityRepoMeta for MFABackupCode {
         &["generation_ip", "algorithm_version"]
     }
     fn secret_fields() -> &'static [&'static str] {
-        &["code", "codeHash"]
+        &["codeHash"]
     }
     fn relation_secret_fields(relation: &str) -> &'static [&'static str] {
         match relation {
@@ -547,7 +542,6 @@ pub struct MFABackupCodeBuilder {
     user_id: Option<Uuid>,
     device_id: Option<Uuid>,
     batch_id: Option<Uuid>,
-    code: Option<String>,
     code_hash: Option<String>,
     code_index: Option<i32>,
     generated_at: Option<DateTime<Utc>>,
@@ -604,12 +598,6 @@ impl MFABackupCodeBuilder {
     /// Set the batch_id field (required)
     pub fn batch_id(mut self, value: Uuid) -> Self {
         self.batch_id = Some(value);
-        self
-    }
-
-    /// Set the code field (required)
-    pub fn code(mut self, value: String) -> Self {
-        self.code = Some(value);
         self
     }
 
@@ -847,7 +835,6 @@ impl MFABackupCodeBuilder {
     pub fn build(self) -> Result<MFABackupCode, String> {
         let user_id = self.user_id.ok_or_else(|| "user_id is required".to_string())?;
         let batch_id = self.batch_id.ok_or_else(|| "batch_id is required".to_string())?;
-        let code = self.code.ok_or_else(|| "code is required".to_string())?;
         let code_hash = self.code_hash.ok_or_else(|| "code_hash is required".to_string())?;
         let code_index = self.code_index.ok_or_else(|| "code_index is required".to_string())?;
         let generation_ip = self.generation_ip.ok_or_else(|| "generation_ip is required".to_string())?;
@@ -858,7 +845,6 @@ impl MFABackupCodeBuilder {
             user_id,
             device_id: self.device_id,
             batch_id,
-            code,
             code_hash,
             code_index,
             generated_at: self.generated_at.unwrap_or_default(),

@@ -9,7 +9,6 @@
 --     user_id,
 --     device_id,
 --     batch_id,
---     code,
 --     code_hash,
 --     code_index,
 --     generated_at,
