@@ -9,6 +9,11 @@
 //!
 //! The sign-in steps a held sign-in completes (`/login/mfa`, ...) live on the
 //! gated public auth router, since their caller has no tokens yet.
+//!
+//! Every route that checks a code or a backup code is throttled per user and
+//! per client address on the module's durable throttle (rule MFA-11): a backup
+//! code check runs up to ten argon2 verifications, and the device lockout does
+//! not cover backup codes.
 
 use std::sync::Arc;
 
@@ -18,26 +23,64 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use backbone_auth::middleware::AuthContext;
+use chrono::TimeDelta;
 use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::application::service::auth_throttle::{
+    AuthThrottleService, ThrottleDecision, ThrottleLimit,
+};
 use crate::application::service::mfa_service::{MfaError, MfaProof, MfaService};
 use crate::domain::mfa::BackupCode;
 use crate::presentation::http::public_auth_routes::client_info;
+
+/// Code checks one user may make across the self-service routes per window.
+const CODE_CHECK_USER_LIMIT: ThrottleLimit =
+    ThrottleLimit::identity_const(10, TimeDelta::minutes(15));
+/// Code checks one client address may make across the self-service routes per
+/// window, whatever user it signs in as.
+const CODE_CHECK_IP_LIMIT: ThrottleLimit = ThrottleLimit::ip_const(60, TimeDelta::minutes(15));
+/// Prefix of this router's bucket subjects, so its counts never share a bucket
+/// with the sign-in forms' (an email address or a bare client address).
+const CODE_CHECK_BUCKET: &str = "mfa-self-service";
 
 /// What the two-factor routes act through.
 #[derive(Clone)]
 pub struct MfaRoutesState {
     mfa: Arc<MfaService>,
+    throttle: Arc<AuthThrottleService>,
 }
 
 impl MfaRoutesState {
     /// The routes over `mfa` (share the module's `mfa_service`, so the issuer
-    /// it names matches the sign-in's).
+    /// it names matches the sign-in's), throttled on `throttle` (the module's
+    /// `auth_throttle_service`).
     #[must_use]
-    pub fn new(mfa: Arc<MfaService>) -> Self {
-        Self { mfa }
+    pub fn new(mfa: Arc<MfaService>, throttle: Arc<AuthThrottleService>) -> Self {
+        Self { mfa, throttle }
+    }
+
+    /// Count one code check for `user` from the request's client address;
+    /// answers the refusal when either budget is spent. Checked before the code,
+    /// so a refused request costs no hash verification.
+    async fn code_check_refusal(&self, user: Uuid, headers: &HeaderMap) -> Option<Response> {
+        let by_user = format!("{CODE_CHECK_BUCKET}:{user}");
+        let by_ip = format!("{CODE_CHECK_BUCKET}:{}", client_info(headers).ip);
+        for (limit, subject) in [
+            (CODE_CHECK_USER_LIMIT, by_user),
+            (CODE_CHECK_IP_LIMIT, by_ip),
+        ] {
+            if self.throttle.check_and_increment(limit, &subject).await == ThrottleDecision::Refused
+            {
+                return Some(error_body(
+                    StatusCode::TOO_MANY_REQUESTS,
+                    "too many two-factor attempts; try again later",
+                    "MFA_TOO_MANY_ATTEMPTS",
+                ));
+            }
+        }
+        None
     }
 }
 
@@ -211,6 +254,9 @@ async fn confirm_enrolment(
     let Some(user) = caller(auth) else {
         return unauthenticated();
     };
+    if let Some(refused) = state.code_check_refusal(user, &headers).await {
+        return refused;
+    }
     match state
         .mfa
         .confirm_enrolment(user, &req.code, &client_info(&headers))
@@ -226,11 +272,15 @@ async fn confirm_enrolment(
 async fn verify(
     State(state): State<MfaRoutesState>,
     auth: Option<Extension<AuthContext>>,
+    headers: HeaderMap,
     Json(req): Json<CodeRequest>,
 ) -> Response {
     let Some(user) = caller(auth) else {
         return unauthenticated();
     };
+    if let Some(refused) = state.code_check_refusal(user, &headers).await {
+        return refused;
+    }
     match state.mfa.verify_code(user, &req.code).await {
         Ok(()) => Json(json!({ "verified": true })).into_response(),
         Err(e) => mfa_error_response(&e),
@@ -247,6 +297,9 @@ async fn consume_backup_code(
     let Some(user) = caller(auth) else {
         return unauthenticated();
     };
+    if let Some(refused) = state.code_check_refusal(user, &headers).await {
+        return refused;
+    }
     match state
         .mfa
         .consume_backup_code(user, &req.backup_code, &client_info(&headers))
@@ -270,6 +323,9 @@ async fn regenerate_backup_codes(
     let Some(user) = caller(auth) else {
         return unauthenticated();
     };
+    if let Some(refused) = state.code_check_refusal(user, &headers).await {
+        return refused;
+    }
     match state
         .mfa
         .regenerate_backup_codes(user, &req.code, &client_info(&headers))
@@ -290,6 +346,9 @@ async fn disable(
     let Some(user) = caller(auth) else {
         return unauthenticated();
     };
+    if let Some(refused) = state.code_check_refusal(user, &headers).await {
+        return refused;
+    }
     let Some(proof) = req.into_proof() else {
         return error_body(
             StatusCode::BAD_REQUEST,
