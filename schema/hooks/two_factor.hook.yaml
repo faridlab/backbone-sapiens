@@ -101,3 +101,12 @@ rules:
     assert: "when the host's MfaPolicy answers Required and its grace has passed, sign-in answers enrolment_required with an enrolment challenge instead of tokens; inside the grace it answers tokens and the grace's end"
     message: "Two-factor sign-in must be set up before signing in"
     error_code: MFA_ENROLMENT_REQUIRED
+
+  - id: MFA-11
+    name: self_service_code_checks_throttled
+    entity: MFABackupCode
+    when: verify
+    enforced_by: "src/presentation/http/mfa_routes.rs::code_check_refusal, src/application/service/auth_throttle.rs::check_and_increment, src/infrastructure/persistence/mfa_repository.rs::consume_backup_code"
+    assert: "the self-service routes that check a code or a backup code count each request against a per-user and a per-client-address budget before any code is checked, and refuse past either; the backup-code consume write is reached from those routes only after the budget allows it"
+    message: "Too many two-factor attempts; try again later"
+    error_code: MFA_TOO_MANY_ATTEMPTS

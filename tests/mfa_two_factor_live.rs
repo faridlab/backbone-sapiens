@@ -17,6 +17,8 @@
 //!   limited in attempts and time, and only the second step answers tokens.
 //! - MFA-10: the host's policy can require enrolment; past the grace, sign-in
 //!   answers `enrolment_required` and completes through enrolment.
+//! - MFA-11: the self-service routes that check a code or a backup code are
+//!   throttled per user and per client address, before any code is checked.
 
 use std::sync::{Arc, Once};
 
@@ -826,7 +828,7 @@ async fn mfa_9_the_routes_answer_the_two_step_sign_in() -> TestResult {
         m.auth_throttle_service.clone(),
         m.device_trust_key_service.clone(),
     ));
-    let mine = create_mfa_routes(MfaRoutesState::new(m.mfa_service.clone()));
+    let mine = self_service(m);
 
     let signed_in = mine
         .clone()
@@ -940,5 +942,152 @@ async fn mfa_10_the_login_route_answers_enrolment_required_with_403() -> TestRes
     assert_eq!(status, StatusCode::OK, "{done}");
     assert!(done["access_token"].is_string());
     assert_eq!(done["backup_codes"].as_array().map(Vec::len), Some(10));
+    Ok(())
+}
+
+/// Like [`call`], from the client address `ip`.
+async fn call_from(
+    app: Router,
+    ip: &str,
+    method: &str,
+    path: &str,
+    body: Value,
+) -> Result<(StatusCode, Value), Box<dyn std::error::Error + Send + Sync>> {
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method(method)
+                .uri(path)
+                .header("content-type", "application/json")
+                .header("x-forwarded-for", ip)
+                .body(Body::from(body.to_string()))?,
+        )
+        .await?;
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20).await?;
+    Ok((
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    ))
+}
+
+/// The self-service router over the module's services.
+fn self_service(m: &SapiensModule) -> Router {
+    create_mfa_routes(MfaRoutesState::new(
+        m.mfa_service.clone(),
+        m.auth_throttle_service.clone(),
+    ))
+}
+
+/// A well-formed backup code no user holds.
+const UNKNOWN_BACKUP_CODE: &str = "ABCDE-FGHJK";
+
+#[tokio::test]
+async fn mfa_11_self_service_code_checks_are_throttled_per_user() -> TestResult {
+    let fx = fixture().await?;
+    let (user, _) = seed_user(fx.pool()).await?;
+    let signed_in = self_service(&fx.module).layer(Extension(AuthContext::new(user.to_string())));
+
+    // Ten checks in a window are answered on their merits.
+    for attempt in 1..=10 {
+        let (status, body) = call_from(
+            signed_in.clone(),
+            &format!("10.9.2.{attempt}"),
+            "POST",
+            "/mfa/backup-codes/consume",
+            json!({ "backup_code": UNKNOWN_BACKUP_CODE }),
+        )
+        .await?;
+        assert_eq!(
+            (status, body["code"].as_str()),
+            (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                Some("MFA_BACKUP_CODE_INVALID")
+            ),
+            "attempt {attempt}"
+        );
+    }
+    // The eleventh is refused before any code is checked, from any address and on
+    // every route that checks a code: the budget is the user's.
+    for (path, body) in [
+        (
+            "/mfa/backup-codes/consume",
+            json!({ "backup_code": UNKNOWN_BACKUP_CODE }),
+        ),
+        ("/mfa/verify", json!({ "code": "123456" })),
+        (
+            "/mfa/disable",
+            json!({ "backup_code": UNKNOWN_BACKUP_CODE }),
+        ),
+        ("/mfa/backup-codes/regenerate", json!({ "code": "123456" })),
+        ("/mfa/enrolment/confirm", json!({ "code": "123456" })),
+    ] {
+        let (status, answer) = call_from(signed_in.clone(), "10.9.3.1", "POST", path, body).await?;
+        assert_eq!(
+            (status, answer["code"].as_str()),
+            (StatusCode::TOO_MANY_REQUESTS, Some("MFA_TOO_MANY_ATTEMPTS")),
+            "{path}: {answer}"
+        );
+    }
+
+    // Another user is not held by this one's budget.
+    let (other, _) = seed_user(fx.pool()).await?;
+    let theirs = self_service(&fx.module).layer(Extension(AuthContext::new(other.to_string())));
+    let (status, _) = call_from(
+        theirs,
+        "10.9.3.2",
+        "POST",
+        "/mfa/backup-codes/consume",
+        json!({ "backup_code": UNKNOWN_BACKUP_CODE }),
+    )
+    .await?;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    Ok(())
+}
+
+#[tokio::test]
+async fn mfa_11_self_service_code_checks_are_throttled_per_client_address() -> TestResult {
+    let fx = fixture().await?;
+    // Sixty checks from one address in a window are answered; seven users making
+    // nine each (each under their own budget) pass sixty, so the address is refused.
+    let mut refused = 0;
+    let mut answered = 0;
+    for _ in 0..7 {
+        let (user, _) = seed_user(fx.pool()).await?;
+        let signed_in =
+            self_service(&fx.module).layer(Extension(AuthContext::new(user.to_string())));
+        for _ in 0..9 {
+            let (status, body) = call_from(
+                signed_in.clone(),
+                "10.9.4.1",
+                "POST",
+                "/mfa/backup-codes/consume",
+                json!({ "backup_code": UNKNOWN_BACKUP_CODE }),
+            )
+            .await?;
+            match status {
+                StatusCode::UNPROCESSABLE_ENTITY => answered += 1,
+                StatusCode::TOO_MANY_REQUESTS => {
+                    assert_eq!(body["code"], json!("MFA_TOO_MANY_ATTEMPTS"));
+                    refused += 1;
+                }
+                other => panic!("unexpected {other}: {body}"),
+            }
+        }
+    }
+    assert_eq!((answered, refused), (60, 3));
+
+    // Another address is not held by this one's budget.
+    let (user, _) = seed_user(fx.pool()).await?;
+    let signed_in = self_service(&fx.module).layer(Extension(AuthContext::new(user.to_string())));
+    let (status, _) = call_from(
+        signed_in,
+        "10.9.4.2",
+        "POST",
+        "/mfa/backup-codes/consume",
+        json!({ "backup_code": UNKNOWN_BACKUP_CODE }),
+    )
+    .await?;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     Ok(())
 }
