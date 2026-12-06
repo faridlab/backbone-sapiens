@@ -434,6 +434,77 @@ use uuid::Uuid;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
+/// Reading the audit timestamps of a `metadata` column.
+///
+/// The module writes them as RFC 3339 (`2026-12-06T10:00:00Z`), but a row an operator touched in
+/// SQL often carries Postgres's own text form instead (`jsonb_set(metadata, '{deleted_at}',
+/// to_jsonb(now()::text))` stores `2026-12-06 17:00:00.123456+07`, whose offset has no minutes).
+/// Refusing that form made every read of the row fail to decode, so a restore or a trash listing
+/// answered 500. Both forms are read; anything else is still a decode error.
+mod audit_timestamp {
+    use chrono::{DateTime, Utc};
+    use serde::{Deserialize, Deserializer};
+
+    /// Postgres's text forms of a `timestamptz`, with a space or a `T`, with or without fractional
+    /// seconds, and an offset with or without minutes (`%#z`).
+    const POSTGRES_FORMATS: [&str; 2] = ["%Y-%m-%d %H:%M:%S%.f%#z", "%Y-%m-%dT%H:%M:%S%.f%#z"];
+
+    pub(super) fn deserialize<'de, D>(deserializer: D) -> Result<Option<DateTime<Utc>>, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let Some(text) = Option::<String>::deserialize(deserializer)? else {
+            return Ok(None);
+        };
+        parse(&text).map(Some).map_err(serde::de::Error::custom)
+    }
+
+    pub(super) fn parse(text: &str) -> Result<DateTime<Utc>, String> {
+        if let Ok(at) = DateTime::parse_from_rfc3339(text) {
+            return Ok(at.with_timezone(&Utc));
+        }
+        POSTGRES_FORMATS
+            .iter()
+            .find_map(|format| DateTime::parse_from_str(text, format).ok())
+            .map(|at| at.with_timezone(&Utc))
+            .ok_or_else(|| format!("`{text}` is not an RFC 3339 or Postgres timestamp"))
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::parse;
+
+        #[test]
+        fn reads_rfc_3339_and_the_postgres_text_forms_as_the_same_instant() {
+            let rfc = parse("2026-12-06T10:00:00.5Z").expect("RFC 3339");
+            assert_eq!(parse("2026-12-06 17:00:00.5+07").expect("short offset"), rfc);
+            assert_eq!(parse("2026-12-06 17:00:00.5+07:00").expect("long offset"), rfc);
+            assert_eq!(parse("2026-12-06T17:00:00.5+07").expect("T, short offset"), rfc);
+            assert_eq!(
+                parse("2026-12-06 10:00:00+00").expect("no fraction"),
+                parse("2026-12-06T10:00:00Z").expect("RFC 3339")
+            );
+        }
+
+        #[test]
+        fn refuses_what_is_not_a_timestamp() {
+            assert!(parse("yesterday").is_err());
+            assert!(parse("2026-12-06").is_err());
+        }
+
+        #[test]
+        fn a_metadata_column_written_in_sql_decodes() {
+            let metadata: super::super::AuditMetadata = serde_json::from_value(serde_json::json!({
+                "created_at": "2026-12-06T10:00:00Z",
+                "deleted_at": "2026-12-06 17:00:00.170139+07"
+            }))
+            .expect("a metadata column with a Postgres-text deleted_at decodes");
+            assert!(metadata.deleted_at.is_some());
+            assert!(metadata.updated_at.is_none());
+        }
+    }
+}
+
 /// Audit metadata stored as JSONB in the database
 ///
 /// This struct consolidates audit fields (timestamps and actors) into a single
@@ -442,15 +513,15 @@ use utoipa::ToSchema;
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct AuditMetadata {
     /// Timestamp when the record was created
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "audit_timestamp::deserialize")]
     pub created_at: Option<DateTime<Utc>>,
 
     /// Timestamp when the record was last updated
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "audit_timestamp::deserialize")]
     pub updated_at: Option<DateTime<Utc>>,
 
     /// Timestamp when the record was soft-deleted
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "audit_timestamp::deserialize")]
     pub deleted_at: Option<DateTime<Utc>>,
 
     /// User ID who created the record
