@@ -278,7 +278,8 @@ impl SapiensModule {
     ///
     /// Returns an Axum Router with all 12 Backbone CRUD endpoints per entity.
     ///
-    /// The credential tables are left out; see [`credential_routes`](Self::credential_routes).
+    /// The credential and two-factor tables are left out; see
+    /// [`credential_routes`](Self::credential_routes).
     pub fn routes(&self) -> Router {
         use presentation::http::{
             create_analytics_event_routes,
@@ -295,8 +296,6 @@ impl SapiensModule {
             create_email_verification_token_routes,
             create_impersonation_session_routes,
             create_ldap_directory_routes,
-            create_mfa_backup_code_routes,
-            create_mfa_session_routes,
             create_notification_log_routes,
             create_notification_preference_routes,
             create_organization_permission_routes,
@@ -350,13 +349,14 @@ impl SapiensModule {
             .merge(create_email_verification_token_routes(self.email_verification_token_service.clone()))
             .merge(create_impersonation_session_routes(self.impersonation_session_service.clone()))
             .merge(create_ldap_directory_routes(self.ldap_directory_service.clone()))
-            .merge(create_mfa_backup_code_routes(self.mfa_backup_code_service.clone()))
-            .merge(create_mfa_session_routes(self.mfa_session_service.clone()))
             // The credential tables (sessions, user_permissions, mfa_devices,
-            // o_auth_providers, user_o_auth_links) are not mounted here: a row
-            // written in one of them signs in as, or takes over, its user. A host
-            // that administers them mounts `credential_routes()`, whose every
-            // route requires the entity's own permission.
+            // o_auth_providers, user_o_auth_links) and the two-factor tables
+            // (mfa_backup_codes, mfa_sessions) are not mounted here: a row
+            // written in one of them signs in as, or takes over, its user, and
+            // a backup code marked unused again or a forged challenge defeats
+            // the second factor. A host that administers them mounts
+            // `credential_routes()`, whose every route requires the entity's own
+            // permission and which serves the two-factor tables read-only.
             // Notification and notification_template CRUD routes are owned by
             // the backbone-notification module (/notifications,
             // /notification_templates). Registering them here as well would

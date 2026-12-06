@@ -7,9 +7,21 @@
 //! authentication layer, where every route requires the entity's own permission
 //! (`session:read`, `mfa_device:create`, ...); the module-wide `sapiens:<action>` grant does not
 //! reach them.
+//!
+//! The two-factor tables `mfa_backup_codes` and `mfa_sessions` are kept off the default router
+//! too: a write there could mark a used backup code unused again or forge a sign-in challenge.
+//! Only the two-factor service writes them. [`SapiensModule::credential_routes`] serves them
+//! read-only (for support and audit), on `mfa_backup_code:read` and `mfa_session:read` alone.
 
 use axum::Router;
+use backbone_core::http::{BackboneCrudHandler, CrudPermissions};
 
+use crate::application::service::{MFABackupCodeService, MFASessionService};
+use crate::domain::entity::{MFABackupCode, MFASession};
+use crate::presentation::dto::{
+    CreateMFABackupCodeDto, CreateMFASessionDto, MFABackupCodeResponseDto, MFASessionResponseDto,
+    UpdateMFABackupCodeDto, UpdateMFASessionDto,
+};
 use crate::presentation::http::{
     create_mfa_device_routes, create_o_auth_provider_routes, create_session_routes,
     create_user_o_auth_link_routes, create_user_permission_routes,
@@ -25,13 +37,42 @@ pub const CREDENTIAL_BASES: [&str; 5] = [
     "/user_o_auth_links",
 ];
 
+/// The base paths of the two-factor tables, which [`SapiensModule::routes`] does not mount.
+/// [`SapiensModule::credential_routes`] serves them read-only.
+pub const TWO_FACTOR_BASES: [&str; 2] = ["/mfa_backup_codes", "/mfa_sessions"];
+
 impl SapiensModule {
     /// The generic CRUD routes of the credential tables ([`CREDENTIAL_BASES`]), for a host that
     /// administers them. Not part of [`routes`](Self::routes): mount it explicitly, behind the
     /// authentication layer. A request without an authenticated caller answers 401, and one whose
     /// caller lacks the entity's permission (for example `session:read`) answers 403.
+    ///
+    /// The two-factor tables ([`TWO_FACTOR_BASES`]) are served read-only, on `mfa_backup_code:read`
+    /// and `mfa_session:read`: no route here writes them.
     pub fn credential_routes(&self) -> Router {
         Router::new()
+            .merge(BackboneCrudHandler::<
+                MFABackupCodeService,
+                MFABackupCode,
+                CreateMFABackupCodeDto,
+                UpdateMFABackupCodeDto,
+                MFABackupCodeResponseDto,
+            >::read_routes_guarded(
+                self.mfa_backup_code_service.clone(),
+                TWO_FACTOR_BASES[0],
+                CrudPermissions::new("mfa_backup_code"),
+            ))
+            .merge(BackboneCrudHandler::<
+                MFASessionService,
+                MFASession,
+                CreateMFASessionDto,
+                UpdateMFASessionDto,
+                MFASessionResponseDto,
+            >::read_routes_guarded(
+                self.mfa_session_service.clone(),
+                TWO_FACTOR_BASES[1],
+                CrudPermissions::new("mfa_session"),
+            ))
             .merge(create_session_routes(self.session_service.clone()))
             .merge(create_user_permission_routes(
                 self.user_permission_service.clone(),
@@ -167,6 +208,94 @@ mod tests {
                     send(&router, method.clone(), base, Some(broad.clone())).await,
                     StatusCode::FORBIDDEN,
                     "{method} {base} with only the module-wide grant"
+                );
+            }
+        }
+    }
+
+    /// A caller holding every grant the two-factor tables' generic routes could ask for.
+    fn all_powerful() -> AuthContext {
+        let mut caller = AuthContext::new(Uuid::new_v4().to_string());
+        caller.permissions = ["sapiens", "mfa_backup_code", "mfa_session"]
+            .iter()
+            .flat_map(|scope| {
+                ["read", "create", "update", "delete"]
+                    .iter()
+                    .map(move |action| format!("{scope}:{action}"))
+            })
+            .collect();
+        caller
+    }
+
+    fn row_path(base: &str) -> String {
+        format!("{base}/{}", Uuid::new_v4())
+    }
+
+    #[tokio::test]
+    async fn the_default_router_serves_no_two_factor_table_even_to_a_full_grant() {
+        let router = module().routes();
+        let caller = all_powerful();
+        for base in TWO_FACTOR_BASES {
+            let row = row_path(base);
+            let cases = [
+                (Method::GET, base.to_string()),
+                (Method::POST, base.to_string()),
+                (Method::GET, row.clone()),
+                (Method::PUT, row.clone()),
+                (Method::PATCH, row.clone()),
+                (Method::DELETE, row.clone()),
+                (Method::POST, format!("{row}/restore")),
+            ];
+            for (method, path) in cases {
+                assert_eq!(
+                    send(&router, method.clone(), &path, Some(caller.clone())).await,
+                    StatusCode::NOT_FOUND,
+                    "{method} {path} must not be mounted by routes()"
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn the_credential_router_reads_the_two_factor_tables_on_their_own_permission_only() {
+        let router = module().credential_routes();
+        let mut broad = AuthContext::new(Uuid::new_v4().to_string());
+        broad.permissions = vec!["sapiens:read".into()];
+        for base in TWO_FACTOR_BASES {
+            assert_eq!(
+                anonymous(&router, Method::GET, base).await,
+                StatusCode::UNAUTHORIZED,
+                "anonymous GET {base}"
+            );
+            assert_eq!(
+                send(&router, Method::GET, base, Some(broad.clone())).await,
+                StatusCode::FORBIDDEN,
+                "GET {base} with only the module-wide grant"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn the_credential_router_offers_no_write_on_the_two_factor_tables() {
+        let router = module().credential_routes();
+        let caller = all_powerful();
+        for base in TWO_FACTOR_BASES {
+            let row = row_path(base);
+            let cases = [
+                (Method::POST, base.to_string()),
+                (Method::POST, format!("{base}/bulk")),
+                (Method::POST, format!("{base}/upsert")),
+                (Method::PUT, row.clone()),
+                (Method::PATCH, row.clone()),
+                (Method::DELETE, row.clone()),
+                (Method::POST, format!("{row}/restore")),
+                (Method::DELETE, format!("{base}/empty")),
+            ];
+            for (method, path) in cases {
+                let status = send(&router, method.clone(), &path, Some(caller.clone())).await;
+                assert!(
+                    status == StatusCode::NOT_FOUND || status == StatusCode::METHOD_NOT_ALLOWED,
+                    "{method} {path} answered {status}; the two-factor tables are read-only here"
                 );
             }
         }
