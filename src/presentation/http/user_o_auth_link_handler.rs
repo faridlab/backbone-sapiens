@@ -111,6 +111,14 @@ pub mod user_o_auth_link_errors {
 // Route Configuration
 // =============================================================================
 
+/// The permissions of the `UserOAuthLink` generic routes: `user_o_auth_link:<action>` only. The module-wide
+/// `sapiens:<action>` spelling is deliberately not accepted, because these rows are credentials
+/// (a session row signs in as its user) and a broad grant must never reach them.
+#[must_use]
+pub fn user_o_auth_link_permissions() -> backbone_core::http::CrudPermissions {
+    backbone_core::http::CrudPermissions::new("user_o_auth_link")
+}
+
 /// Create Axum router with all 16 Backbone endpoints for UserOAuthLink.
 ///
 /// # Routes
@@ -140,21 +148,23 @@ pub mod user_o_auth_link_errors {
 /// let router = create_user_o_auth_link_routes(service);
 /// ```
 pub fn create_user_o_auth_link_routes(service: Arc<UserOAuthLinkService>) -> Router {
-    BackboneCrudHandler::<UserOAuthLinkService, UserOAuthLink, CreateUserOAuthLinkDto, UpdateUserOAuthLinkDto, UserOAuthLinkResponseDto>::routes(
+    BackboneCrudHandler::<UserOAuthLinkService, UserOAuthLink, CreateUserOAuthLinkDto, UpdateUserOAuthLinkDto, UserOAuthLinkResponseDto>::routes_guarded(
         service,
         "/user_o_auth_links",
+        user_o_auth_link_permissions(),
     )
 }
 
 /// Create Axum router with only the read (GET) endpoints for UserOAuthLink.
 ///
-/// Safe for public, unauthenticated exposure (e.g., reference data).
+/// Each route requires the entity's `read` permission, so it needs an authenticated caller.
 /// Mutations must be served separately via `create_user_o_auth_link_write_routes`,
 /// typically wrapped in an auth middleware layer.
 pub fn create_user_o_auth_link_read_routes(service: Arc<UserOAuthLinkService>) -> Router {
-    BackboneCrudHandler::<UserOAuthLinkService, UserOAuthLink, CreateUserOAuthLinkDto, UpdateUserOAuthLinkDto, UserOAuthLinkResponseDto>::read_routes(
+    BackboneCrudHandler::<UserOAuthLinkService, UserOAuthLink, CreateUserOAuthLinkDto, UpdateUserOAuthLinkDto, UserOAuthLinkResponseDto>::read_routes_guarded(
         service,
         "/user_o_auth_links",
+        user_o_auth_link_permissions(),
     )
 }
 
@@ -163,9 +173,10 @@ pub fn create_user_o_auth_link_read_routes(service: Arc<UserOAuthLinkService>) -
 /// These routes must NOT be publicly exposed. Wrap them with an auth
 /// middleware before nesting into the application router.
 pub fn create_user_o_auth_link_write_routes(service: Arc<UserOAuthLinkService>) -> Router {
-    BackboneCrudHandler::<UserOAuthLinkService, UserOAuthLink, CreateUserOAuthLinkDto, UpdateUserOAuthLinkDto, UserOAuthLinkResponseDto>::write_routes(
+    BackboneCrudHandler::<UserOAuthLinkService, UserOAuthLink, CreateUserOAuthLinkDto, UpdateUserOAuthLinkDto, UserOAuthLinkResponseDto>::write_routes_guarded(
         service,
         "/user_o_auth_links",
+        user_o_auth_link_permissions(),
     )
 }
 

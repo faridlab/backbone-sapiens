@@ -76,6 +76,9 @@ pub mod public_auth_routes;
 // the generated CRUD router for this entity must never be mounted — the table
 // has no org column and its only fence is `user_id`.
 pub mod notification_inbox;
+// The credential tables' generic routes: kept off routes() and mounted only by a
+// host that asks for them, behind their permissions.
+pub mod credential_routes;
 // END CUSTOM
 
 // Re-exports

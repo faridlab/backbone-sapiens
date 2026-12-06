@@ -103,6 +103,14 @@ pub mod session_errors {
 // Route Configuration
 // =============================================================================
 
+/// The permissions of the `Session` generic routes: `session:<action>` only. The module-wide
+/// `sapiens:<action>` spelling is deliberately not accepted, because these rows are credentials
+/// (a session row signs in as its user) and a broad grant must never reach them.
+#[must_use]
+pub fn session_permissions() -> backbone_core::http::CrudPermissions {
+    backbone_core::http::CrudPermissions::new("session")
+}
+
 /// Create Axum router with all 16 Backbone endpoints for Session.
 ///
 /// # Routes
@@ -132,21 +140,23 @@ pub mod session_errors {
 /// let router = create_session_routes(service);
 /// ```
 pub fn create_session_routes(service: Arc<SessionService>) -> Router {
-    BackboneCrudHandler::<SessionService, Session, CreateSessionDto, UpdateSessionDto, SessionResponseDto>::routes(
+    BackboneCrudHandler::<SessionService, Session, CreateSessionDto, UpdateSessionDto, SessionResponseDto>::routes_guarded(
         service,
         "/sessions",
+        session_permissions(),
     )
 }
 
 /// Create Axum router with only the read (GET) endpoints for Session.
 ///
-/// Safe for public, unauthenticated exposure (e.g., reference data).
+/// Each route requires the entity's `read` permission, so it needs an authenticated caller.
 /// Mutations must be served separately via `create_session_write_routes`,
 /// typically wrapped in an auth middleware layer.
 pub fn create_session_read_routes(service: Arc<SessionService>) -> Router {
-    BackboneCrudHandler::<SessionService, Session, CreateSessionDto, UpdateSessionDto, SessionResponseDto>::read_routes(
+    BackboneCrudHandler::<SessionService, Session, CreateSessionDto, UpdateSessionDto, SessionResponseDto>::read_routes_guarded(
         service,
         "/sessions",
+        session_permissions(),
     )
 }
 
@@ -155,9 +165,10 @@ pub fn create_session_read_routes(service: Arc<SessionService>) -> Router {
 /// These routes must NOT be publicly exposed. Wrap them with an auth
 /// middleware before nesting into the application router.
 pub fn create_session_write_routes(service: Arc<SessionService>) -> Router {
-    BackboneCrudHandler::<SessionService, Session, CreateSessionDto, UpdateSessionDto, SessionResponseDto>::write_routes(
+    BackboneCrudHandler::<SessionService, Session, CreateSessionDto, UpdateSessionDto, SessionResponseDto>::write_routes_guarded(
         service,
         "/sessions",
+        session_permissions(),
     )
 }
 
