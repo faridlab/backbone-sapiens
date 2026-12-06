@@ -33,7 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `POST /mfa/enrolment`, `/mfa/enrolment/confirm`, `/mfa/verify`, `/mfa/backup-codes/consume`,
     `/mfa/backup-codes/regenerate`, `/mfa/disable`), for the host to mount behind authentication.
   - `SapiensModuleBuilder::with_mfa_issuer`: the name authenticator apps show.
-  - Rules `MFA-1` to `MFA-10` in `schema/hooks/two_factor.hook.yaml`, each with a stable error
+  - Rules `MFA-1` to `MFA-11` in `schema/hooks/two_factor.hook.yaml`, each with a stable error
     code; `single_active_totp` and `max_devices` are now enforced (the rule ratchet's unenforced
     count goes from 45 to 43).
 
@@ -48,6 +48,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   secret is not a sealed seed (they could never verify a code).
 - `MFASetupCompletedEvent`, which would have carried the backup codes in plain text on the outbox,
   is removed with the `MFASetup` workflow.
+- `SapiensModule::routes()` no longer mounts the generic CRUD routes of `mfa_backup_codes` and
+  `mfa_sessions`. They were guarded only by `mfa_backup_code:*` / `mfa_session:*` or the
+  module-wide `sapiens:*` grant, so an administrator could mark a used backup code unused again
+  or write a sign-in challenge. Those paths now answer 404 on the default router; only the
+  two-factor service writes the tables. `credential_routes()` serves them read-only, on
+  `mfa_backup_code:read` and `mfa_session:read` alone (`TWO_FACTOR_BASES` lists the paths).
+- The self-service routes that check a code or a backup code (`/mfa/enrolment/confirm`,
+  `/mfa/verify`, `/mfa/backup-codes/consume`, `/mfa/backup-codes/regenerate`, `/mfa/disable`) are
+  throttled on the module's durable throttle: 10 checks per user and 60 per client address in 15
+  minutes, shared across the five routes and counted before any code is checked. Past either
+  budget they answer `429 {code: "MFA_TOO_MANY_ATTEMPTS"}` (rule `MFA-11`). A backup code check
+  runs up to ten argon2 verifications, and the device lockout does not cover backup codes.
 
 ### Removed
 
@@ -61,6 +73,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`LoginOutcome::tokens()` gives the old value when there is no second step). A host that calls
   it must handle the challenge: the compile error is deliberate, so no host signs an enrolled user
   in on the password alone.
+- `MfaRoutesState::new` takes the module's `auth_throttle_service` as a second argument, so the
+  self-service routes cannot be mounted unthrottled.
 - `mfa_sessions.device_id` may be null (an enrolment challenge has no device yet); new columns
   `challenge_purpose` and `remember_me`. `mfa_backup_codes.code_hash` holds up to 255 characters.
 
@@ -70,7 +84,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   enrolment and code checks fail closed.
 - Run the migrations `20261013090030_add_declared_checks_882414c4` and
   `20261206120000_mfa_totp_two_factor`.
-- Adapt every call of `AuthService::login` to `LoginOutcome`, and mount `create_mfa_routes`.
+- Adapt every call of `AuthService::login` to `LoginOutcome`, and mount
+  `create_mfa_routes(MfaRoutesState::new(module.mfa_service.clone(), module.auth_throttle_service.clone()))`
+  behind authentication.
+- A host that served `/mfa_backup_codes` or `/mfa_sessions` through `routes()` mounts
+  `credential_routes()` behind its authentication layer for read access, and grants
+  `mfa_backup_code:read` / `mfa_session:read` to the roles that need it.
 
 ## [0.18.0] - 2026-12-06
 

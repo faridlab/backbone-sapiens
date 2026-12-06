@@ -57,6 +57,12 @@ challenge (unknown, expired, used, out of attempts) answers
 The user is always the one in the verified `AuthContext`; without it every
 route answers 401.
 
+The routes that check a code or a backup code (`/mfa/enrolment/confirm`,
+`/mfa/verify`, `/mfa/backup-codes/consume`, `/mfa/backup-codes/regenerate`,
+`/mfa/disable`) share one budget: 10 checks per user and 60 per client address
+in 15 minutes, counted before the code is checked. Past it they answer
+`429 {code: "MFA_TOO_MANY_ATTEMPTS"}` (rule `MFA-11`).
+
 | Route | Body | Answer |
 |---|---|---|
 | `GET /mfa` | | `{enrolled, enrolment_pending, backup_codes_remaining}` |
@@ -77,9 +83,18 @@ Refusals answer `{error, code}`:
 | `MFA_CODE_REPLAYED` | 422 | already used |
 | `MFA_BACKUP_CODE_INVALID` | 422 | malformed, unknown, used or revoked |
 | `MFA_DEVICE_LOCKED` | 429 | too many refused codes; wait or use a backup code |
+| `MFA_TOO_MANY_ATTEMPTS` | 429 | too many code checks from this user or address; wait |
 | `MFA_NOT_ENROLLED`, `MULTIPLE_TOTP_DEVICES`, `MFA_NO_PENDING_ENROLMENT`, `MAX_DEVICES_EXCEEDED`, `DUPLICATE_DEVICE_NAME` | 409 | the state does not allow it |
 | `MFA_CHALLENGE_INVALID` | 401 | the sign-in step is dead; sign in again |
 | `MFA_SECRET_STORE_UNAVAILABLE` | 503 | `CREDENTIAL_MASTER_KEY` missing or wrong |
+
+### The two-factor tables
+
+`SapiensModule::routes()` does not mount the generic routes of
+`mfa_backup_codes` or `mfa_sessions`: only the two-factor service writes them.
+`SapiensModule::credential_routes()` serves them read-only, on
+`mfa_backup_code:read` and `mfa_session:read` (the module-wide `sapiens:read`
+does not reach them).
 
 ## Service API
 
@@ -130,7 +145,7 @@ To adopt:
    itself (a login bridge): forward `mfa_token` to the client, and call
    `complete_mfa_login` / the enrolment calls from the bridge's own second-step
    routes, or mount the gated public router's `/login/mfa*` routes.
-4. Mount `create_mfa_routes(MfaRoutesState::new(module.mfa_service.clone()))`
+4. Mount `create_mfa_routes(MfaRoutesState::new(module.mfa_service.clone(), module.auth_throttle_service.clone()))`
    behind the host's authentication layer.
 5. Clients: a `/login` answer with `mfa_required` shows the code step; a 403
    with `MFA_ENROLMENT_REQUIRED` shows enrolment (QR from `otpauth_url`, then
