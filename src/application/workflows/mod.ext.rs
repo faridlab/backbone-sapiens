@@ -28,6 +28,9 @@ pub struct WorkflowRuntime {
     pub permission: Arc<crate::application::service::PermissionService>,
     pub security_event: Arc<crate::application::service::SecurityEventService>,
     pub mfa_backup_code: Arc<crate::application::service::MFABackupCodeService>,
+    /// The account-deletion flow soft-deletes a user's devices; no workflow
+    /// writes devices as an entity step, so they are not in `WorkflowServices`.
+    pub mfa_device: Arc<crate::application::service::MFADeviceService>,
     pub effective_permission_cache: Arc<crate::application::service::EffectivePermissionCacheService>,
 }
 
@@ -99,7 +102,6 @@ pub fn build_background_tasks_with_runtime(
             services.clone(),
             Arc::new(ImpersonationRequestActionsImpl::new(runtime.clone())),
         )),
-        Arc::new(MFASetupWorkflow::new(services.clone(), Arc::new(MFASetupActionsImpl::new(runtime.clone())))),
         Arc::new(PasswordResetWorkflow::new(services.clone(), Arc::new(PasswordResetActionsImpl))),
         Arc::new(SecurityEventResponseWorkflow::new(
             services.clone(),
@@ -197,7 +199,6 @@ impl WorkflowServices {
             anonymization_record: self.anonymization_record.clone(),
             data_export: self.data_export.clone(),
             impersonation_session: self.impersonation_session.clone(),
-            mfa_device: self.mfa_device.clone(),
             temporary_permission: self.temporary_permission.clone(),
             user: self.user.clone(),
         }

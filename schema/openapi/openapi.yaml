@@ -25666,7 +25666,6 @@ components:
         - id
         - user_id
         - batch_id
-        - code
         - code_hash
         - code_index
         - generated_at
@@ -25705,12 +25704,9 @@ components:
         batch_id:
           type: string
           format: uuid
-        code:
-          type: string
-          maxLength: 10
         code_hash:
           type: string
-          maxLength: 64
+          maxLength: 255
         code_index:
           type: integer
           format: int32
@@ -25851,7 +25847,6 @@ components:
       required:
         - user_id
         - batch_id
-        - code
         - code_hash
         - code_index
         - generation_ip
@@ -25867,12 +25862,9 @@ components:
         batch_id:
           type: string
           format: uuid
-        code:
-          type: string
-          maxLength: 10
         code_hash:
           type: string
-          maxLength: 64
+          maxLength: 255
         code_index:
           type: integer
           format: int32
@@ -25998,7 +25990,6 @@ components:
       required:
         - user_id
         - batch_id
-        - code
         - code_index
         - generated_at
         - generation_method
@@ -26032,9 +26023,6 @@ components:
         batch_id:
           type: string
           format: uuid
-        code:
-          type: string
-          maxLength: 10
         code_index:
           type: integer
           format: int32
@@ -26168,9 +26156,6 @@ components:
         batch_id:
           type: string
           format: uuid
-        code:
-          type: string
-          maxLength: 10
         code_index:
           type: integer
           format: int32
@@ -26447,6 +26432,10 @@ components:
           nullable: true
           type: string
           maxLength: 500
+        totp_last_used_step:
+          nullable: true
+          type: integer
+          format: int64
         risk_score:
           type: integer
           format: int32
@@ -26600,6 +26589,10 @@ components:
           nullable: true
           type: string
           maxLength: 500
+        totp_last_used_step:
+          nullable: true
+          type: integer
+          format: int64
         risk_score:
           type: integer
           format: int32
@@ -26910,7 +26903,8 @@ components:
       required:
         - id
         - user_id
-        - device_id
+        - challenge_purpose
+        - remember_me
         - session_token
         - session_hash
         - primary_authentication_method
@@ -26948,8 +26942,13 @@ components:
           type: string
           format: uuid
         device_id:
+          nullable: true
           type: string
           format: uuid
+        challenge_purpose:
+          type: string
+        remember_me:
+          type: boolean
         session_token:
           type: string
           maxLength: 128
@@ -27125,7 +27124,6 @@ components:
       type: object
       required:
         - user_id
-        - device_id
         - session_token
         - session_hash
         - primary_authentication_method
@@ -27140,8 +27138,13 @@ components:
           type: string
           format: uuid
         device_id:
+          nullable: true
           type: string
           format: uuid
+        challenge_purpose:
+          type: string
+        remember_me:
+          type: boolean
         session_token:
           type: string
           maxLength: 128
@@ -27302,7 +27305,6 @@ components:
       type: object
       required:
         - user_id
-        - device_id
         - primary_authentication_method
         - mfa_required
         - risk_score
@@ -27334,6 +27336,7 @@ components:
           type: string
           format: uuid
         device_id:
+          nullable: true
           type: string
           format: uuid
         primary_authentication_method:
@@ -27493,6 +27496,7 @@ components:
           type: string
           format: uuid
         device_id:
+          nullable: true
           type: string
           format: uuid
         primary_authentication_method:

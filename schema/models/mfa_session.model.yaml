@@ -17,9 +17,19 @@ models:
         description: "User undergoing MFA verification"
 
       device_id:
-        type: uuid
-        attributes: ["@foreign_key(MFADevice.id)", "@required"]
-        description: "MFA device used for this session"
+        type: uuid?
+        attributes: ["@foreign_key(MFADevice.id)"]
+        description: "MFA device used for this session; empty for an enrolment challenge, whose user has no device yet"
+
+      challenge_purpose:
+        type: MFAChallengePurpose
+        attributes: ["@default(sign_in)", "@immutable"]
+        description: "What the challenge completes: a sign-in with an enrolled device, or the enrolment a policy requires before sign-in"
+
+      remember_me:
+        type: bool
+        attributes: ["@default(false)", "@immutable"]
+        description: "The keep-me-signed-in choice of the sign-in this challenge holds, applied when the challenge completes"
 
       # Session tokens
       session_token:
@@ -352,6 +362,14 @@ enums:
       - name: unknown
         default: true
         description: "Unknown network quality"
+
+  - name: MFAChallengePurpose
+    variants:
+      - name: sign_in
+        default: true
+        description: "The second step of a sign-in by a user with an enrolled device"
+      - name: enrolment
+        description: "A sign-in held until the user enrols a device, as the host's policy requires"
 
   - name: MFASessionStatus
     variants:

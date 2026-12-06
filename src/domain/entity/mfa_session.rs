@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
 
+use super::MFAChallengePurpose;
 use super::PrimaryAuthMethod;
 use super::MfaTrustLevel;
 use super::MFAVerificationMethod;
@@ -56,7 +57,9 @@ impl std::ops::Deref for MFASessionId {
 pub struct MFASession {
     pub id: Uuid,
     pub user_id: Uuid,
-    pub device_id: Uuid,
+    pub device_id: Option<Uuid>,
+    pub challenge_purpose: MFAChallengePurpose,
+    pub remember_me: bool,
     pub session_token: String,
     pub session_hash: String,
     pub primary_authentication_method: PrimaryAuthMethod,
@@ -114,11 +117,13 @@ impl MFASession {
     }
 
     /// Create a new MFASession with required fields
-    pub fn new(user_id: Uuid, device_id: Uuid, session_token: String, session_hash: String, primary_authentication_method: PrimaryAuthMethod, mfa_required: bool, risk_score: i32, trust_level: MfaTrustLevel, adaptive_authentication_triggered: bool, additional_factors_required: i32, location_anomaly: bool, time_anomaly: bool, verification_method: MFAVerificationMethod, verification_initiated_at: DateTime<Utc>, verification_attempts: i32, max_attempts_allowed: i32, device_trust_status: DeviceTrustStatus, is_terminated: bool, ip_address: String, expires_at: DateTime<Utc>, max_duration_minutes: i32, idle_timeout_minutes: i32, auto_renew_enabled: bool, last_activity_at: DateTime<Utc>, extension_count: i32, initiation_time_ms: i32, network_quality: NetworkQuality, audit_log_required: bool, data_retention_hours: i32, status: MFASessionStatus) -> Self {
+    pub fn new(user_id: Uuid, challenge_purpose: MFAChallengePurpose, remember_me: bool, session_token: String, session_hash: String, primary_authentication_method: PrimaryAuthMethod, mfa_required: bool, risk_score: i32, trust_level: MfaTrustLevel, adaptive_authentication_triggered: bool, additional_factors_required: i32, location_anomaly: bool, time_anomaly: bool, verification_method: MFAVerificationMethod, verification_initiated_at: DateTime<Utc>, verification_attempts: i32, max_attempts_allowed: i32, device_trust_status: DeviceTrustStatus, is_terminated: bool, ip_address: String, expires_at: DateTime<Utc>, max_duration_minutes: i32, idle_timeout_minutes: i32, auto_renew_enabled: bool, last_activity_at: DateTime<Utc>, extension_count: i32, initiation_time_ms: i32, network_quality: NetworkQuality, audit_log_required: bool, data_retention_hours: i32, status: MFASessionStatus) -> Self {
         Self {
             id: Uuid::new_v4(),
             user_id,
-            device_id,
+            device_id: None,
+            challenge_purpose,
+            remember_me,
             session_token,
             session_hash,
             primary_authentication_method,
@@ -227,6 +232,12 @@ impl MFASession {
     // ==========================================================
     // Fluent Setters (with_* for optional fields)
     // ==========================================================
+
+    /// Set the device_id field (chainable)
+    pub fn with_device_id(mut self, value: Uuid) -> Self {
+        self.device_id = Some(value);
+        self
+    }
 
     /// Set the mfa_enforced_at field (chainable)
     pub fn with_mfa_enforced_at(mut self, value: DateTime<Utc>) -> Self {
@@ -343,6 +354,12 @@ impl MFASession {
                 }
                 "device_id" => {
                     if let Ok(v) = serde_json::from_value(value) { self.device_id = v; }
+                }
+                "challenge_purpose" => {
+                    if let Ok(v) = serde_json::from_value(value) { self.challenge_purpose = v; }
+                }
+                "remember_me" => {
+                    if let Ok(v) = serde_json::from_value(value) { self.remember_me = v; }
                 }
                 "session_token" => {
                     if let Ok(v) = serde_json::from_value(value) { self.session_token = v; }
@@ -500,7 +517,7 @@ impl super::Entity for MFASession {
 
 impl backbone_core::PersistentEntity for MFASession {
     fn write_protected_fields() -> &'static [&'static str] {
-        &["session_token", "session_hash"]
+        &["challenge_purpose", "remember_me", "session_token", "session_hash"]
     }
     fn references() -> &'static [backbone_core::Reference] {
         const REFERENCES: &[backbone_core::Reference] = &[
@@ -543,6 +560,7 @@ impl backbone_orm::EntityRepoMeta for MFASession {
         m.insert("id".to_string(), "uuid".to_string());
         m.insert("user_id".to_string(), "uuid".to_string());
         m.insert("device_id".to_string(), "uuid".to_string());
+        m.insert("challenge_purpose".to_string(), "mfa_challenge_purpose".to_string());
         m.insert("primary_authentication_method".to_string(), "primary_auth_method".to_string());
         m.insert("trust_level".to_string(), "mfa_trust_level".to_string());
         m.insert("verification_method".to_string(), "mfa_verification_method".to_string());
@@ -583,6 +601,8 @@ impl backbone_orm::EntityRepoMeta for MFASession {
 pub struct MFASessionBuilder {
     user_id: Option<Uuid>,
     device_id: Option<Uuid>,
+    challenge_purpose: Option<MFAChallengePurpose>,
+    remember_me: Option<bool>,
     session_token: Option<String>,
     session_hash: Option<String>,
     primary_authentication_method: Option<PrimaryAuthMethod>,
@@ -637,9 +657,21 @@ impl MFASessionBuilder {
         self
     }
 
-    /// Set the device_id field (required)
+    /// Set the device_id field (optional)
     pub fn device_id(mut self, value: Uuid) -> Self {
         self.device_id = Some(value);
+        self
+    }
+
+    /// Set the challenge_purpose field (default: `MFAChallengePurpose::default()`)
+    pub fn challenge_purpose(mut self, value: MFAChallengePurpose) -> Self {
+        self.challenge_purpose = Some(value);
+        self
+    }
+
+    /// Set the remember_me field (default: `false`)
+    pub fn remember_me(mut self, value: bool) -> Self {
+        self.remember_me = Some(value);
         self
     }
 
@@ -918,7 +950,6 @@ impl MFASessionBuilder {
     /// Returns Err if any required field without a default is missing.
     pub fn build(self) -> Result<MFASession, String> {
         let user_id = self.user_id.ok_or_else(|| "user_id is required".to_string())?;
-        let device_id = self.device_id.ok_or_else(|| "device_id is required".to_string())?;
         let session_token = self.session_token.ok_or_else(|| "session_token is required".to_string())?;
         let session_hash = self.session_hash.ok_or_else(|| "session_hash is required".to_string())?;
         let primary_authentication_method = self.primary_authentication_method.ok_or_else(|| "primary_authentication_method is required".to_string())?;
@@ -932,7 +963,9 @@ impl MFASessionBuilder {
         Ok(MFASession {
             id: Uuid::new_v4(),
             user_id,
-            device_id,
+            device_id: self.device_id,
+            challenge_purpose: self.challenge_purpose.unwrap_or_default(),
+            remember_me: self.remember_me.unwrap_or(false),
             session_token,
             session_hash,
             primary_authentication_method,

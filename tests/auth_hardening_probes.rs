@@ -48,7 +48,7 @@ use uuid::Uuid;
 use backbone_sapiens::application::service::signup_policy::{
     InvitationVerifier, SignupMode, SignupPolicyService, VerifiedInvitation,
 };
-use backbone_sapiens::application::service::{AuthService, RegisterInput};
+use backbone_sapiens::application::service::{AuthService, ClientInfo, RegisterInput};
 use backbone_sapiens::application::service::{
     AuthThrottleService, DeviceTrustKeyService, SCOPE_MFA_STEP_UP,
 };
@@ -451,8 +451,8 @@ async fn password_change_revokes_other_sessions_and_device_keys() {
     let (user_id, email) = verified_user(&pool, &auth, "rev1").await;
 
     // two devices log in; one of them also trusts the device
-    let dev_a = auth.login(&email, "Passw0rd-long", false).await.expect("login A");
-    let dev_b = auth.login(&email, "Passw0rd-long", false).await.expect("login B");
+    let dev_a = auth.login(&email, "Passw0rd-long", false, &ClientInfo::unknown()).await.expect("login A").tokens().expect("no second step: the user has no authenticator");
+    let dev_b = auth.login(&email, "Passw0rd-long", false, &ClientInfo::unknown()).await.expect("login B").tokens().expect("no second step: the user has no authenticator");
     let trusted = keys
         .issue(user_id, Some("fp-probe"), SCOPE_MFA_STEP_UP, chrono::TimeDelta::days(365), Some("10.0.0.1"), "probe")
         .await
@@ -533,7 +533,7 @@ async fn password_reset_revokes_device_keys() {
         "password reset revokes trusted-device keys"
     );
     // and the account logs in with the NEW password
-    auth.login(&email, "ResetPassw0rd-3", false)
+    auth.login(&email, "ResetPassw0rd-3", false, &ClientInfo::unknown())
         .await
         .expect("login after reset");
 }
@@ -545,7 +545,7 @@ async fn bearer_rotation_keeps_independent_credential() {
     let keys = DeviceTrustKeyService::new(pool.clone());
 
     let (user_id, email) = verified_user(&pool, &auth, "rot1").await;
-    let session = auth.login(&email, "Passw0rd-long", false).await.expect("login");
+    let session = auth.login(&email, "Passw0rd-long", false, &ClientInfo::unknown()).await.expect("login").tokens().expect("no second step: the user has no authenticator");
     let trusted = keys
         .issue(user_id, None, SCOPE_MFA_STEP_UP, chrono::TimeDelta::minutes(10), None, "probe")
         .await
@@ -583,7 +583,7 @@ async fn idle_timeout_posture_refuses_and_revokes() {
     let auth = auth_service(&pool).await;
 
     let (user_id, email) = verified_user(&pool, &auth, "tmo1").await;
-    let session = auth.login(&email, "Passw0rd-long", false).await.expect("login");
+    let session = auth.login(&email, "Passw0rd-long", false, &ClientInfo::unknown()).await.expect("login").tokens().expect("no second step: the user has no authenticator");
 
     // Age the session PAST the declared idle window but keep it absolutely
     // unexpired: only the idle posture can refuse it.
@@ -993,7 +993,7 @@ async fn refresh_replay_revokes_the_family() {
     let auth = auth_service(&pool).await;
     let (_, email) = verified_user(&pool, &auth, "rot2").await;
 
-    let login = auth.login(&email, "Passw0rd-long", false).await.expect("login");
+    let login = auth.login(&email, "Passw0rd-long", false, &ClientInfo::unknown()).await.expect("login").tokens().expect("no second step: the user has no authenticator");
     let first = login.refresh_token.clone();
     let rotated = auth.refresh_token(&first).await.expect("first rotation");
     let second = rotated.refresh_token.clone();

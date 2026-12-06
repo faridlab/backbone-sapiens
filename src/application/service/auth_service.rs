@@ -14,7 +14,10 @@ use sqlx::PgPool;
 use tracing::{error, info, warn};
 use uuid::Uuid;
 
+use crate::application::service::mfa_policy::{MfaPolicy, MfaSubject, OptionalMfa};
+use crate::application::service::mfa_service::{ClientInfo, EnrolmentStart, IssuedChallenge, MfaError, MfaProof, MfaService};
 use crate::domain::entity::{UserDomainEvent, UserStatus};
+use crate::domain::mfa::{next_step, SignInStep};
 use crate::infrastructure::auth::crypto;
 use crate::infrastructure::auth::email::AuthEmailService;
 use crate::infrastructure::auth::jwt::JwtService;
@@ -32,6 +35,48 @@ pub struct LoginResult {
     pub access_token: String,
     pub refresh_token: String,
     pub expires_in: i64,
+}
+
+/// What a password sign-in leads to.
+///
+/// A user with an enrolled authenticator never gets tokens from the password
+/// alone: the sign-in is held behind a short-lived single-use challenge
+/// ([`AuthService::complete_mfa_login`]). A user the host's policy requires to
+/// enrol, past their grace period, is held until they enrol
+/// ([`AuthService::complete_mfa_enrolment_login`]).
+pub enum LoginOutcome {
+    /// Signed in. `mfa_enrolment_due` is the end of a running grace period
+    /// for a user who must enrol, so the client can ask them to.
+    Tokens {
+        /// The session's tokens.
+        tokens: LoginResult,
+        /// When a required enrolment stops being optional.
+        mfa_enrolment_due: Option<chrono::DateTime<Utc>>,
+    },
+    /// The password is right; a code (or backup code) is needed next.
+    MfaRequired(IssuedChallenge),
+    /// The password is right; the user must enrol an authenticator first.
+    MfaEnrolmentRequired(IssuedChallenge),
+}
+
+impl LoginOutcome {
+    /// The tokens, when the sign-in completed without a second step.
+    #[must_use]
+    pub fn tokens(self) -> Option<LoginResult> {
+        match self {
+            Self::Tokens { tokens, .. } => Some(tokens),
+            Self::MfaRequired(_) | Self::MfaEnrolmentRequired(_) => None,
+        }
+    }
+}
+
+/// A sign-in completed by enrolling an authenticator: the tokens, and the
+/// backup codes, shown this once.
+pub struct MfaLoginResult {
+    /// The session's tokens.
+    pub tokens: LoginResult,
+    /// The ten backup codes, in their canonical ten-character form.
+    pub backup_codes: Vec<String>,
 }
 
 /// Result of a successful registration.
@@ -137,6 +182,10 @@ pub enum AuthError {
 
     #[error("{0}")]
     Conflict(String),
+
+    /// A two-factor refusal (its [`MfaError::code`] is the stable code).
+    #[error(transparent)]
+    Mfa(#[from] MfaError),
 
     #[error(transparent)]
     Internal(#[from] anyhow::Error),
@@ -305,6 +354,11 @@ pub struct AuthService {
     /// When `None`, in-process publishes are silently dropped (the outbox row is
     /// still staged — the relay delivers it).
     domain_event_bus: Option<Arc<UserDomainEventBus>>,
+    /// Two-factor sign-in. Always present: built over the same pool by
+    /// default, so no `AuthService` can sign in an enrolled user on a password.
+    mfa: Arc<MfaService>,
+    /// Who must enrol; [`OptionalMfa`] unless the host sets one.
+    mfa_policy: Arc<dyn MfaPolicy>,
 }
 
 impl AuthService {
@@ -317,6 +371,7 @@ impl AuthService {
         email: Arc<AuthEmailService>,
         db_pool: PgPool,
     ) -> Self {
+        let mfa = Arc::new(MfaService::new(db_pool.clone()));
         Self {
             user_repo,
             session_repo,
@@ -326,7 +381,30 @@ impl AuthService {
             email,
             db_pool,
             domain_event_bus: None,
+            mfa,
+            mfa_policy: Arc::new(OptionalMfa),
         }
+    }
+
+    /// Use `mfa` for two-factor (to share one configured service, issuer
+    /// included, with the enrolment routes).
+    #[must_use]
+    pub fn with_mfa_service(mut self, mfa: Arc<MfaService>) -> Self {
+        self.mfa = mfa;
+        self
+    }
+
+    /// Set the host's two-factor policy (who must enrol, and by when).
+    #[must_use]
+    pub fn with_mfa_policy(mut self, policy: Arc<dyn MfaPolicy>) -> Self {
+        self.mfa_policy = policy;
+        self
+    }
+
+    /// The two-factor service this `AuthService` signs in with.
+    #[must_use]
+    pub fn mfa(&self) -> &Arc<MfaService> {
+        &self.mfa
     }
 
     /// Attach the typed in-process user-event bus (builder style, additive).
@@ -346,12 +424,19 @@ impl AuthService {
 
     // ── Login ───────────────────────────────────────────────────────────────
 
+    /// Sign in with a password. Answers the tokens, or the challenge a second
+    /// step (or a required enrolment) completes; see [`LoginOutcome`].
+    ///
+    /// # Errors
+    /// [`AuthError::InvalidCredentials`] and the account refusals; a policy
+    /// that cannot decide fails the sign-in closed.
     pub async fn login(
         &self,
         email: &str,
         password: &str,
         remember_me: bool,
-    ) -> Result<LoginResult, AuthError> {
+        client: &ClientInfo,
+    ) -> Result<LoginOutcome, AuthError> {
         let user = match self
             .user_repo
             .find_by_email_for_auth(email)
@@ -405,9 +490,104 @@ impl AuthService {
             return Err(AuthError::AccountInactive(user.status.to_string()));
         }
 
+        // The second factor: an enrolled user is always challenged; a user
+        // the host's policy requires to enrol is held once the grace ends.
+        let enrolled = self.mfa.is_enrolled(user.id).await?;
+        let requirement = if enrolled {
+            crate::domain::mfa::MfaRequirement::Optional
+        } else {
+            let roles = self.user_repo.lookup_user_roles(user.id).await;
+            let subject = MfaSubject { user_id: user.id, email: &user.email, roles: &roles };
+            self.mfa_policy
+                .requirement(&subject)
+                .await
+                .map_err(|e| AuthError::Internal(anyhow::anyhow!(e)))?
+        };
+        match next_step(enrolled, requirement, Utc::now()) {
+            SignInStep::SecondFactor => {
+                let challenge = self.mfa.open_sign_in_challenge(user.id, remember_me, client).await?;
+                info!("User {} passed the password step; a second factor is required", user.id);
+                Ok(LoginOutcome::MfaRequired(challenge))
+            }
+            SignInStep::Enrolment => {
+                let challenge = self.mfa.open_enrolment_challenge(user.id, remember_me, client).await?;
+                info!("User {} passed the password step; two-factor enrolment is required", user.id);
+                Ok(LoginOutcome::MfaEnrolmentRequired(challenge))
+            }
+            SignInStep::Tokens { enrolment_due } => {
+                let tokens = self.issue_tokens(user.id, &user.email, remember_me).await?;
+                Ok(LoginOutcome::Tokens { tokens, mfa_enrolment_due: enrolment_due })
+            }
+        }
+    }
+
+    /// Complete a sign-in held for its second step, with a code or a backup
+    /// code. The challenge is single use and allows a few attempts.
+    ///
+    /// # Errors
+    /// [`AuthError::Mfa`] for a refused code or a dead challenge; the account
+    /// refusals when the account changed since the password step.
+    pub async fn complete_mfa_login(
+        &self,
+        mfa_token: &str,
+        proof: &MfaProof,
+        client: &ClientInfo,
+    ) -> Result<LoginResult, AuthError> {
+        let done = self.mfa.redeem_sign_in_challenge(mfa_token, proof, client).await?;
+        let email = self.signable_account(done.user_id).await?;
+        self.issue_tokens(done.user_id, &email, done.remember_me).await
+    }
+
+    /// Start enrolment for a sign-in held until the user enrols.
+    ///
+    /// # Errors
+    /// [`AuthError::Mfa`] for a dead challenge or an enrolment refusal.
+    pub async fn start_mfa_enrolment_login(&self, mfa_token: &str, client: &ClientInfo) -> Result<EnrolmentStart, AuthError> {
+        Ok(self.mfa.start_challenged_enrolment(mfa_token, client).await?)
+    }
+
+    /// Confirm that enrolment with the first code, completing the sign-in.
+    /// Answers the tokens and the backup codes (this once).
+    ///
+    /// # Errors
+    /// [`AuthError::Mfa`] for a refused code or a dead challenge; the account
+    /// refusals when the account changed since the password step.
+    pub async fn complete_mfa_enrolment_login(
+        &self,
+        mfa_token: &str,
+        code: &str,
+        client: &ClientInfo,
+    ) -> Result<MfaLoginResult, AuthError> {
+        let (done, codes) = self.mfa.confirm_challenged_enrolment(mfa_token, code, client).await?;
+        let email = self.signable_account(done.user_id).await?;
+        let tokens = self.issue_tokens(done.user_id, &email, done.remember_me).await?;
+        Ok(MfaLoginResult { tokens, backup_codes: codes.iter().map(|c| c.as_str().to_string()).collect() })
+    }
+
+    /// Re-read the account a held sign-in is for: one locked, deactivated or
+    /// deleted while the challenge was open signs in no further. Answers its
+    /// e-mail address.
+    async fn signable_account(&self, user_id: Uuid) -> Result<String, AuthError> {
+        let user = self
+            .user_repo
+            .find_by_id_for_auth(user_id)
+            .await
+            .map_err(AuthError::Internal)?
+            .ok_or(AuthError::InvalidCredentials)?;
+        if user.locked_until.is_some_and(|until| until > Utc::now()) {
+            return Err(AuthError::AccountLocked);
+        }
+        if user.status != UserStatus::Active {
+            return Err(AuthError::AccountInactive(user.status.to_string()));
+        }
+        Ok(user.email)
+    }
+
+    /// Open a session and sign its tokens: the last step of every sign-in.
+    async fn issue_tokens(&self, user_id: Uuid, email: &str, remember_me: bool) -> Result<LoginResult, AuthError> {
         // Record successful login
-        if let Err(e) = self.user_repo.record_successful_login(user.id).await {
-            warn!("Failed to record successful login for user {}: {}", user.id, e);
+        if let Err(e) = self.user_repo.record_successful_login(user_id).await {
+            warn!("Failed to record successful login for user {}: {}", user_id, e);
         }
 
         // Create session
@@ -417,18 +597,18 @@ impl AuthService {
         let metadata = now_metadata();
 
         self.session_repo
-            .create_auth_session(user.id, &refresh_hash, session_expires, remember_me, &metadata)
+            .create_auth_session(user_id, &refresh_hash, session_expires, remember_me, &metadata)
             .await
-            .map_err(|e| AuthError::Internal(e))?;
+            .map_err(AuthError::Internal)?;
 
         // Generate JWT
-        let roles = self.user_repo.lookup_user_roles(user.id).await;
+        let roles = self.user_repo.lookup_user_roles(user_id).await;
         let (access_token, expires_in) = self
             .jwt
-            .generate_access_token(&user.id.to_string(), &user.email, &roles)
-            .map_err(|e| AuthError::Internal(e))?;
+            .generate_access_token(&user_id.to_string(), email, &roles)
+            .map_err(AuthError::Internal)?;
 
-        info!("User {} logged in", user.email);
+        info!("User {} logged in", email);
 
         Ok(LoginResult {
             access_token,

@@ -62,10 +62,6 @@ impl backbone_core::write_guard::WriteGuard<MFASession> for MFASessionRowRules {
         if (create || (update && r::changed(old.as_ref(), row, &["user_id"]))) && !r::holds(&r::and(r::is_not_null(r::field(row, "user_id")), r::not(r::is_empty(r::trim(r::field(row, "user_id")))))) {
             refuse.push(Violation::new("user_id", "required", "user_id is required"));
         }
-        // `device_id_required` (@required on MFASession.device_id)
-        if (create || (update && r::changed(old.as_ref(), row, &["device_id"]))) && !r::holds(&r::and(r::is_not_null(r::field(row, "device_id")), r::not(r::is_empty(r::trim(r::field(row, "device_id")))))) {
-            refuse.push(Violation::new("device_id", "required", "device_id is required"));
-        }
         // `session_token_required` (@required on MFASession.session_token)
         if (create || (update && r::changed(old.as_ref(), row, &["session_token"]))) && !r::holds(&r::and(r::is_not_null(r::field(row, "session_token")), r::not(r::is_empty(r::trim(r::field(row, "session_token")))))) {
             refuse.push(Violation::new("session_token", "required", "session_token is required"));

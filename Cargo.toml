@@ -41,6 +41,14 @@ hkdf = "0.12"
 base64 = "0.22"
 zeroize = "1"
 
+# Two-factor sign-in (RFC 6238 TOTP over RFC 4226 HOTP): HMAC-SHA1 and a
+# constant-time compare. All three are already in the build through sqlx and
+# the RustCrypto stack, so naming them adds no crate; a TOTP crate (totp-rs)
+# would add several for twenty lines of arithmetic. Default features off.
+hmac = { version = "0.12", default-features = false }
+sha1 = { version = "0.10", default-features = false }
+subtle = { version = "2.6", default-features = false }
+
 # Database (PostgreSQL Primary)
 sqlx = { version = "0.8", features = ["runtime-tokio-rustls", "postgres", "uuid", "chrono", "json", "migrate", "rust_decimal"] }
 
@@ -121,3 +129,12 @@ reqwest = { version = "0.12", features = ["json", "rustls-tls"] }
 jsonwebtoken = "9.3"
 rand = "0.8"  # For generating random test data
 
+
+# The tests hash and check backup codes with argon2, which is deliberately slow
+# and many times slower unoptimised. Optimising just that crate keeps the debug
+# test run quick; it applies only when this crate is the build's root.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

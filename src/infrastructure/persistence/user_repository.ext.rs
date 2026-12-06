@@ -21,6 +21,21 @@ impl UserRepository {
         .await?;
         Ok(result)
     }
+    /// Find a live user by id (for authentication purposes): the second step
+    /// of a sign-in re-reads the account the first step found, so an account
+    /// locked or deactivated in between is refused there too.
+    ///
+    /// # Errors
+    /// The database error.
+    pub async fn find_by_id_for_auth(&self, user_id: Uuid) -> Result<Option<User>> {
+        let result = sqlx::query_as::<_, User>(
+            "SELECT * FROM users WHERE id = $1 AND metadata->>'deleted_at' IS NULL",
+        )
+        .bind(user_id)
+        .fetch_optional(self.pool())
+        .await?;
+        Ok(result)
+    }
     /// Check whether an email address is already registered.
     pub async fn email_exists(&self, email: &str) -> Result<bool> {
         let row: (bool,) = sqlx::query_as(

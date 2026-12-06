@@ -89,7 +89,11 @@ Main Flow:
 Alternative Flows:
 - Invalid credentials: Increment failed_login_attempts
 - Account locked: Return error ACCOUNT_LOCKED (5 min lockout after 5 failures)
-- MFA required: Redirect to MFA verification
+- MFA required (a confirmed authenticator exists): no tokens; answer a single-use
+  challenge (5 minutes, 5 attempts) that POST /login/mfa completes with a code or
+  a backup code (docs/two-factor.md)
+- Enrolment required (the host's MfaPolicy, grace passed): 403
+  MFA_ENROLMENT_REQUIRED with an enrolment challenge; the user enrols, then signs in
 
 Business Rules:
 - Maximum 5 failed attempts before 15-minute lockout
@@ -106,15 +110,17 @@ Description: User enrolls MFA device for enhanced security
 Preconditions: User is logged in
 Postconditions: MFA device verified and active
 
-Main Flow:
-1. User selects MFA type (TOTP, SMS, Email)
-2. System generates secret/sends code
-3. User verifies with OTP
-4. System marks device as active
-5. System updates UserSettings.mfa_enabled
+Main Flow (TOTP; SMS and e-mail factors are not built):
+1. User starts enrolment (POST /mfa/enrolment)
+2. System mints a seed, stores it sealed on a pending device, answers the
+   secret and otpauth:// URL
+3. User confirms with the first code (POST /mfa/enrolment/confirm)
+4. System marks the device verified, stores 10 argon2id-hashed backup codes,
+   updates UserSettings.mfa_enabled, and answers the backup codes once
 
 Alternative Flows:
-- Invalid OTP: Allow retry, max 3 attempts
+- Invalid code: Error MFA_CODE_INVALID; five in a row lock the device for
+  15 minutes (MFA_DEVICE_LOCKED)
 - TOTP already exists: Error MULTIPLE_TOTP_DEVICES
 - Max devices reached: Error MAX_DEVICES_EXCEEDED (limit: 10)
 

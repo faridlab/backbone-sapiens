@@ -14,13 +14,13 @@ pub struct MFADeviceTriggersImpl;
 
 #[async_trait]
 impl MFADeviceTriggers for MFADeviceTriggersImpl {
-    /// `after_create` (mfa_device.hook.yaml:140): `trigger: update_user_mfa_status` — no `update_user_mfa_status` exists anywhere in the module's hand code (a name the declaration invented); nothing ran it under the legacy flag. Kept as the declaration's no-op.
+    /// `after_create` (mfa_device.hook.yaml:147): `trigger: update_user_mfa_status` — no `update_user_mfa_status` exists anywhere in the module's hand code (a name the declaration invented); nothing ran it under the legacy flag. Kept as the declaration's no-op.
     #[allow(unused_variables)]
     async fn after_create__update_user_mfa_status(&self, _ctx: &WriteCtx, _e: &MFADevice) -> ServiceResult<()> {
         Ok(())
     }
 
-    /// `after_update_status` (mfa_device.hook.yaml:147): `trigger: update_user_mfa_status` — no `update_user_mfa_status` exists anywhere in the module's hand code (a name the declaration invented); nothing ran it under the legacy flag. Kept as the declaration's no-op.
+    /// `after_update_status` (mfa_device.hook.yaml:154): `trigger: update_user_mfa_status` — no `update_user_mfa_status` exists anywhere in the module's hand code (a name the declaration invented); nothing ran it under the legacy flag. Kept as the declaration's no-op.
     #[allow(unused_variables)]
     async fn after_update_status__update_user_mfa_status(&self, _ctx: &WriteCtx, _old: &MFADevice, _e: &MFADevice) -> ServiceResult<()> {
         Ok(())

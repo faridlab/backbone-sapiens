@@ -89,6 +89,7 @@ pub struct MFADevice {
     pub locked_at: Option<DateTime<Utc>>,
     pub locked_until: Option<DateTime<Utc>>,
     pub lock_reason: Option<String>,
+    pub totp_last_used_step: Option<i64>,
     pub risk_score: i32,
     pub(crate) status: MFADeviceStatus,
     pub backup_codes_data: Option<serde_json::Value>,
@@ -142,6 +143,7 @@ impl MFADevice {
             locked_at: None,
             locked_until: None,
             lock_reason: None,
+            totp_last_used_step: None,
             risk_score,
             status,
             backup_codes_data: None,
@@ -329,6 +331,12 @@ impl MFADevice {
         self
     }
 
+    /// Set the totp_last_used_step field (chainable)
+    pub fn with_totp_last_used_step(mut self, value: i64) -> Self {
+        self.totp_last_used_step = Some(value);
+        self
+    }
+
     /// Set the backup_codes_data field (chainable)
     pub fn with_backup_codes_data(mut self, value: serde_json::Value) -> Self {
         self.backup_codes_data = Some(value);
@@ -465,6 +473,9 @@ impl MFADevice {
                 "lock_reason" => {
                     if let Ok(v) = serde_json::from_value(value) { self.lock_reason = v; }
                 }
+                "totp_last_used_step" => {
+                    if let Ok(v) = serde_json::from_value(value) { self.totp_last_used_step = v; }
+                }
                 "risk_score" => {
                     if let Ok(v) = serde_json::from_value(value) { self.risk_score = v; }
                 }
@@ -491,6 +502,9 @@ impl super::Entity for MFADevice {
 }
 
 impl backbone_core::PersistentEntity for MFADevice {
+    fn write_protected_fields() -> &'static [&'static str] {
+        &["totp_last_used_step"]
+    }
     fn state_fields() -> &'static [&'static str] {
         &["status"]
     }
@@ -604,6 +618,7 @@ pub struct MFADeviceBuilder {
     locked_at: Option<DateTime<Utc>>,
     locked_until: Option<DateTime<Utc>>,
     lock_reason: Option<String>,
+    totp_last_used_step: Option<i64>,
     risk_score: Option<i32>,
     status: Option<MFADeviceStatus>,
     backup_codes_data: Option<serde_json::Value>,
@@ -820,6 +835,12 @@ impl MFADeviceBuilder {
         self
     }
 
+    /// Set the totp_last_used_step field (optional)
+    pub fn totp_last_used_step(mut self, value: i64) -> Self {
+        self.totp_last_used_step = Some(value);
+        self
+    }
+
     /// Set the risk_score field (default: `0`)
     pub fn risk_score(mut self, value: i32) -> Self {
         self.risk_score = Some(value);
@@ -883,6 +904,7 @@ impl MFADeviceBuilder {
             locked_at: self.locked_at,
             locked_until: self.locked_until,
             lock_reason: self.lock_reason,
+            totp_last_used_step: self.totp_last_used_step,
             risk_score: self.risk_score.unwrap_or(0),
             status: self.status.unwrap_or_default(),
             backup_codes_data: self.backup_codes_data,

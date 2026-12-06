@@ -50,23 +50,30 @@ rules:
     message: "Device name is required"
     code: DEVICE_NAME_REQUIRED
 
+  # The write guard holds it on the generic path; the hand-written two-factor
+  # repository holds it on its own enrolment insert, under the user's lock.
   unique_device_name:
     when: [create, update]
     condition: "count(MFADevice, user_id == $this.user_id && device_name == $this.device_name && id != $this.id) == 0"
     message: "Device name already exists for this user"
     code: DUPLICATE_DEVICE_NAME
+    enforced_by: "src/infrastructure/persistence/mfa_repository.rs::replace_pending_totp_device"
 
+  # A confirmed device is one a code was accepted from (verified_at set); an
+  # unconfirmed one is replaced when enrolment restarts.
   single_active_totp:
     when: [create]
-    condition: "device_type != 'totp' || count(MFADevice, user_id == $this.user_id && device_type == 'totp' && is_active == true) == 0"
+    condition: "device_type != 'totp' || count(MFADevice, user_id == $this.user_id && device_type == 'totp' && status == 'active' && verified_at != null) == 0"
     message: "Only one active TOTP device allowed per user"
     code: MULTIPLE_TOTP_DEVICES
+    enforced_by: "migrations/20261206120000_mfa_totp_two_factor.up.sql::uq_mfa_devices_one_confirmed_totp, src/infrastructure/persistence/mfa_repository.rs::replace_pending_totp_device"
 
   max_devices:
     when: [create]
-    condition: "count(MFADevice, user_id == $this.user_id && is_active == true) < 10"
+    condition: "count(MFADevice, user_id == $this.user_id && status == 'active') < 10"
     message: "Maximum 10 MFA devices allowed per user"
     code: MAX_DEVICES_EXCEEDED
+    enforced_by: "src/infrastructure/persistence/mfa_repository.rs::replace_pending_totp_device"
 
   secret_required:
     when: [create]

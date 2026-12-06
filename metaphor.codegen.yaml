@@ -275,7 +275,6 @@ user_owned:
   - "src/application/workflows/account_deletion_workflow.ext.rs"
   - "src/application/workflows/data_export_request_workflow.ext.rs"
   - "src/application/workflows/impersonation_request_workflow.ext.rs"
-  - "src/application/workflows/mfa_setup_workflow.ext.rs"
   - "src/application/workflows/password_reset_workflow.ext.rs"
   - "src/application/workflows/security_event_response_workflow.ext.rs"
   - "src/application/workflows/temporary_permission_grant_workflow.ext.rs"
@@ -324,6 +323,13 @@ user_owned:
   - "src/application/service/internal_user.rs"
   - "src/application/service/mod.rs"
   - "src/application/service/signup_policy.rs"
+  # Two-factor sign-in (TOTP): the service, the host's policy seam, the
+  # hand-written persistence, the self-service routes, and the pure core.
+  - "src/application/service/mfa_policy.rs"
+  - "src/application/service/mfa_service.rs"
+  - "src/infrastructure/persistence/mfa_repository.rs"
+  - "src/presentation/http/mfa_routes.rs"
+  - "src/domain/mfa/**"
   - "src/config/app_config.rs"
   - "src/config/mod.rs"
   - "src/domain/computed/mod.rs"
@@ -640,6 +646,9 @@ user_owned:
   - "migrations/*strip_tenancy*"
   - "migrations/20261013090018_drop_backup_code_one_unused_per_batch_index.up.sql"
   - "migrations/20261013090018_drop_backup_code_one_unused_per_batch_index.down.sql"
+  # Hand-written two-factor migration: the replay column, the confirmed-device
+  # index, the challenge columns, and the removal of plain-text backup codes.
+  - "migrations/*mfa_totp_two_factor*"
 
   # Hand-written tests and module documentation.
   - "tests/**"

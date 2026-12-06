@@ -147,7 +147,7 @@ impl AccountDeletionActions for AccountDeletionActionsImpl {
         let mut filters = HashMap::new();
         filters.insert("user_id".to_string(), user.to_string());
         let deleted = match entity {
-            "MFADevice" => delete_all_for!(rt, rt.workflows.mfa_device, filters),
+            "MFADevice" => delete_all_for!(rt, rt.mfa_device, filters),
             "PasswordResetToken" => delete_all_for!(rt, rt.password_reset_token, filters),
             "Session" => delete_all_for!(rt, rt.session, filters),
             "UserPermission" => delete_all_for!(rt, rt.user_permission, filters),

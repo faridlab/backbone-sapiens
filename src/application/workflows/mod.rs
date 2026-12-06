@@ -13,7 +13,6 @@ pub mod account_deletion_workflow;
 pub mod user_anonymization_request_workflow;
 pub mod data_export_request_workflow;
 pub mod impersonation_request_workflow;
-pub mod mfa_setup_workflow;
 pub mod password_reset_workflow;
 pub mod security_event_response_workflow;
 pub mod temporary_permission_grant_workflow;
@@ -23,7 +22,6 @@ pub use account_deletion_workflow::*;
 pub use user_anonymization_request_workflow::*;
 pub use data_export_request_workflow::*;
 pub use impersonation_request_workflow::*;
-pub use mfa_setup_workflow::*;
 pub use password_reset_workflow::*;
 pub use security_event_response_workflow::*;
 pub use temporary_permission_grant_workflow::*;
@@ -44,7 +42,6 @@ pub struct WorkflowServices {
     pub anonymization_record: Arc<crate::application::service::AnonymizationRecordService>,
     pub data_export: Arc<crate::application::service::DataExportService>,
     pub impersonation_session: Arc<crate::application::service::ImpersonationSessionService>,
-    pub mfa_device: Arc<crate::application::service::MFADeviceService>,
     pub temporary_permission: Arc<crate::application::service::TemporaryPermissionService>,
     pub user: Arc<crate::application::service::UserService>,
 }
@@ -57,7 +54,6 @@ pub fn build_background_tasks(pool: backbone_orm::PgPool, services: WorkflowServ
         Arc::new(UserAnonymizationRequestWorkflow::new(services.clone(), Arc::new(UserAnonymizationRequestActionsImpl::default()))),
         Arc::new(DataExportRequestWorkflow::new(services.clone(), Arc::new(DataExportRequestActionsImpl::default()))),
         Arc::new(ImpersonationRequestWorkflow::new(services.clone(), Arc::new(ImpersonationRequestActionsImpl::default()))),
-        Arc::new(MFASetupWorkflow::new(services.clone(), Arc::new(MFASetupActionsImpl::default()))),
         Arc::new(PasswordResetWorkflow::new(services.clone(), Arc::new(PasswordResetActionsImpl::default()))),
         Arc::new(SecurityEventResponseWorkflow::new(services.clone(), Arc::new(SecurityEventResponseActionsImpl::default()))),
         Arc::new(TemporaryPermissionGrantWorkflow::new(services.clone(), Arc::new(TemporaryPermissionGrantActionsImpl::default()))),

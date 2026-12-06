@@ -16,6 +16,7 @@ use utoipa::ToSchema;
 use crate::domain::entity::MFASession;
 use crate::domain::entity::AuditMetadata;
 use crate::domain::entity::DeviceTrustStatus;
+use crate::domain::entity::MFAChallengePurpose;
 use crate::domain::entity::MFASessionStatus;
 use crate::domain::entity::MFAVerificationMethod;
 use crate::domain::entity::MfaTrustLevel;
@@ -37,9 +38,13 @@ pub struct CreateMFASessionDto {
     #[cfg_attr(feature = "openapi", schema(example = "550e8400-e29b-41d4-a716-446655440000"))]
     #[serde(alias = "user_id")]
     pub user_id: Uuid,
-    #[cfg_attr(feature = "openapi", schema(example = "550e8400-e29b-41d4-a716-446655440000"))]
-    #[serde(alias = "device_id")]
-    pub device_id: Uuid,
+    #[serde(default, skip_serializing_if = "Option::is_none", alias = "device_id")]
+    pub device_id: Option<Uuid>,
+    #[serde(default = "default_create_mfa_session_challenge_purpose", alias = "challenge_purpose")]
+    pub challenge_purpose: MFAChallengePurpose,
+    #[cfg_attr(feature = "openapi", schema(example = true))]
+    #[serde(default, alias = "remember_me")]
+    pub remember_me: bool,
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
     #[serde(alias = "session_token")]
     pub session_token: String,
@@ -154,6 +159,10 @@ pub struct CreateMFASessionDto {
     pub status: MFASessionStatus,
 }
 
+fn default_create_mfa_session_challenge_purpose() -> MFAChallengePurpose {
+    MFAChallengePurpose::SignIn
+}
+
 fn default_create_mfa_session_trust_level() -> MfaTrustLevel {
     MfaTrustLevel::Medium
 }
@@ -209,9 +218,8 @@ pub struct UpdateMFASessionDto {
     #[cfg_attr(feature = "openapi", schema(example = "550e8400-e29b-41d4-a716-446655440000"))]
     #[serde(alias = "user_id")]
     pub user_id: Uuid,
-    #[cfg_attr(feature = "openapi", schema(example = "550e8400-e29b-41d4-a716-446655440000"))]
-    #[serde(alias = "device_id")]
-    pub device_id: Uuid,
+    #[serde(default, skip_serializing_if = "Option::is_none", alias = "device_id")]
+    pub device_id: Option<Uuid>,
     #[serde(alias = "primary_authentication_method")]
     pub primary_authentication_method: PrimaryAuthMethod,
     #[cfg_attr(feature = "openapi", schema(example = true))]
@@ -334,9 +342,8 @@ pub struct PatchMFASessionDto {
     #[cfg_attr(feature = "openapi", schema(example = "550e8400-e29b-41d4-a716-446655440000"))]
     #[serde(skip_serializing_if = "Option::is_none", alias = "user_id")]
     pub user_id: Option<Uuid>,
-    #[cfg_attr(feature = "openapi", schema(example = "550e8400-e29b-41d4-a716-446655440000"))]
-    #[serde(skip_serializing_if = "Option::is_none", alias = "device_id")]
-    pub device_id: Option<Uuid>,
+    #[serde(default, deserialize_with = "crate::presentation::dto::double_option", alias = "device_id")]
+    pub device_id: Option<Option<Uuid>>,
     #[serde(skip_serializing_if = "Option::is_none", alias = "primary_authentication_method")]
     pub primary_authentication_method: Option<PrimaryAuthMethod>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
@@ -468,8 +475,10 @@ pub struct MFASessionResponseDto {
     pub id: Uuid,
     #[cfg_attr(feature = "openapi", schema(example = "550e8400-e29b-41d4-a716-446655440000"))]
     pub user_id: Uuid,
-    #[cfg_attr(feature = "openapi", schema(example = "550e8400-e29b-41d4-a716-446655440000"))]
-    pub device_id: Uuid,
+    pub device_id: Option<Uuid>,
+    pub challenge_purpose: MFAChallengePurpose,
+    #[cfg_attr(feature = "openapi", schema(example = true))]
+    pub remember_me: bool,
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
     pub session_token: String,
     #[cfg_attr(feature = "openapi", schema(example = "example"))]
@@ -595,8 +604,8 @@ impl MFASessionListResponseDto {
 pub struct MFASessionSummaryDto {
     pub id: Uuid,
     pub user_id: Uuid,
-    pub device_id: Uuid,
-    pub session_token: String,
+    pub device_id: Option<Uuid>,
+    pub challenge_purpose: MFAChallengePurpose,
     pub created_at: Option<DateTime<Utc>>,
 }
 
@@ -610,6 +619,8 @@ impl From<MFASession> for MFASessionResponseDto {
             id: entity.id,
             user_id: entity.user_id,
             device_id: entity.device_id,
+            challenge_purpose: entity.challenge_purpose,
+            remember_me: entity.remember_me,
             session_token: entity.session_token,
             session_hash: entity.session_hash,
             primary_authentication_method: entity.primary_authentication_method,
@@ -667,7 +678,7 @@ impl From<MFASession> for MFASessionSummaryDto {
             id: entity.id,
             user_id: entity.user_id,
             device_id: entity.device_id,
-            session_token: entity.session_token,
+            challenge_purpose: entity.challenge_purpose,
             created_at,
         }
     }
@@ -679,6 +690,8 @@ impl From<CreateMFASessionDto> for MFASession {
             id: Uuid::new_v4(),
             user_id: dto.user_id,
             device_id: dto.device_id,
+            challenge_purpose: dto.challenge_purpose,
+            remember_me: dto.remember_me,
             session_token: dto.session_token,
             session_hash: dto.session_hash,
             primary_authentication_method: dto.primary_authentication_method,
@@ -735,6 +748,8 @@ impl From<&MFASession> for MFASessionResponseDto {
             id: entity.id.clone(),
             user_id: entity.user_id.clone(),
             device_id: entity.device_id.clone(),
+            challenge_purpose: entity.challenge_purpose.clone(),
+            remember_me: entity.remember_me.clone(),
             session_token: entity.session_token.clone(),
             session_hash: entity.session_hash.clone(),
             primary_authentication_method: entity.primary_authentication_method.clone(),
