@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Two-factor enrolment fails closed when `CREDENTIAL_MASTER_KEY` was replaced: `start_enrolment`
+  (and `POST /mfa/enrolment`, `POST /login/mfa/enrolment`) first opens the newest confirmed
+  sealed seed and, when it does not open, answers 503 `MFA_SECRET_STORE_UNAVAILABLE` without
+  writing a device. Before, enrolment sealed new seeds under the wrong key, and those people were
+  locked out once the right key was restored. A system with no confirmed seed yet still enrols.
+  Rule MFA-12 in `schema/hooks/two_factor.hook.yaml`.
+
 ## [0.19.0] - 2026-12-06
 
 ### Added

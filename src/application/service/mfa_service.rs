@@ -80,8 +80,8 @@ pub enum MfaError {
     /// No live user has this id.
     #[error("user not found")]
     UserNotFound,
-    /// `CREDENTIAL_MASTER_KEY` is missing or a stored seed does not open:
-    /// two-factor fails closed.
+    /// `CREDENTIAL_MASTER_KEY` is missing, or a stored seed does not open
+    /// (also checked before an enrolment starts): two-factor fails closed.
     #[error("the two-factor secret store is unavailable")]
     SecretStoreUnavailable,
     /// The database failed.
@@ -216,6 +216,7 @@ impl MfaService {
             .filter(|n| !n.is_empty())
             .map(|n| n.chars().take(DEVICE_NAME_MAX).collect());
         let master_key = master_key()?;
+        self.ensure_key_opens_stored_seeds(&master_key).await?;
         let seed = TotpSeed::generate(&mut rand::thread_rng());
         let sealed = seal_seed(&master_key, user_id, &seed)?;
         let device_id = self
@@ -532,6 +533,27 @@ impl MfaService {
     }
 
     // ── Internals ───────────────────────────────────────────────────────────
+
+    /// Refuse when the key the service runs with does not open the newest
+    /// confirmed seed: the key was replaced, and a seed sealed now would stop
+    /// opening once the right key is back, locking its owner out. The check
+    /// opens a real stored seed rather than a separate check value, so it
+    /// cannot drift from what sign-in needs, and it costs one small read and
+    /// one AES-GCM open. With no confirmed seed stored there is nothing to
+    /// compare against, and enrolment goes on.
+    async fn ensure_key_opens_stored_seeds(&self, master_key: &[u8]) -> Result<(), MfaError> {
+        let Some((owner, sealed)) = self.repo.newest_confirmed_sealed_seed().await? else {
+            return Ok(());
+        };
+        open_seed(master_key, owner, &sealed)
+            .inspect_err(|_| {
+                tracing::error!(
+                    "CREDENTIAL_MASTER_KEY does not open the stored two-factor seeds; \
+                     enrolment is refused until the key that sealed them is restored"
+                );
+            })
+            .map(|_| ())
+    }
 
     async fn open_challenge(
         &self,

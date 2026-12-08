@@ -110,3 +110,12 @@ rules:
     assert: "the self-service routes that check a code or a backup code count each request against a per-user and a per-client-address budget before any code is checked, and refuse past either; the backup-code consume write is reached from those routes only after the budget allows it"
     message: "Too many two-factor attempts; try again later"
     error_code: MFA_TOO_MANY_ATTEMPTS
+
+  - id: MFA-12
+    name: enrolment_needs_openable_seeds
+    entity: MFADevice
+    when: create
+    enforced_by: "src/application/service/mfa_service.rs::ensure_key_opens_stored_seeds, src/infrastructure/persistence/mfa_repository.rs::newest_confirmed_sealed_seed"
+    assert: "enrolment starts only when CREDENTIAL_MASTER_KEY opens the newest confirmed sealed seed; when it does not (the key was replaced), enrolment is refused before any device is written, so no seed is sealed under a key that will not open the others; with no confirmed seed stored, enrolment goes on"
+    message: "The two-factor secret store is unavailable"
+    error_code: MFA_SECRET_STORE_UNAVAILABLE
