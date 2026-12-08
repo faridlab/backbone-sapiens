@@ -229,6 +229,26 @@ impl MfaRepository {
         .await
     }
 
+    /// The sealed seed of the most recently confirmed TOTP device of any user,
+    /// with its owner (the seal is bound to them), or `None` when no confirmed
+    /// seed is stored yet. The newest one is the likeliest to be sealed under
+    /// the key the service runs with now.
+    ///
+    /// # Errors
+    /// The database error.
+    pub async fn newest_confirmed_sealed_seed(
+        &self,
+    ) -> Result<Option<(Uuid, String)>, sqlx::Error> {
+        sqlx::query_as(
+            "SELECT user_id, secret FROM sapiens.mfa_devices \
+             WHERE device_type = 'totp' AND status = 'active' AND verified_at IS NOT NULL \
+               AND secret IS NOT NULL AND (metadata->>'deleted_at') IS NULL \
+             ORDER BY verified_at DESC LIMIT 1",
+        )
+        .fetch_optional(&self.pool)
+        .await
+    }
+
     /// Start (or restart) an enrolment: drop the user's unconfirmed TOTP
     /// devices and store a new one with `sealed_seed`, unconfirmed. Without a
     /// `device_name` the device is called `default_name`, numbered from 2 when
