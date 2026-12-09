@@ -90,8 +90,10 @@ impl TemporaryPermissionGrantActions for TemporaryPermissionGrantActionsImpl {
             .next()
             .ok_or(ServiceError::NotFound)?;
         let id = serde_json::to_value(&grant)
-            .ok()
-            .and_then(|v| v.get("id").and_then(Value::as_str).map(str::to_string))
+            .map_err(|err| ServiceError::Internal(format!("the grant row does not serialise: {err}")))?
+            .get("id")
+            .and_then(Value::as_str)
+            .map(str::to_string)
             .ok_or_else(|| ServiceError::Internal("the grant row names no id".into()))?;
         let mut fields = HashMap::new();
         fields.insert("status".to_string(), json!("active"));

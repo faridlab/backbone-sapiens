@@ -53,7 +53,9 @@ static AUTH_REPOS: OnceLock<AuthContextRepositories> = OnceLock::new();
 /// Initialize the repository dependencies for auth context enrichment.
 /// Call once during app startup after repositories are created.
 pub fn init_auth_context_repositories(repos: AuthContextRepositories) {
-    let _ = AUTH_REPOS.set(repos);
+    if AUTH_REPOS.set(repos).is_err() {
+        tracing::warn!("auth context repositories were already initialised; keeping the first set");
+    }
 }
 
 /// Authentication context for extracting user information from JWT tokens
@@ -154,7 +156,14 @@ async fn enrich_auth_context(user_id: Uuid) -> (String, Uuid, Vec<String>, Vec<S
         ),
     );
 
-    let email = email_result.ok().flatten().map(|u| u.email).unwrap_or_default();
+    // A failed lookup leaves the email empty, as an unknown user does; log it so an
+    // outage is not mistaken for a missing address.
+    let email = email_result
+        .inspect_err(|err| tracing::warn!(error = %err, %user_id, "auth context: user lookup failed"))
+        .ok()
+        .flatten()
+        .map(|u| u.email)
+        .unwrap_or_default();
 
     // Permission lookup depends on role_ids from above
     let permissions = lookup_user_permissions(
@@ -191,6 +200,7 @@ async fn lookup_active_session(
     session_repo
         .list_with_filters(params, filter)
         .await
+        .inspect_err(|err| tracing::warn!(error = %err, %user_id, "auth context: session lookup failed"))
         .ok()
         .and_then(|result| result.data.into_iter().next())
         .map(|session| session.id)
@@ -213,7 +223,11 @@ async fn lookup_user_roles(
 
     let assignments = match role_assignment_repo.list_with_filters(params, filter).await {
         Ok(result) => result.data,
-        Err(_) => return (vec!["user".to_string()], vec![]),
+        Err(err) => {
+            // Fail closed to the base role, but say so: a lost lookup must not read as "no roles".
+            tracing::warn!(error = %err, %user_id, "auth context: role assignment lookup failed");
+            return (vec!["user".to_string()], vec![]);
+        }
     };
 
     if assignments.is_empty() {
@@ -231,7 +245,12 @@ async fn lookup_user_roles(
     let role_results = futures::future::join_all(role_futures).await;
 
     let mut role_names: Vec<String> = role_results.into_iter()
-        .filter_map(|r| r.ok().flatten().map(|role| role.name))
+        .filter_map(|r| {
+            r.inspect_err(|err| tracing::warn!(error = %err, "auth context: role lookup failed"))
+                .ok()
+                .flatten()
+                .map(|role| role.name)
+        })
         .collect();
 
     if role_names.is_empty() {
@@ -266,7 +285,10 @@ async fn lookup_user_permissions(
     let rp_results = futures::future::join_all(rp_futures).await;
 
     let permission_ids: HashSet<Uuid> = rp_results.into_iter()
-        .filter_map(|r| r.ok())
+        .filter_map(|r| {
+            r.inspect_err(|err| tracing::warn!(error = %err, "auth context: role permission lookup failed"))
+                .ok()
+        })
         .flat_map(|result| result.data.into_iter().map(|rp| rp.permission_id))
         .collect();
 
@@ -283,7 +305,11 @@ async fn lookup_user_permissions(
     let perm_results = futures::future::join_all(perm_futures).await;
 
     let mut permissions: Vec<String> = perm_results.into_iter()
-        .filter_map(|r| r.ok().flatten())
+        .filter_map(|r| {
+            r.inspect_err(|err| tracing::warn!(error = %err, "auth context: permission lookup failed"))
+                .ok()
+                .flatten()
+        })
         .map(|perm| format!("{}:{}", perm.resource, perm.action))
         .collect();
 

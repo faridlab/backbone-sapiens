@@ -194,7 +194,10 @@ impl IntegrationCredentialService {
                     .await
                 {
                     Err(e) => {
-                        let _ = tx.rollback().await;
+                        if let Err(rollback_err) = tx.rollback().await {
+                            // The status error below is what the caller needs; the rollback failure is logged.
+                            tracing::warn!(error = %rollback_err, "rollback after a failed credential status change failed");
+                        }
                         Err(e.into())
                     }
                     Ok(_) => match tx.commit().await {
@@ -421,7 +424,10 @@ where
             Err(e) => Err(e.into()),
         },
         Err(e) => {
-            let _ = tx.rollback().await;
+            if let Err(rollback_err) = tx.rollback().await {
+                // The original error is what the caller needs; the rollback failure is logged.
+                tracing::warn!(error = %rollback_err, "rollback after a failed credential write failed");
+            }
             Err(e)
         }
     }

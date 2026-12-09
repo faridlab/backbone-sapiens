@@ -165,7 +165,10 @@ impl UserLifecycleOutboxPublisher {
     /// `publish_event`: if no bus is configured the event is silently dropped.
     async fn publish_in_process(&self, event: UserDomainEvent) {
         if let Some(bus) = &self.domain_event_bus {
-            let _ = bus.publish(event).await;
+            if let Err(e) = bus.publish(event).await {
+                // Fire-and-forget: the outbox row is the durable copy; a lost in-process event is logged.
+                log::warn!("UserCreated in-process publish failed: {e}");
+            }
         }
     }
 }
