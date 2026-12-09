@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "mfa_session_status", rename_all = "snake_case")]
 pub enum MFASessionStatus {
+    #[default]
     Initiated,
     PendingVerification,
     Verified,
@@ -41,13 +40,7 @@ impl FromStr for MFASessionStatus {
             "failed" => Ok(Self::Failed),
             "expired" => Ok(Self::Expired),
             "terminated" => Ok(Self::Terminated),
-            _ => Err(format!("Unknown MFASessionStatus variant: {}", s)),
+            _ => Err(format!("Unknown MFASessionStatus variant: {s}")),
         }
-    }
-}
-
-impl Default for MFASessionStatus {
-    fn default() -> Self {
-        Self::Initiated
     }
 }

@@ -10,21 +10,21 @@
 use std::sync::Arc;
 
 pub mod account_deletion_workflow;
-pub mod user_anonymization_request_workflow;
 pub mod data_export_request_workflow;
 pub mod impersonation_request_workflow;
 pub mod password_reset_workflow;
 pub mod security_event_response_workflow;
 pub mod temporary_permission_grant_workflow;
+pub mod user_anonymization_request_workflow;
 pub mod user_suspension_workflow;
 
 pub use account_deletion_workflow::*;
-pub use user_anonymization_request_workflow::*;
 pub use data_export_request_workflow::*;
 pub use impersonation_request_workflow::*;
 pub use password_reset_workflow::*;
 pub use security_event_response_workflow::*;
 pub use temporary_permission_grant_workflow::*;
+pub use user_anonymization_request_workflow::*;
 pub use user_suspension_workflow::*;
 
 /// The Postgres schema of the engine's tables and of the events its steps stage.
@@ -47,19 +47,48 @@ pub struct WorkflowServices {
 }
 
 /// The engine over the module's workflows, as the module hands it to its composing service.
-pub fn build_background_tasks(pool: backbone_orm::PgPool, services: WorkflowServices) -> backbone_core::workflow::BackgroundTasks {
+pub fn build_background_tasks(
+    pool: backbone_orm::PgPool,
+    services: WorkflowServices,
+) -> backbone_core::workflow::BackgroundTasks {
     let services = Arc::new(services);
     let definitions: Vec<Arc<dyn backbone_core::workflow::WorkflowDefinition>> = vec![
-        Arc::new(AccountDeletionWorkflow::new(services.clone(), Arc::new(AccountDeletionActionsImpl::default()))),
-        Arc::new(UserAnonymizationRequestWorkflow::new(services.clone(), Arc::new(UserAnonymizationRequestActionsImpl::default()))),
-        Arc::new(DataExportRequestWorkflow::new(services.clone(), Arc::new(DataExportRequestActionsImpl::default()))),
-        Arc::new(ImpersonationRequestWorkflow::new(services.clone(), Arc::new(ImpersonationRequestActionsImpl::default()))),
-        Arc::new(PasswordResetWorkflow::new(services.clone(), Arc::new(PasswordResetActionsImpl::default()))),
-        Arc::new(SecurityEventResponseWorkflow::new(services.clone(), Arc::new(SecurityEventResponseActionsImpl::default()))),
-        Arc::new(TemporaryPermissionGrantWorkflow::new(services.clone(), Arc::new(TemporaryPermissionGrantActionsImpl::default()))),
-        Arc::new(UserSuspensionWorkflow::new(services.clone(), Arc::new(UserSuspensionActionsImpl::default()))),
+        Arc::new(AccountDeletionWorkflow::new(
+            services.clone(),
+            Arc::new(AccountDeletionActionsImpl::default()),
+        )),
+        Arc::new(UserAnonymizationRequestWorkflow::new(
+            services.clone(),
+            Arc::new(UserAnonymizationRequestActionsImpl::default()),
+        )),
+        Arc::new(DataExportRequestWorkflow::new(
+            services.clone(),
+            Arc::new(DataExportRequestActionsImpl::default()),
+        )),
+        Arc::new(ImpersonationRequestWorkflow::new(
+            services.clone(),
+            Arc::new(ImpersonationRequestActionsImpl::default()),
+        )),
+        Arc::new(PasswordResetWorkflow::new(
+            services.clone(),
+            Arc::new(PasswordResetActionsImpl::default()),
+        )),
+        Arc::new(SecurityEventResponseWorkflow::new(
+            services.clone(),
+            Arc::new(SecurityEventResponseActionsImpl::default()),
+        )),
+        Arc::new(TemporaryPermissionGrantWorkflow::new(
+            services.clone(),
+            Arc::new(TemporaryPermissionGrantActionsImpl::default()),
+        )),
+        Arc::new(UserSuspensionWorkflow::new(
+            services.clone(),
+            Arc::new(UserSuspensionActionsImpl::default()),
+        )),
     ];
-    backbone_core::workflow::BackgroundTasks::new(Arc::new(backbone_core::workflow::WorkflowEngine::new(pool, WORKFLOW_SCHEMA, definitions)))
+    backbone_core::workflow::BackgroundTasks::new(Arc::new(
+        backbone_core::workflow::WorkflowEngine::new(pool, WORKFLOW_SCHEMA, definitions),
+    ))
 }
 
 // This directory's extension (hand-written; ADR-0031).

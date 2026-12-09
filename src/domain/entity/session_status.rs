@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "session_status", rename_all = "snake_case")]
 pub enum SessionStatus {
+    #[default]
     Active,
     Revoked,
 }
@@ -29,13 +28,7 @@ impl FromStr for SessionStatus {
         match s.to_lowercase().as_str() {
             "active" => Ok(Self::Active),
             "revoked" => Ok(Self::Revoked),
-            _ => Err(format!("Unknown SessionStatus variant: {}", s)),
+            _ => Err(format!("Unknown SessionStatus variant: {s}")),
         }
-    }
-}
-
-impl Default for SessionStatus {
-    fn default() -> Self {
-        Self::Active
     }
 }

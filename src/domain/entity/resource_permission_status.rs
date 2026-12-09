@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "resource_permission_status", rename_all = "snake_case")]
 pub enum ResourcePermissionStatus {
+    #[default]
     Active,
     Expired,
     Revoked,
@@ -32,13 +31,7 @@ impl FromStr for ResourcePermissionStatus {
             "active" => Ok(Self::Active),
             "expired" => Ok(Self::Expired),
             "revoked" => Ok(Self::Revoked),
-            _ => Err(format!("Unknown ResourcePermissionStatus variant: {}", s)),
+            _ => Err(format!("Unknown ResourcePermissionStatus variant: {s}")),
         }
-    }
-}
-
-impl Default for ResourcePermissionStatus {
-    fn default() -> Self {
-        Self::Active
     }
 }

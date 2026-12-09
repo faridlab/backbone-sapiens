@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "compromise_detection_method", rename_all = "snake_case")]
 pub enum CompromiseDetectionMethod {
+    #[default]
     FailedAttempts,
     UnusualUsage,
     AdminReport,
@@ -38,13 +37,7 @@ impl FromStr for CompromiseDetectionMethod {
             "admin_report" => Ok(Self::AdminReport),
             "automatic_scan" => Ok(Self::AutomaticScan),
             "user_report" => Ok(Self::UserReport),
-            _ => Err(format!("Unknown CompromiseDetectionMethod variant: {}", s)),
+            _ => Err(format!("Unknown CompromiseDetectionMethod variant: {s}")),
         }
-    }
-}
-
-impl Default for CompromiseDetectionMethod {
-    fn default() -> Self {
-        Self::FailedAttempts
     }
 }

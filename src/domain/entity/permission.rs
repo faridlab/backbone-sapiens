@@ -1,18 +1,26 @@
+use super::AuditMetadata;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
 use uuid::Uuid;
-use super::AuditMetadata;
 
-/// Strongly-typed ID for Permission
+/// Strongly-typed ID for `Permission`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct PermissionId(pub Uuid);
 
 impl PermissionId {
-    pub fn new(id: Uuid) -> Self { Self(id) }
-    pub fn generate() -> Self { Self(Uuid::new_v4()) }
-    pub fn into_inner(self) -> Uuid { self.0 }
+    #[must_use]
+    pub fn new(id: Uuid) -> Self {
+        Self(id)
+    }
+    #[must_use]
+    pub fn generate() -> Self {
+        Self(Uuid::new_v4())
+    }
+    #[must_use]
+    pub fn into_inner(self) -> Uuid {
+        self.0
+    }
 }
 
 impl std::fmt::Display for PermissionId {
@@ -29,23 +37,31 @@ impl std::str::FromStr for PermissionId {
 }
 
 impl From<Uuid> for PermissionId {
-    fn from(id: Uuid) -> Self { Self(id) }
+    fn from(id: Uuid) -> Self {
+        Self(id)
+    }
 }
 
 impl From<PermissionId> for Uuid {
-    fn from(id: PermissionId) -> Self { id.0 }
+    fn from(id: PermissionId) -> Self {
+        id.0
+    }
 }
 
 impl AsRef<Uuid> for PermissionId {
-    fn as_ref(&self) -> &Uuid { &self.0 }
+    fn as_ref(&self) -> &Uuid {
+        &self.0
+    }
 }
 
 impl std::ops::Deref for PermissionId {
     type Target = Uuid;
-    fn deref(&self) -> &Self::Target { &self.0 }
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Permission {
     pub id: Uuid,
     pub name: String,
@@ -53,17 +69,18 @@ pub struct Permission {
     pub resource: String,
     pub action: String,
     #[serde(default)]
-    #[sqlx(json)]
     pub metadata: AuditMetadata,
 }
 
 impl Permission {
-    /// Create a builder for Permission
+    /// Create a builder for `Permission`
+    #[must_use]
     pub fn builder() -> PermissionBuilder {
         <PermissionBuilder as Default>::default()
     }
 
-    /// Create a new Permission with required fields
+    /// Create a new `Permission` with required fields
+    #[must_use]
     pub fn new(name: String, resource: String, action: String) -> Self {
         Self {
             id: Uuid::new_v4(),
@@ -76,61 +93,71 @@ impl Permission {
     }
 
     /// Get the entity's unique identifier
+    #[must_use]
     pub fn id(&self) -> &Uuid {
         &self.id
     }
 
     /// Get a strongly-typed ID for this entity
+    #[must_use]
     pub fn typed_id(&self) -> PermissionId {
         PermissionId(self.id)
     }
 
     /// Get when this entity was created
+    #[must_use]
     pub fn created_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.created_at.as_ref()
     }
 
     /// Get when this entity was last updated
+    #[must_use]
     pub fn updated_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.updated_at.as_ref()
     }
 
     /// Check if this entity is soft deleted
+    #[must_use]
     pub fn is_deleted(&self) -> bool {
         self.metadata.deleted_at.is_some()
     }
 
     /// Check if this entity is active (not deleted)
+    #[must_use]
     pub fn is_active(&self) -> bool {
         self.metadata.deleted_at.is_none()
     }
 
     /// Get when this entity was deleted
+    #[must_use]
     pub fn deleted_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.deleted_at.as_ref()
     }
 
     /// Get who created this entity
+    #[must_use]
     pub fn created_by(&self) -> Option<&Uuid> {
         self.metadata.created_by.as_ref()
     }
 
     /// Get who last updated this entity
+    #[must_use]
     pub fn updated_by(&self) -> Option<&Uuid> {
         self.metadata.updated_by.as_ref()
     }
 
     /// Get who deleted this entity
+    #[must_use]
     pub fn deleted_by(&self) -> Option<&Uuid> {
         self.metadata.deleted_by.as_ref()
     }
-
 
     // ==========================================================
     // Fluent Setters (with_* for optional fields)
     // ==========================================================
 
-    /// Set the description field (chainable)
+    /// Set the `description` field (chainable)
+    #[must_use]
     pub fn with_description(mut self, value: String) -> Self {
         self.description = Some(value);
         self
@@ -145,22 +172,29 @@ impl Permission {
         for (key, value) in fields {
             match key.as_str() {
                 "name" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.name = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.name = v;
+                    }
                 }
                 "description" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.description = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.description = v;
+                    }
                 }
                 "resource" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.resource = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.resource = v;
+                    }
                 }
                 "action" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.action = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.action = v;
+                    }
                 }
                 _ => {} // ignore unknown fields
             }
         }
     }
-
 }
 
 impl super::Entity for Permission {
@@ -180,8 +214,8 @@ impl backbone_core::PersistentEntity for Permission {
         self.id.to_string()
     }
     fn set_entity_id(&mut self, id: String) {
-        if let Ok(uuid) = uuid::Uuid::parse_str(&id) {
-            self.id = uuid;
+        if let Ok(key) = uuid::Uuid::parse_str(&id) {
+            self.id = key;
         }
     }
     fn created_at(&self) -> Option<chrono::DateTime<chrono::Utc>> {
@@ -215,10 +249,10 @@ impl backbone_orm::EntityRepoMeta for Permission {
     }
 }
 
-/// Builder for Permission entity
+/// Builder for the `Permission` entity
 ///
-/// Provides a fluent API for constructing Permission instances.
-/// System fields (id, metadata, timestamps) are auto-initialized.
+/// Provides a fluent API for constructing `Permission` instances.
+/// System fields (`id`, `metadata`, timestamps) are auto-initialized.
 #[derive(Debug, Clone, Default)]
 pub struct PermissionBuilder {
     name: Option<String>,
@@ -228,37 +262,47 @@ pub struct PermissionBuilder {
 }
 
 impl PermissionBuilder {
-    /// Set the name field (required)
+    /// Set the `name` field (required)
+    #[must_use]
     pub fn name(mut self, value: String) -> Self {
         self.name = Some(value);
         self
     }
 
-    /// Set the description field (optional)
+    /// Set the `description` field (optional)
+    #[must_use]
     pub fn description(mut self, value: String) -> Self {
         self.description = Some(value);
         self
     }
 
-    /// Set the resource field (required)
+    /// Set the `resource` field (required)
+    #[must_use]
     pub fn resource(mut self, value: String) -> Self {
         self.resource = Some(value);
         self
     }
 
-    /// Set the action field (required)
+    /// Set the `action` field (required)
+    #[must_use]
     pub fn action(mut self, value: String) -> Self {
         self.action = Some(value);
         self
     }
 
-    /// Build the Permission entity
+    /// Build the `Permission` entity
     ///
-    /// Returns Err if any required field without a default is missing.
+    /// # Errors
+    ///
+    /// Returns `Err` if any required field without a default is missing.
     pub fn build(self) -> Result<Permission, String> {
         let name = self.name.ok_or_else(|| "name is required".to_string())?;
-        let resource = self.resource.ok_or_else(|| "resource is required".to_string())?;
-        let action = self.action.ok_or_else(|| "action is required".to_string())?;
+        let resource = self
+            .resource
+            .ok_or_else(|| "resource is required".to_string())?;
+        let action = self
+            .action
+            .ok_or_else(|| "action is required".to_string())?;
 
         Ok(Permission {
             id: Uuid::new_v4(),

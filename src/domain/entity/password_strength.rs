@@ -1,15 +1,14 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "password_strength", rename_all = "snake_case")]
 pub enum PasswordStrength {
     VeryWeak,
+    #[default]
     Weak,
     Moderate,
     Strong,
@@ -38,13 +37,7 @@ impl FromStr for PasswordStrength {
             "moderate" => Ok(Self::Moderate),
             "strong" => Ok(Self::Strong),
             "very_strong" => Ok(Self::VeryStrong),
-            _ => Err(format!("Unknown PasswordStrength variant: {}", s)),
+            _ => Err(format!("Unknown PasswordStrength variant: {s}")),
         }
-    }
-}
-
-impl Default for PasswordStrength {
-    fn default() -> Self {
-        Self::Weak
     }
 }

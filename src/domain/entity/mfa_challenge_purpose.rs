@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "mfa_challenge_purpose", rename_all = "snake_case")]
 pub enum MFAChallengePurpose {
+    #[default]
     SignIn,
     Enrolment,
 }
@@ -29,13 +28,7 @@ impl FromStr for MFAChallengePurpose {
         match s.to_lowercase().as_str() {
             "sign_in" => Ok(Self::SignIn),
             "enrolment" => Ok(Self::Enrolment),
-            _ => Err(format!("Unknown MFAChallengePurpose variant: {}", s)),
+            _ => Err(format!("Unknown MFAChallengePurpose variant: {s}")),
         }
-    }
-}
-
-impl Default for MFAChallengePurpose {
-    fn default() -> Self {
-        Self::SignIn
     }
 }

@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "conflict_resolution_type", rename_all = "snake_case")]
 pub enum ConflictResolutionType {
+    #[default]
     Priority,
     Latest,
     Manual,
@@ -35,13 +34,7 @@ impl FromStr for ConflictResolutionType {
             "latest" => Ok(Self::Latest),
             "manual" => Ok(Self::Manual),
             "escalation" => Ok(Self::Escalation),
-            _ => Err(format!("Unknown ConflictResolutionType variant: {}", s)),
+            _ => Err(format!("Unknown ConflictResolutionType variant: {s}")),
         }
-    }
-}
-
-impl Default for ConflictResolutionType {
-    fn default() -> Self {
-        Self::Priority
     }
 }

@@ -1,16 +1,15 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "theme", rename_all = "snake_case")]
 pub enum Theme {
     Light,
     Dark,
+    #[default]
     System,
 }
 
@@ -32,13 +31,7 @@ impl FromStr for Theme {
             "light" => Ok(Self::Light),
             "dark" => Ok(Self::Dark),
             "system" => Ok(Self::System),
-            _ => Err(format!("Unknown Theme variant: {}", s)),
+            _ => Err(format!("Unknown Theme variant: {s}")),
         }
-    }
-}
-
-impl Default for Theme {
-    fn default() -> Self {
-        Self::System
     }
 }

@@ -1,15 +1,14 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "notification_priority", rename_all = "snake_case")]
 pub enum NotificationPriority {
     Low,
+    #[default]
     Normal,
     High,
     Urgent,
@@ -35,13 +34,7 @@ impl FromStr for NotificationPriority {
             "normal" => Ok(Self::Normal),
             "high" => Ok(Self::High),
             "urgent" => Ok(Self::Urgent),
-            _ => Err(format!("Unknown NotificationPriority variant: {}", s)),
+            _ => Err(format!("Unknown NotificationPriority variant: {s}")),
         }
-    }
-}
-
-impl Default for NotificationPriority {
-    fn default() -> Self {
-        Self::Normal
     }
 }

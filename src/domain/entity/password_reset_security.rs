@@ -1,18 +1,26 @@
+use super::AuditMetadata;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
 use uuid::Uuid;
-use super::AuditMetadata;
 
-/// Strongly-typed ID for PasswordResetSecurity
+/// Strongly-typed ID for `PasswordResetSecurity`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct PasswordResetSecurityId(pub Uuid);
 
 impl PasswordResetSecurityId {
-    pub fn new(id: Uuid) -> Self { Self(id) }
-    pub fn generate() -> Self { Self(Uuid::new_v4()) }
-    pub fn into_inner(self) -> Uuid { self.0 }
+    #[must_use]
+    pub fn new(id: Uuid) -> Self {
+        Self(id)
+    }
+    #[must_use]
+    pub fn generate() -> Self {
+        Self(Uuid::new_v4())
+    }
+    #[must_use]
+    pub fn into_inner(self) -> Uuid {
+        self.0
+    }
 }
 
 impl std::fmt::Display for PasswordResetSecurityId {
@@ -29,23 +37,31 @@ impl std::str::FromStr for PasswordResetSecurityId {
 }
 
 impl From<Uuid> for PasswordResetSecurityId {
-    fn from(id: Uuid) -> Self { Self(id) }
+    fn from(id: Uuid) -> Self {
+        Self(id)
+    }
 }
 
 impl From<PasswordResetSecurityId> for Uuid {
-    fn from(id: PasswordResetSecurityId) -> Self { id.0 }
+    fn from(id: PasswordResetSecurityId) -> Self {
+        id.0
+    }
 }
 
 impl AsRef<Uuid> for PasswordResetSecurityId {
-    fn as_ref(&self) -> &Uuid { &self.0 }
+    fn as_ref(&self) -> &Uuid {
+        &self.0
+    }
 }
 
 impl std::ops::Deref for PasswordResetSecurityId {
     type Target = Uuid;
-    fn deref(&self) -> &Self::Target { &self.0 }
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PasswordResetSecurity {
     pub id: Uuid,
     pub max_attempts: i32,
@@ -56,18 +72,26 @@ pub struct PasswordResetSecurity {
     pub risk_score: i32,
     pub security_flags: serde_json::Value,
     #[serde(default)]
-    #[sqlx(json)]
     pub metadata: AuditMetadata,
 }
 
 impl PasswordResetSecurity {
-    /// Create a builder for PasswordResetSecurity
+    /// Create a builder for `PasswordResetSecurity`
+    #[must_use]
     pub fn builder() -> PasswordResetSecurityBuilder {
         <PasswordResetSecurityBuilder as Default>::default()
     }
 
-    /// Create a new PasswordResetSecurity with required fields
-    pub fn new(max_attempts: i32, attempts_remaining: i32, expires_at: DateTime<Utc>, suspicious_activity: bool, risk_score: i32, security_flags: serde_json::Value) -> Self {
+    /// Create a new `PasswordResetSecurity` with required fields
+    #[must_use]
+    pub fn new(
+        max_attempts: i32,
+        attempts_remaining: i32,
+        expires_at: DateTime<Utc>,
+        suspicious_activity: bool,
+        risk_score: i32,
+        security_flags: serde_json::Value,
+    ) -> Self {
         Self {
             id: Uuid::new_v4(),
             max_attempts,
@@ -82,61 +106,71 @@ impl PasswordResetSecurity {
     }
 
     /// Get the entity's unique identifier
+    #[must_use]
     pub fn id(&self) -> &Uuid {
         &self.id
     }
 
     /// Get a strongly-typed ID for this entity
+    #[must_use]
     pub fn typed_id(&self) -> PasswordResetSecurityId {
         PasswordResetSecurityId(self.id)
     }
 
     /// Get when this entity was created
+    #[must_use]
     pub fn created_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.created_at.as_ref()
     }
 
     /// Get when this entity was last updated
+    #[must_use]
     pub fn updated_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.updated_at.as_ref()
     }
 
     /// Check if this entity is soft deleted
+    #[must_use]
     pub fn is_deleted(&self) -> bool {
         self.metadata.deleted_at.is_some()
     }
 
     /// Check if this entity is active (not deleted)
+    #[must_use]
     pub fn is_active(&self) -> bool {
         self.metadata.deleted_at.is_none()
     }
 
     /// Get when this entity was deleted
+    #[must_use]
     pub fn deleted_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.deleted_at.as_ref()
     }
 
     /// Get who created this entity
+    #[must_use]
     pub fn created_by(&self) -> Option<&Uuid> {
         self.metadata.created_by.as_ref()
     }
 
     /// Get who last updated this entity
+    #[must_use]
     pub fn updated_by(&self) -> Option<&Uuid> {
         self.metadata.updated_by.as_ref()
     }
 
     /// Get who deleted this entity
+    #[must_use]
     pub fn deleted_by(&self) -> Option<&Uuid> {
         self.metadata.deleted_by.as_ref()
     }
-
 
     // ==========================================================
     // Fluent Setters (with_* for optional fields)
     // ==========================================================
 
-    /// Set the last_attempt_at field (chainable)
+    /// Set the `last_attempt_at` field (chainable)
+    #[must_use]
     pub fn with_last_attempt_at(mut self, value: DateTime<Utc>) -> Self {
         self.last_attempt_at = Some(value);
         self
@@ -151,31 +185,44 @@ impl PasswordResetSecurity {
         for (key, value) in fields {
             match key.as_str() {
                 "max_attempts" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.max_attempts = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.max_attempts = v;
+                    }
                 }
                 "attempts_remaining" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.attempts_remaining = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.attempts_remaining = v;
+                    }
                 }
                 "last_attempt_at" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.last_attempt_at = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.last_attempt_at = v;
+                    }
                 }
                 "expires_at" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.expires_at = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.expires_at = v;
+                    }
                 }
                 "suspicious_activity" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.suspicious_activity = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.suspicious_activity = v;
+                    }
                 }
                 "risk_score" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.risk_score = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.risk_score = v;
+                    }
                 }
                 "security_flags" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.security_flags = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.security_flags = v;
+                    }
                 }
                 _ => {} // ignore unknown fields
             }
         }
     }
-
 }
 
 impl super::Entity for PasswordResetSecurity {
@@ -195,8 +242,8 @@ impl backbone_core::PersistentEntity for PasswordResetSecurity {
         self.id.to_string()
     }
     fn set_entity_id(&mut self, id: String) {
-        if let Ok(uuid) = uuid::Uuid::parse_str(&id) {
-            self.id = uuid;
+        if let Ok(key) = uuid::Uuid::parse_str(&id) {
+            self.id = key;
         }
     }
     fn created_at(&self) -> Option<chrono::DateTime<chrono::Utc>> {
@@ -232,10 +279,10 @@ impl backbone_orm::EntityRepoMeta for PasswordResetSecurity {
     }
 }
 
-/// Builder for PasswordResetSecurity entity
+/// Builder for the `PasswordResetSecurity` entity
 ///
-/// Provides a fluent API for constructing PasswordResetSecurity instances.
-/// System fields (id, metadata, timestamps) are auto-initialized.
+/// Provides a fluent API for constructing `PasswordResetSecurity` instances.
+/// System fields (`id`, `metadata`, timestamps) are auto-initialized.
 #[derive(Debug, Clone, Default)]
 pub struct PasswordResetSecurityBuilder {
     max_attempts: Option<i32>,
@@ -248,53 +295,64 @@ pub struct PasswordResetSecurityBuilder {
 }
 
 impl PasswordResetSecurityBuilder {
-    /// Set the max_attempts field (default: `3`)
+    /// Set the `max_attempts` field (default: `3`)
+    #[must_use]
     pub fn max_attempts(mut self, value: i32) -> Self {
         self.max_attempts = Some(value);
         self
     }
 
-    /// Set the attempts_remaining field (default: `3`)
+    /// Set the `attempts_remaining` field (default: `3`)
+    #[must_use]
     pub fn attempts_remaining(mut self, value: i32) -> Self {
         self.attempts_remaining = Some(value);
         self
     }
 
-    /// Set the last_attempt_at field (optional)
+    /// Set the `last_attempt_at` field (optional)
+    #[must_use]
     pub fn last_attempt_at(mut self, value: DateTime<Utc>) -> Self {
         self.last_attempt_at = Some(value);
         self
     }
 
-    /// Set the expires_at field (required)
+    /// Set the `expires_at` field (required)
+    #[must_use]
     pub fn expires_at(mut self, value: DateTime<Utc>) -> Self {
         self.expires_at = Some(value);
         self
     }
 
-    /// Set the suspicious_activity field (default: `false`)
+    /// Set the `suspicious_activity` field (default: `false`)
+    #[must_use]
     pub fn suspicious_activity(mut self, value: bool) -> Self {
         self.suspicious_activity = Some(value);
         self
     }
 
-    /// Set the risk_score field (default: `0`)
+    /// Set the `risk_score` field (default: `0`)
+    #[must_use]
     pub fn risk_score(mut self, value: i32) -> Self {
         self.risk_score = Some(value);
         self
     }
 
-    /// Set the security_flags field (default: `serde_json::json!({})`)
+    /// Set the `security_flags` field (default: `serde_json::json!({})`)
+    #[must_use]
     pub fn security_flags(mut self, value: serde_json::Value) -> Self {
         self.security_flags = Some(value);
         self
     }
 
-    /// Build the PasswordResetSecurity entity
+    /// Build the `PasswordResetSecurity` entity
     ///
-    /// Returns Err if any required field without a default is missing.
+    /// # Errors
+    ///
+    /// Returns `Err` if any required field without a default is missing.
     pub fn build(self) -> Result<PasswordResetSecurity, String> {
-        let expires_at = self.expires_at.ok_or_else(|| "expires_at is required".to_string())?;
+        let expires_at = self
+            .expires_at
+            .ok_or_else(|| "expires_at is required".to_string())?;
 
         Ok(PasswordResetSecurity {
             id: Uuid::new_v4(),

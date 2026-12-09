@@ -1,15 +1,14 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "conflict_severity", rename_all = "snake_case")]
 pub enum ConflictSeverity {
     Low,
+    #[default]
     Medium,
     High,
     Critical,
@@ -35,13 +34,7 @@ impl FromStr for ConflictSeverity {
             "medium" => Ok(Self::Medium),
             "high" => Ok(Self::High),
             "critical" => Ok(Self::Critical),
-            _ => Err(format!("Unknown ConflictSeverity variant: {}", s)),
+            _ => Err(format!("Unknown ConflictSeverity variant: {s}")),
         }
-    }
-}
-
-impl Default for ConflictSeverity {
-    fn default() -> Self {
-        Self::Medium
     }
 }

@@ -7,24 +7,35 @@
 //! and its lifecycle hooks have run, the `after_*` triggers in file order and then the declared events,
 //! all before the commit. A failure of any of them rolls the write back, so a committed write always has
 //! its events and the effects of its triggers. Delivery to subscribers is the outbox relay's, at least once.
-#[allow(unused_imports)]
-use backbone_core::write_hooks::{payload_from_row, Change, DeclaredEvent, NotificationRequested, WriteCtx, WriteHooks};
-#[allow(unused_imports)]
+#[allow(
+    unused_imports,
+    reason = "a hook uses only the items its triggers and events need"
+)]
+use backbone_core::write_hooks::{
+    payload_from_row, Change, DeclaredEvent, NotificationRequested, WriteCtx, WriteHooks,
+};
+#[allow(unused_imports, reason = "only some hooks name these items")]
 use backbone_core::{PersistentEntity, ServiceError, ServiceResult};
 
-use crate::domain::entity::AnalyticsEvent;
-#[allow(unused_imports)]
-use crate::domain::event::declared;
 use crate::application::triggers::AnalyticsEventTriggers;
+use crate::domain::entity::AnalyticsEvent;
+#[allow(
+    unused_imports,
+    reason = "only a model that declares events names this module"
+)]
+use crate::domain::event::declared;
 
 /// What a condition that reads the writer or the time of the write evaluates against.
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "a condition reads only the fields of the context it names"
+)]
 struct EvalCtx {
     actor: Option<String>,
     at: chrono::DateTime<chrono::Utc>,
 }
 
-/// Runs the triggers of AnalyticsEvent and stages its declared events. `triggers` is the hand-written half (`AnalyticsEventTriggersImpl`).
+/// Runs the triggers of `AnalyticsEvent` and stages its declared events. `triggers` is the hand-written half (`AnalyticsEventTriggersImpl`).
 pub struct AnalyticsEventWriteHooks {
     triggers: std::sync::Arc<dyn AnalyticsEventTriggers>,
 }
@@ -35,20 +46,26 @@ impl AnalyticsEventWriteHooks {
         Self { triggers }
     }
 
-    /// Run `after_event_create` (analytics.hook.yaml:128): called by the hand verb that is its moment, inside the verb's transaction,
+    /// Run `after_event_create` (`analytics.hook.yaml:128`): called by the hand verb that is its moment, inside the verb's transaction,
     /// with the row as it now stands.
-    #[allow(unused_variables, unused_assignments)]
-    pub async fn fire_after_event_create(&self, write: &WriteCtx, subject: &AnalyticsEvent) -> ServiceResult<()> {
+    #[allow(
+        unused_variables,
+        unused_assignments,
+        reason = "a fire method binds the write and the subject even when its actions read neither"
+    )]
+    pub async fn fire_after_event_create(
+        &self,
+        write: &WriteCtx,
+        subject: &AnalyticsEvent,
+    ) -> ServiceResult<()> {
         use backbone_core::row_rule as r;
         backbone_core::write_hooks::in_trigger(async {
             let row = serde_json::to_value(subject)
                 .map_err(|e| ServiceError::Internal(format!("a row could not be read for its triggers: {e}")))?;
             let row = &row;
             let ctx = EvalCtx { actor: write.actor.clone(), at: chrono::Utc::now() };
-            let _ = &ctx;
             let aggregate_id = subject.entity_id();
             let company = write.company_of(row);
-            let _ = (&aggregate_id, company);
             // `after_event_create`: hand-fired (analytics.hook.yaml:128)
             if true {
                 self.triggers.after_event_create__increment_event_counters(write, subject).await?;
@@ -62,50 +79,82 @@ impl AnalyticsEventWriteHooks {
         .await
     }
 
-    /// Run `after_user_activity` (analytics.hook.yaml:156): called by the hand verb that is its moment, inside the verb's transaction,
+    /// Run `after_user_activity` (`analytics.hook.yaml:156`): called by the hand verb that is its moment, inside the verb's transaction,
     /// with the row as it now stands.
-    #[allow(unused_variables, unused_assignments)]
-    pub async fn fire_after_user_activity(&self, write: &WriteCtx, subject: &AnalyticsEvent) -> ServiceResult<()> {
+    #[allow(
+        unused_variables,
+        unused_assignments,
+        reason = "a fire method binds the write and the subject even when its actions read neither"
+    )]
+    pub async fn fire_after_user_activity(
+        &self,
+        write: &WriteCtx,
+        subject: &AnalyticsEvent,
+    ) -> ServiceResult<()> {
         use backbone_core::row_rule as r;
         backbone_core::write_hooks::in_trigger(async {
-            let row = serde_json::to_value(subject)
-                .map_err(|e| ServiceError::Internal(format!("a row could not be read for its triggers: {e}")))?;
+            let row = serde_json::to_value(subject).map_err(|e| {
+                ServiceError::Internal(format!("a row could not be read for its triggers: {e}"))
+            })?;
             let row = &row;
-            let ctx = EvalCtx { actor: write.actor.clone(), at: chrono::Utc::now() };
-            let _ = &ctx;
+            let ctx = EvalCtx {
+                actor: write.actor.clone(),
+                at: chrono::Utc::now(),
+            };
             let aggregate_id = subject.entity_id();
             let company = write.company_of(row);
-            let _ = (&aggregate_id, company);
             // `after_user_activity`: hand-fired (analytics.hook.yaml:156)
             if true {
-                self.triggers.after_user_activity__track_user_session_activity(write, subject).await?;
-                self.triggers.after_user_activity__update_user_engagement_metrics(write, subject).await?;
-                self.triggers.after_user_activity__record_page_view_if_applicable(write, subject).await?;
+                self.triggers
+                    .after_user_activity__track_user_session_activity(write, subject)
+                    .await?;
+                self.triggers
+                    .after_user_activity__update_user_engagement_metrics(write, subject)
+                    .await?;
+                self.triggers
+                    .after_user_activity__record_page_view_if_applicable(write, subject)
+                    .await?;
             }
             Ok(())
         })
         .await
     }
 
-    /// Run `after_security_event` (analytics.hook.yaml:162): called by the hand verb that is its moment, inside the verb's transaction,
+    /// Run `after_security_event` (`analytics.hook.yaml:162`): called by the hand verb that is its moment, inside the verb's transaction,
     /// with the row as it now stands.
-    #[allow(unused_variables, unused_assignments)]
-    pub async fn fire_after_security_event(&self, write: &WriteCtx, subject: &AnalyticsEvent) -> ServiceResult<()> {
+    #[allow(
+        unused_variables,
+        unused_assignments,
+        reason = "a fire method binds the write and the subject even when its actions read neither"
+    )]
+    pub async fn fire_after_security_event(
+        &self,
+        write: &WriteCtx,
+        subject: &AnalyticsEvent,
+    ) -> ServiceResult<()> {
         use backbone_core::row_rule as r;
         backbone_core::write_hooks::in_trigger(async {
-            let row = serde_json::to_value(subject)
-                .map_err(|e| ServiceError::Internal(format!("a row could not be read for its triggers: {e}")))?;
+            let row = serde_json::to_value(subject).map_err(|e| {
+                ServiceError::Internal(format!("a row could not be read for its triggers: {e}"))
+            })?;
             let row = &row;
-            let ctx = EvalCtx { actor: write.actor.clone(), at: chrono::Utc::now() };
-            let _ = &ctx;
+            let ctx = EvalCtx {
+                actor: write.actor.clone(),
+                at: chrono::Utc::now(),
+            };
             let aggregate_id = subject.entity_id();
             let company = write.company_of(row);
-            let _ = (&aggregate_id, company);
             // `after_security_event`: hand-fired (analytics.hook.yaml:162)
             if true {
-                self.triggers.after_security_event__increment_security_counters(write, subject).await?;
-                self.triggers.after_security_event__trigger_security_alerts(write, subject).await?;
-                self.triggers.after_security_event__update_risk_assessment(write, subject).await?;
+                self.triggers
+                    .after_security_event__increment_security_counters(write, subject)
+                    .await?;
+                self.triggers
+                    .after_security_event__trigger_security_alerts(write, subject)
+                    .await?;
+                self.triggers
+                    .after_security_event__update_risk_assessment(write, subject)
+                    .await?;
             }
             Ok(())
         })
@@ -119,13 +168,25 @@ impl WriteHooks<AnalyticsEvent> for AnalyticsEventWriteHooks {
         Some("sapiens")
     }
 
-    #[allow(unused_variables, unused_assignments)]
-    async fn after(&self, write: &WriteCtx, change: &Change<'_, AnalyticsEvent>) -> ServiceResult<()> {
+    #[allow(
+        unused_variables,
+        unused_assignments,
+        reason = "a hook binds the write and the change even when no trigger reads them"
+    )]
+    async fn after(
+        &self,
+        write: &WriteCtx,
+        change: &Change<'_, AnalyticsEvent>,
+    ) -> ServiceResult<()> {
         let subject = change.subject();
-        let row = serde_json::to_value(subject)
-            .map_err(|e| ServiceError::Internal(format!("a row could not be read for its events: {e}")))?;
+        let row = serde_json::to_value(subject).map_err(|e| {
+            ServiceError::Internal(format!("a row could not be read for its events: {e}"))
+        })?;
         let row = &row;
-        let ctx = EvalCtx { actor: write.actor.clone(), at: chrono::Utc::now() };
+        let ctx = EvalCtx {
+            actor: write.actor.clone(),
+            at: chrono::Utc::now(),
+        };
         let aggregate_id = subject.entity_id();
         let company = write.company_of(row);
 

@@ -7,24 +7,35 @@
 //! and its lifecycle hooks have run, the `after_*` triggers in file order and then the declared events,
 //! all before the commit. A failure of any of them rolls the write back, so a committed write always has
 //! its events and the effects of its triggers. Delivery to subscribers is the outbox relay's, at least once.
-#[allow(unused_imports)]
-use backbone_core::write_hooks::{payload_from_row, Change, DeclaredEvent, NotificationRequested, WriteCtx, WriteHooks};
-#[allow(unused_imports)]
+#[allow(
+    unused_imports,
+    reason = "a hook uses only the items its triggers and events need"
+)]
+use backbone_core::write_hooks::{
+    payload_from_row, Change, DeclaredEvent, NotificationRequested, WriteCtx, WriteHooks,
+};
+#[allow(unused_imports, reason = "only some hooks name these items")]
 use backbone_core::{PersistentEntity, ServiceError, ServiceResult};
 
-use crate::domain::entity::DeviceTrust;
-#[allow(unused_imports)]
-use crate::domain::event::declared;
 use crate::application::triggers::DeviceTrustTriggers;
+use crate::domain::entity::DeviceTrust;
+#[allow(
+    unused_imports,
+    reason = "only a model that declares events names this module"
+)]
+use crate::domain::event::declared;
 
 /// What a condition that reads the writer or the time of the write evaluates against.
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "a condition reads only the fields of the context it names"
+)]
 struct EvalCtx {
     actor: Option<String>,
     at: chrono::DateTime<chrono::Utc>,
 }
 
-/// Runs the triggers of DeviceTrust and stages its declared events. `triggers` is the hand-written half (`DeviceTrustTriggersImpl`).
+/// Runs the triggers of `DeviceTrust` and stages its declared events. `triggers` is the hand-written half (`DeviceTrustTriggersImpl`).
 pub struct DeviceTrustWriteHooks {
     triggers: std::sync::Arc<dyn DeviceTrustTriggers>,
 }
@@ -35,20 +46,26 @@ impl DeviceTrustWriteHooks {
         Self { triggers }
     }
 
-    /// Run `after_verify` (device_trust.hook.yaml:141): called by the hand verb that is its moment, inside the verb's transaction,
+    /// Run `after_verify` (`device_trust.hook.yaml:141`): called by the hand verb that is its moment, inside the verb's transaction,
     /// with the row as it now stands.
-    #[allow(unused_variables, unused_assignments)]
-    pub async fn fire_after_verify(&self, write: &WriteCtx, subject: &DeviceTrust) -> ServiceResult<()> {
+    #[allow(
+        unused_variables,
+        unused_assignments,
+        reason = "a fire method binds the write and the subject even when its actions read neither"
+    )]
+    pub async fn fire_after_verify(
+        &self,
+        write: &WriteCtx,
+        subject: &DeviceTrust,
+    ) -> ServiceResult<()> {
         use backbone_core::row_rule as r;
         backbone_core::write_hooks::in_trigger(async {
             let row = serde_json::to_value(subject)
                 .map_err(|e| ServiceError::Internal(format!("a row could not be read for its triggers: {e}")))?;
             let row = &row;
             let ctx = EvalCtx { actor: write.actor.clone(), at: chrono::Utc::now() };
-            let _ = &ctx;
             let aggregate_id = subject.entity_id();
             let company = write.company_of(row);
-            let _ = (&aggregate_id, company);
             // `after_verify`: hand-fired (device_trust.hook.yaml:141)
             if true {
                 self.triggers.after_verify__update_last_used_at(write, subject).await?;
@@ -63,20 +80,26 @@ impl DeviceTrustWriteHooks {
         .await
     }
 
-    /// Run `after_risk_score_update` (device_trust.hook.yaml:150): called by the hand verb that is its moment, inside the verb's transaction,
+    /// Run `after_risk_score_update` (`device_trust.hook.yaml:150`): called by the hand verb that is its moment, inside the verb's transaction,
     /// with the row as it now stands.
-    #[allow(unused_variables, unused_assignments)]
-    pub async fn fire_after_risk_score_update(&self, write: &WriteCtx, subject: &DeviceTrust) -> ServiceResult<()> {
+    #[allow(
+        unused_variables,
+        unused_assignments,
+        reason = "a fire method binds the write and the subject even when its actions read neither"
+    )]
+    pub async fn fire_after_risk_score_update(
+        &self,
+        write: &WriteCtx,
+        subject: &DeviceTrust,
+    ) -> ServiceResult<()> {
         use backbone_core::row_rule as r;
         backbone_core::write_hooks::in_trigger(async {
             let row = serde_json::to_value(subject)
                 .map_err(|e| ServiceError::Internal(format!("a row could not be read for its triggers: {e}")))?;
             let row = &row;
             let ctx = EvalCtx { actor: write.actor.clone(), at: chrono::Utc::now() };
-            let _ = &ctx;
             let aggregate_id = subject.entity_id();
             let company = write.company_of(row);
-            let _ = (&aggregate_id, company);
             // `after_risk_score_update`: hand-fired (device_trust.hook.yaml:150)
             if true {
                 self.triggers.after_risk_score_update__if_risk_score(write, subject).await?;
@@ -88,20 +111,26 @@ impl DeviceTrustWriteHooks {
         .await
     }
 
-    /// Run `after_trust_level_change` (device_trust.hook.yaml:156): called by the hand verb that is its moment, inside the verb's transaction,
+    /// Run `after_trust_level_change` (`device_trust.hook.yaml:156`): called by the hand verb that is its moment, inside the verb's transaction,
     /// with the row as it now stands.
-    #[allow(unused_variables, unused_assignments)]
-    pub async fn fire_after_trust_level_change(&self, write: &WriteCtx, subject: &DeviceTrust) -> ServiceResult<()> {
+    #[allow(
+        unused_variables,
+        unused_assignments,
+        reason = "a fire method binds the write and the subject even when its actions read neither"
+    )]
+    pub async fn fire_after_trust_level_change(
+        &self,
+        write: &WriteCtx,
+        subject: &DeviceTrust,
+    ) -> ServiceResult<()> {
         use backbone_core::row_rule as r;
         backbone_core::write_hooks::in_trigger(async {
             let row = serde_json::to_value(subject)
                 .map_err(|e| ServiceError::Internal(format!("a row could not be read for its triggers: {e}")))?;
             let row = &row;
             let ctx = EvalCtx { actor: write.actor.clone(), at: chrono::Utc::now() };
-            let _ = &ctx;
             let aggregate_id = subject.entity_id();
             let company = write.company_of(row);
-            let _ = (&aggregate_id, company);
             // `after_trust_level_change`: hand-fired (device_trust.hook.yaml:156)
             if true {
                 self.triggers.after_trust_level_change__update_expiry_based_on_new_trust_level(write, subject).await?;
@@ -120,18 +149,28 @@ impl WriteHooks<DeviceTrust> for DeviceTrustWriteHooks {
         Some("sapiens")
     }
 
-    #[allow(unused_variables, unused_assignments)]
-    async fn before(&self, write: &WriteCtx, change: &mut Change<'_, DeviceTrust>) -> ServiceResult<()> {
+    #[allow(
+        unused_variables,
+        unused_assignments,
+        reason = "a hook binds the write and the change even when no trigger reads them"
+    )]
+    async fn before(
+        &self,
+        write: &WriteCtx,
+        change: &mut Change<'_, DeviceTrust>,
+    ) -> ServiceResult<()> {
         use backbone_core::row_rule as r;
         backbone_core::write_hooks::in_trigger(async {
-            let old_json = change.before().and_then(|b| serde_json::to_value(b).ok());
+            let old_json = change.before().map(serde_json::to_value).transpose()
+                .map_err(|e| ServiceError::Internal(format!("a row could not be read for its triggers: {e}")))?;
             let old_row = old_json.as_ref().unwrap_or(&serde_json::Value::Null);
             let ctx = EvalCtx { actor: write.actor.clone(), at: chrono::Utc::now() };
             let aggregate_id = change.subject().entity_id();
-            let company = write.company_of(&serde_json::to_value(change.subject()).unwrap_or(serde_json::Value::Null));
-            let _ = (&ctx, &old_row, &aggregate_id, company);
+            let subject_row = serde_json::to_value(change.subject())
+                .map_err(|e| ServiceError::Internal(format!("a row could not be read for its triggers: {e}")))?;
+            let company = write.company_of(&subject_row);
             {
-                let row = &serde_json::to_value(change.subject()).unwrap_or(serde_json::Value::Null);
+                let row = &serde_json::to_value(change.subject()).map_err(|e| ServiceError::Internal(format!("a row could not be read for its triggers: {e}")))?;
                 // `before_delete`: before_delete (device_trust.hook.yaml:162)
                 if matches!(change, Change::Deleted { hard: false, .. }) {
                     tracing::info!(target: "backbone::trigger", trigger = "DeviceTrust.before_delete", correlation_id = %write.correlation_id, log_event = "device_trust.revoking", user_id = %r::to_json(&r::field(row, "user_id")), device_fingerprint = %r::to_json(&r::field(row, "device_fingerprint")));
@@ -142,18 +181,24 @@ impl WriteHooks<DeviceTrust> for DeviceTrustWriteHooks {
         .await
     }
 
-    #[allow(unused_variables, unused_assignments)]
+    #[allow(
+        unused_variables,
+        unused_assignments,
+        reason = "a hook binds the write and the change even when no trigger reads them"
+    )]
     async fn after(&self, write: &WriteCtx, change: &Change<'_, DeviceTrust>) -> ServiceResult<()> {
         use backbone_core::row_rule as r;
         let subject = change.subject();
-        let row = serde_json::to_value(subject)
-            .map_err(|e| ServiceError::Internal(format!("a row could not be read for its events: {e}")))?;
+        let row = serde_json::to_value(subject).map_err(|e| {
+            ServiceError::Internal(format!("a row could not be read for its events: {e}"))
+        })?;
         let row = &row;
-        let ctx = EvalCtx { actor: write.actor.clone(), at: chrono::Utc::now() };
+        let ctx = EvalCtx {
+            actor: write.actor.clone(),
+            at: chrono::Utc::now(),
+        };
         let aggregate_id = subject.entity_id();
         let company = write.company_of(row);
-        let _ = (&aggregate_id, company);
-        let _ = &ctx;
 
         backbone_core::write_hooks::in_trigger(async {
             // `after_create`: after_create (device_trust.hook.yaml:135)

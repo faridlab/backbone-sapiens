@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "credential_status", rename_all = "snake_case")]
 pub enum CredentialStatus {
+    #[default]
     Active,
     Expired,
     Revoked,
@@ -32,13 +31,7 @@ impl FromStr for CredentialStatus {
             "active" => Ok(Self::Active),
             "expired" => Ok(Self::Expired),
             "revoked" => Ok(Self::Revoked),
-            _ => Err(format!("Unknown CredentialStatus variant: {}", s)),
+            _ => Err(format!("Unknown CredentialStatus variant: {s}")),
         }
-    }
-}
-
-impl Default for CredentialStatus {
-    fn default() -> Self {
-        Self::Active
     }
 }

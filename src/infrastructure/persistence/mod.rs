@@ -4,6 +4,8 @@
 //!
 //! Uses backbone-orm's `DatabaseOperations<T>` trait.
 
+mod entity_io;
+
 mod analytics_event_repository;
 mod analytics_metric_repository;
 mod analytics_report_repository;

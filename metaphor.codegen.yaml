@@ -296,6 +296,8 @@ user_owned:
   - "src/presentation/dto/session_dto.rs"
   - "src/presentation/dto/user_permission_dto.rs"
   - "src/presentation/dto/workflow_definition_dto.rs"
+  # Declares the hand-owned DTO files above; the generated index includes it.
+  - "src/presentation/dto/mod.ext.rs"
   - "src/presentation/http/credential_routes.rs"
   - "src/presentation/http/integration_credential_handler.rs"
   - "src/presentation/http/mfa_device_handler.rs"

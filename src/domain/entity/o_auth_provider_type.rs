@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "o_auth_provider_type", rename_all = "snake_case")]
 pub enum OAuthProviderType {
+    #[default]
     Google,
     Github,
     Microsoft,
@@ -38,13 +37,7 @@ impl FromStr for OAuthProviderType {
             "microsoft" => Ok(Self::Microsoft),
             "facebook" => Ok(Self::Facebook),
             "apple" => Ok(Self::Apple),
-            _ => Err(format!("Unknown OAuthProviderType variant: {}", s)),
+            _ => Err(format!("Unknown OAuthProviderType variant: {s}")),
         }
-    }
-}
-
-impl Default for OAuthProviderType {
-    fn default() -> Self {
-        Self::Google
     }
 }

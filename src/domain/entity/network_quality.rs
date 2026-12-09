@@ -1,18 +1,17 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "network_quality", rename_all = "snake_case")]
 pub enum NetworkQuality {
     Excellent,
     Good,
     Fair,
     Poor,
+    #[default]
     Unknown,
 }
 
@@ -38,13 +37,7 @@ impl FromStr for NetworkQuality {
             "fair" => Ok(Self::Fair),
             "poor" => Ok(Self::Poor),
             "unknown" => Ok(Self::Unknown),
-            _ => Err(format!("Unknown NetworkQuality variant: {}", s)),
+            _ => Err(format!("Unknown NetworkQuality variant: {s}")),
         }
-    }
-}
-
-impl Default for NetworkQuality {
-    fn default() -> Self {
-        Self::Unknown
     }
 }

@@ -7,24 +7,35 @@
 //! and its lifecycle hooks have run, the `after_*` triggers in file order and then the declared events,
 //! all before the commit. A failure of any of them rolls the write back, so a committed write always has
 //! its events and the effects of its triggers. Delivery to subscribers is the outbox relay's, at least once.
-#[allow(unused_imports)]
-use backbone_core::write_hooks::{payload_from_row, Change, DeclaredEvent, NotificationRequested, WriteCtx, WriteHooks};
-#[allow(unused_imports)]
+#[allow(
+    unused_imports,
+    reason = "a hook uses only the items its triggers and events need"
+)]
+use backbone_core::write_hooks::{
+    payload_from_row, Change, DeclaredEvent, NotificationRequested, WriteCtx, WriteHooks,
+};
+#[allow(unused_imports, reason = "only some hooks name these items")]
 use backbone_core::{PersistentEntity, ServiceError, ServiceResult};
 
-use crate::domain::entity::Workflow;
-#[allow(unused_imports)]
-use crate::domain::event::declared;
 use crate::application::triggers::WorkflowTriggers;
+use crate::domain::entity::Workflow;
+#[allow(
+    unused_imports,
+    reason = "only a model that declares events names this module"
+)]
+use crate::domain::event::declared;
 
 /// What a condition that reads the writer or the time of the write evaluates against.
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "a condition reads only the fields of the context it names"
+)]
 struct EvalCtx {
     actor: Option<String>,
     at: chrono::DateTime<chrono::Utc>,
 }
 
-/// Runs the triggers of Workflow and stages its declared events. `triggers` is the hand-written half (`WorkflowTriggersImpl`).
+/// Runs the triggers of `Workflow` and stages its declared events. `triggers` is the hand-written half (`WorkflowTriggersImpl`).
 pub struct WorkflowWriteHooks {
     triggers: std::sync::Arc<dyn WorkflowTriggers>,
 }
@@ -35,20 +46,26 @@ impl WorkflowWriteHooks {
         Self { triggers }
     }
 
-    /// Run `after_workflow_start` (workflow.hook.yaml:226): called by the hand verb that is its moment, inside the verb's transaction,
+    /// Run `after_workflow_start` (`workflow.hook.yaml:226`): called by the hand verb that is its moment, inside the verb's transaction,
     /// with the row as it now stands.
-    #[allow(unused_variables, unused_assignments)]
-    pub async fn fire_after_workflow_start(&self, write: &WriteCtx, subject: &Workflow) -> ServiceResult<()> {
+    #[allow(
+        unused_variables,
+        unused_assignments,
+        reason = "a fire method binds the write and the subject even when its actions read neither"
+    )]
+    pub async fn fire_after_workflow_start(
+        &self,
+        write: &WriteCtx,
+        subject: &Workflow,
+    ) -> ServiceResult<()> {
         use backbone_core::row_rule as r;
         backbone_core::write_hooks::in_trigger(async {
             let row = serde_json::to_value(subject)
                 .map_err(|e| ServiceError::Internal(format!("a row could not be read for its triggers: {e}")))?;
             let row = &row;
             let ctx = EvalCtx { actor: write.actor.clone(), at: chrono::Utc::now() };
-            let _ = &ctx;
             let aggregate_id = subject.entity_id();
             let company = write.company_of(row);
-            let _ = (&aggregate_id, company);
             // `after_workflow_start`: hand-fired (workflow.hook.yaml:226)
             if true {
                 self.triggers.after_workflow_start__set_started_at(write, subject).await?;
@@ -63,20 +80,26 @@ impl WorkflowWriteHooks {
         .await
     }
 
-    /// Run `after_workflow_complete` (workflow.hook.yaml:267): called by the hand verb that is its moment, inside the verb's transaction,
+    /// Run `after_workflow_complete` (`workflow.hook.yaml:267`): called by the hand verb that is its moment, inside the verb's transaction,
     /// with the row as it now stands.
-    #[allow(unused_variables, unused_assignments)]
-    pub async fn fire_after_workflow_complete(&self, write: &WriteCtx, subject: &Workflow) -> ServiceResult<()> {
+    #[allow(
+        unused_variables,
+        unused_assignments,
+        reason = "a fire method binds the write and the subject even when its actions read neither"
+    )]
+    pub async fn fire_after_workflow_complete(
+        &self,
+        write: &WriteCtx,
+        subject: &Workflow,
+    ) -> ServiceResult<()> {
         use backbone_core::row_rule as r;
         backbone_core::write_hooks::in_trigger(async {
             let row = serde_json::to_value(subject)
                 .map_err(|e| ServiceError::Internal(format!("a row could not be read for its triggers: {e}")))?;
             let row = &row;
             let ctx = EvalCtx { actor: write.actor.clone(), at: chrono::Utc::now() };
-            let _ = &ctx;
             let aggregate_id = subject.entity_id();
             let company = write.company_of(row);
-            let _ = (&aggregate_id, company);
             // `after_workflow_complete`: hand-fired (workflow.hook.yaml:267)
             if true {
                 self.triggers.after_workflow_complete__set_completed_at(write, subject).await?;
@@ -91,20 +114,26 @@ impl WorkflowWriteHooks {
         .await
     }
 
-    /// Run `after_workflow_fail` (workflow.hook.yaml:287): called by the hand verb that is its moment, inside the verb's transaction,
+    /// Run `after_workflow_fail` (`workflow.hook.yaml:287`): called by the hand verb that is its moment, inside the verb's transaction,
     /// with the row as it now stands.
-    #[allow(unused_variables, unused_assignments)]
-    pub async fn fire_after_workflow_fail(&self, write: &WriteCtx, subject: &Workflow) -> ServiceResult<()> {
+    #[allow(
+        unused_variables,
+        unused_assignments,
+        reason = "a fire method binds the write and the subject even when its actions read neither"
+    )]
+    pub async fn fire_after_workflow_fail(
+        &self,
+        write: &WriteCtx,
+        subject: &Workflow,
+    ) -> ServiceResult<()> {
         use backbone_core::row_rule as r;
         backbone_core::write_hooks::in_trigger(async {
             let row = serde_json::to_value(subject)
                 .map_err(|e| ServiceError::Internal(format!("a row could not be read for its triggers: {e}")))?;
             let row = &row;
             let ctx = EvalCtx { actor: write.actor.clone(), at: chrono::Utc::now() };
-            let _ = &ctx;
             let aggregate_id = subject.entity_id();
             let company = write.company_of(row);
-            let _ = (&aggregate_id, company);
             // `after_workflow_fail`: hand-fired (workflow.hook.yaml:287)
             if true {
                 self.triggers.after_workflow_fail__set_failed_at(write, subject).await?;
@@ -119,20 +148,26 @@ impl WorkflowWriteHooks {
         .await
     }
 
-    /// Run `after_workflow_timeout` (workflow.hook.yaml:297): called by the hand verb that is its moment, inside the verb's transaction,
+    /// Run `after_workflow_timeout` (`workflow.hook.yaml:297`): called by the hand verb that is its moment, inside the verb's transaction,
     /// with the row as it now stands.
-    #[allow(unused_variables, unused_assignments)]
-    pub async fn fire_after_workflow_timeout(&self, write: &WriteCtx, subject: &Workflow) -> ServiceResult<()> {
+    #[allow(
+        unused_variables,
+        unused_assignments,
+        reason = "a fire method binds the write and the subject even when its actions read neither"
+    )]
+    pub async fn fire_after_workflow_timeout(
+        &self,
+        write: &WriteCtx,
+        subject: &Workflow,
+    ) -> ServiceResult<()> {
         use backbone_core::row_rule as r;
         backbone_core::write_hooks::in_trigger(async {
             let row = serde_json::to_value(subject)
                 .map_err(|e| ServiceError::Internal(format!("a row could not be read for its triggers: {e}")))?;
             let row = &row;
             let ctx = EvalCtx { actor: write.actor.clone(), at: chrono::Utc::now() };
-            let _ = &ctx;
             let aggregate_id = subject.entity_id();
             let company = write.company_of(row);
-            let _ = (&aggregate_id, company);
             // `after_workflow_timeout`: hand-fired (workflow.hook.yaml:297)
             if true {
                 self.triggers.after_workflow_timeout__set_status(write, subject).await?;
@@ -153,13 +188,21 @@ impl WriteHooks<Workflow> for WorkflowWriteHooks {
         Some("sapiens")
     }
 
-    #[allow(unused_variables, unused_assignments)]
+    #[allow(
+        unused_variables,
+        unused_assignments,
+        reason = "a hook binds the write and the change even when no trigger reads them"
+    )]
     async fn after(&self, write: &WriteCtx, change: &Change<'_, Workflow>) -> ServiceResult<()> {
         let subject = change.subject();
-        let row = serde_json::to_value(subject)
-            .map_err(|e| ServiceError::Internal(format!("a row could not be read for its events: {e}")))?;
+        let row = serde_json::to_value(subject).map_err(|e| {
+            ServiceError::Internal(format!("a row could not be read for its events: {e}"))
+        })?;
         let row = &row;
-        let ctx = EvalCtx { actor: write.actor.clone(), at: chrono::Utc::now() };
+        let ctx = EvalCtx {
+            actor: write.actor.clone(),
+            at: chrono::Utc::now(),
+        };
         let aggregate_id = subject.entity_id();
         let company = write.company_of(row);
 

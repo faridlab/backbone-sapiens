@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-10
+
+Regenerated with metaphor-schema 0.45.1.
+
+### Changed
+
+- **Breaking:** the builders of entities whose fields default to the current time build with
+  `build_at(now)` instead of `build()`, so the caller passes the clock: anonymization record,
+  analytics event, data export, device trust, direct permission grant, impersonation session,
+  organization permission, organization user, resource permission, role assignment, role
+  permission, temporary permission, user role and user SAML link.
+- The database row mapping (`FromRow` and the enums' `sqlx::Type` impls) moved out of `domain`
+  into `infrastructure/persistence/entity_io`. The impls still exist for callers; the domain
+  types no longer carry sqlx attributes.
+- Generated handlers answer 503 `unavailable` when the database cannot be reached
+  (`RepositoryError::Unavailable`), instead of 500.
+- The generated write guard refuses a row it cannot serialise with `row_unreadable`, instead of
+  letting the write through without checking its rules.
+- Requires backbone-core, backbone-orm and backbone-outbox 3.21.0 or later.
+
 ## [0.20.0] - 2026-12-09
 
 ### Changed

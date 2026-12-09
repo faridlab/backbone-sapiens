@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "report_format", rename_all = "snake_case")]
 pub enum ReportFormat {
+    #[default]
     Json,
     Csv,
     Pdf,
@@ -35,13 +34,7 @@ impl FromStr for ReportFormat {
             "csv" => Ok(Self::Csv),
             "pdf" => Ok(Self::Pdf),
             "excel" => Ok(Self::Excel),
-            _ => Err(format!("Unknown ReportFormat variant: {}", s)),
+            _ => Err(format!("Unknown ReportFormat variant: {s}")),
         }
-    }
-}
-
-impl Default for ReportFormat {
-    fn default() -> Self {
-        Self::Json
     }
 }

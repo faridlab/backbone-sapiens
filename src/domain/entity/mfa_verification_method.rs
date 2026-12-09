@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "mfa_verification_method", rename_all = "snake_case")]
 pub enum MFAVerificationMethod {
+    #[default]
     Totp,
     Sms,
     Email,
@@ -44,13 +43,7 @@ impl FromStr for MFAVerificationMethod {
             "push_notification" => Ok(Self::PushNotification),
             "backup_code" => Ok(Self::BackupCode),
             "biometric" => Ok(Self::Biometric),
-            _ => Err(format!("Unknown MFAVerificationMethod variant: {}", s)),
+            _ => Err(format!("Unknown MFAVerificationMethod variant: {s}")),
         }
-    }
-}
-
-impl Default for MFAVerificationMethod {
-    fn default() -> Self {
-        Self::Totp
     }
 }

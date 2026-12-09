@@ -5,7 +5,6 @@
 //! DDD Repository traits - define persistence contracts for aggregates.
 //! Implementations should be in the infrastructure layer.
 
-
 pub mod analytics_event_repository;
 pub mod analytics_metric_repository;
 pub mod analytics_report_repository;
@@ -23,12 +22,11 @@ pub mod ldap_directory_repository;
 pub mod mfa_backup_code_repository;
 pub mod mfa_device_repository;
 pub mod mfa_session_repository;
-pub mod notification_repository;
-pub mod notification_template_repository;
 pub mod notification_log_repository;
 pub mod notification_preference_repository;
+pub mod notification_repository;
+pub mod notification_template_repository;
 pub mod o_auth_provider_repository;
-pub mod user_o_auth_link_repository;
 pub mod organization_permission_repository;
 pub mod organization_role_repository;
 pub mod organization_user_repository;
@@ -42,389 +40,255 @@ pub mod password_reset_repository;
 pub mod password_reset_security_repository;
 pub mod password_reset_token_repository;
 pub mod password_reset_verification_details_repository;
-pub mod permission_repository;
 pub mod permission_conflict_repository;
+pub mod permission_repository;
+pub mod profile_repository;
 pub mod resource_permission_repository;
-pub mod role_repository;
 pub mod role_assignment_repository;
 pub mod role_permission_repository;
+pub mod role_repository;
 pub mod saml_provider_repository;
 pub mod security_event_repository;
-pub mod session_repository;
 pub mod session_limit_repository;
+pub mod session_repository;
 pub mod system_settings_repository;
 pub mod temporary_permission_repository;
-pub mod user_repository;
-pub mod profile_repository;
+pub mod user_o_auth_link_repository;
 pub mod user_permission_repository;
+pub mod user_repository;
 pub mod user_role_repository;
 pub mod user_saml_link_repository;
 pub mod user_settings_repository;
+pub mod workflow_action_execution_repository;
+pub mod workflow_action_repository;
+pub mod workflow_definition_repository;
+pub mod workflow_execution_repository;
 pub mod workflow_repository;
 pub mod workflow_step_repository;
-pub mod workflow_definition_repository;
-pub mod workflow_action_repository;
-pub mod workflow_execution_repository;
-pub mod workflow_action_execution_repository;
 
 // Re-exports
 pub use analytics_event_repository::{
+    AnalyticsEventFilter, AnalyticsEventPaginatedResult, AnalyticsEventPaginationParams,
     AnalyticsEventRepository,
-    AnalyticsEventPaginationParams,
-    AnalyticsEventPaginatedResult,
-    AnalyticsEventFilter,
 };
 pub use analytics_metric_repository::{
+    AnalyticsMetricFilter, AnalyticsMetricPaginatedResult, AnalyticsMetricPaginationParams,
     AnalyticsMetricRepository,
-    AnalyticsMetricPaginationParams,
-    AnalyticsMetricPaginatedResult,
-    AnalyticsMetricFilter,
 };
 pub use analytics_report_repository::{
+    AnalyticsReportFilter, AnalyticsReportPaginatedResult, AnalyticsReportPaginationParams,
     AnalyticsReportRepository,
-    AnalyticsReportPaginationParams,
-    AnalyticsReportPaginatedResult,
-    AnalyticsReportFilter,
 };
 pub use anonymization_record_repository::{
-    AnonymizationRecordRepository,
-    AnonymizationRecordPaginationParams,
-    AnonymizationRecordPaginatedResult,
-    AnonymizationRecordFilter,
+    AnonymizationRecordFilter, AnonymizationRecordPaginatedResult,
+    AnonymizationRecordPaginationParams, AnonymizationRecordRepository,
 };
 pub use backup_code_repository::{
-    BackupCodeRepository,
-    BackupCodePaginationParams,
-    BackupCodePaginatedResult,
-    BackupCodeFilter,
+    BackupCodeFilter, BackupCodePaginatedResult, BackupCodePaginationParams, BackupCodeRepository,
 };
 pub use bulk_operation_repository::{
+    BulkOperationFilter, BulkOperationPaginatedResult, BulkOperationPaginationParams,
     BulkOperationRepository,
-    BulkOperationPaginationParams,
-    BulkOperationPaginatedResult,
-    BulkOperationFilter,
 };
 pub use bulk_operation_result_repository::{
-    BulkOperationResultRepository,
-    BulkOperationResultPaginationParams,
-    BulkOperationResultPaginatedResult,
-    BulkOperationResultFilter,
+    BulkOperationResultFilter, BulkOperationResultPaginatedResult,
+    BulkOperationResultPaginationParams, BulkOperationResultRepository,
 };
 pub use data_export_repository::{
-    DataExportRepository,
-    DataExportPaginationParams,
-    DataExportPaginatedResult,
-    DataExportFilter,
+    DataExportFilter, DataExportPaginatedResult, DataExportPaginationParams, DataExportRepository,
 };
 pub use device_trust_repository::{
+    DeviceTrustFilter, DeviceTrustPaginatedResult, DeviceTrustPaginationParams,
     DeviceTrustRepository,
-    DeviceTrustPaginationParams,
-    DeviceTrustPaginatedResult,
-    DeviceTrustFilter,
 };
 pub use direct_permission_grant_repository::{
-    DirectPermissionGrantRepository,
-    DirectPermissionGrantPaginationParams,
-    DirectPermissionGrantPaginatedResult,
-    DirectPermissionGrantFilter,
+    DirectPermissionGrantFilter, DirectPermissionGrantPaginatedResult,
+    DirectPermissionGrantPaginationParams, DirectPermissionGrantRepository,
 };
 pub use effective_permission_cache_repository::{
-    EffectivePermissionCacheRepository,
-    EffectivePermissionCachePaginationParams,
-    EffectivePermissionCachePaginatedResult,
-    EffectivePermissionCacheFilter,
+    EffectivePermissionCacheFilter, EffectivePermissionCachePaginatedResult,
+    EffectivePermissionCachePaginationParams, EffectivePermissionCacheRepository,
 };
 pub use email_verification_token_repository::{
-    EmailVerificationTokenRepository,
-    EmailVerificationTokenPaginationParams,
-    EmailVerificationTokenPaginatedResult,
-    EmailVerificationTokenFilter,
+    EmailVerificationTokenFilter, EmailVerificationTokenPaginatedResult,
+    EmailVerificationTokenPaginationParams, EmailVerificationTokenRepository,
 };
 pub use impersonation_session_repository::{
-    ImpersonationSessionRepository,
-    ImpersonationSessionPaginationParams,
-    ImpersonationSessionPaginatedResult,
-    ImpersonationSessionFilter,
+    ImpersonationSessionFilter, ImpersonationSessionPaginatedResult,
+    ImpersonationSessionPaginationParams, ImpersonationSessionRepository,
 };
 pub use ldap_directory_repository::{
+    LDAPDirectoryFilter, LDAPDirectoryPaginatedResult, LDAPDirectoryPaginationParams,
     LDAPDirectoryRepository,
-    LDAPDirectoryPaginationParams,
-    LDAPDirectoryPaginatedResult,
-    LDAPDirectoryFilter,
 };
 pub use mfa_backup_code_repository::{
+    MFABackupCodeFilter, MFABackupCodePaginatedResult, MFABackupCodePaginationParams,
     MFABackupCodeRepository,
-    MFABackupCodePaginationParams,
-    MFABackupCodePaginatedResult,
-    MFABackupCodeFilter,
 };
 pub use mfa_device_repository::{
-    MFADeviceRepository,
-    MFADevicePaginationParams,
-    MFADevicePaginatedResult,
-    MFADeviceFilter,
+    MFADeviceFilter, MFADevicePaginatedResult, MFADevicePaginationParams, MFADeviceRepository,
 };
 pub use mfa_session_repository::{
-    MFASessionRepository,
-    MFASessionPaginationParams,
-    MFASessionPaginatedResult,
-    MFASessionFilter,
-};
-pub use notification_repository::{
-    NotificationRepository,
-    NotificationPaginationParams,
-    NotificationPaginatedResult,
-    NotificationFilter,
-};
-pub use notification_template_repository::{
-    NotificationTemplateRepository,
-    NotificationTemplatePaginationParams,
-    NotificationTemplatePaginatedResult,
-    NotificationTemplateFilter,
+    MFASessionFilter, MFASessionPaginatedResult, MFASessionPaginationParams, MFASessionRepository,
 };
 pub use notification_log_repository::{
+    NotificationLogFilter, NotificationLogPaginatedResult, NotificationLogPaginationParams,
     NotificationLogRepository,
-    NotificationLogPaginationParams,
-    NotificationLogPaginatedResult,
-    NotificationLogFilter,
 };
 pub use notification_preference_repository::{
-    NotificationPreferenceRepository,
-    NotificationPreferencePaginationParams,
-    NotificationPreferencePaginatedResult,
-    NotificationPreferenceFilter,
+    NotificationPreferenceFilter, NotificationPreferencePaginatedResult,
+    NotificationPreferencePaginationParams, NotificationPreferenceRepository,
+};
+pub use notification_repository::{
+    NotificationFilter, NotificationPaginatedResult, NotificationPaginationParams,
+    NotificationRepository,
+};
+pub use notification_template_repository::{
+    NotificationTemplateFilter, NotificationTemplatePaginatedResult,
+    NotificationTemplatePaginationParams, NotificationTemplateRepository,
 };
 pub use o_auth_provider_repository::{
+    OAuthProviderFilter, OAuthProviderPaginatedResult, OAuthProviderPaginationParams,
     OAuthProviderRepository,
-    OAuthProviderPaginationParams,
-    OAuthProviderPaginatedResult,
-    OAuthProviderFilter,
-};
-pub use user_o_auth_link_repository::{
-    UserOAuthLinkRepository,
-    UserOAuthLinkPaginationParams,
-    UserOAuthLinkPaginatedResult,
-    UserOAuthLinkFilter,
 };
 pub use organization_permission_repository::{
-    OrganizationPermissionRepository,
-    OrganizationPermissionPaginationParams,
-    OrganizationPermissionPaginatedResult,
-    OrganizationPermissionFilter,
+    OrganizationPermissionFilter, OrganizationPermissionPaginatedResult,
+    OrganizationPermissionPaginationParams, OrganizationPermissionRepository,
 };
 pub use organization_role_repository::{
+    OrganizationRoleFilter, OrganizationRolePaginatedResult, OrganizationRolePaginationParams,
     OrganizationRoleRepository,
-    OrganizationRolePaginationParams,
-    OrganizationRolePaginatedResult,
-    OrganizationRoleFilter,
 };
 pub use organization_user_repository::{
+    OrganizationUserFilter, OrganizationUserPaginatedResult, OrganizationUserPaginationParams,
     OrganizationUserRepository,
-    OrganizationUserPaginationParams,
-    OrganizationUserPaginatedResult,
-    OrganizationUserFilter,
 };
 pub use password_creation_context_repository::{
-    PasswordCreationContextRepository,
-    PasswordCreationContextPaginationParams,
-    PasswordCreationContextPaginatedResult,
-    PasswordCreationContextFilter,
+    PasswordCreationContextFilter, PasswordCreationContextPaginatedResult,
+    PasswordCreationContextPaginationParams, PasswordCreationContextRepository,
 };
 pub use password_expiration_settings_repository::{
-    PasswordExpirationSettingsRepository,
-    PasswordExpirationSettingsPaginationParams,
-    PasswordExpirationSettingsPaginatedResult,
-    PasswordExpirationSettingsFilter,
+    PasswordExpirationSettingsFilter, PasswordExpirationSettingsPaginatedResult,
+    PasswordExpirationSettingsPaginationParams, PasswordExpirationSettingsRepository,
 };
 pub use password_history_repository::{
+    PasswordHistoryFilter, PasswordHistoryPaginatedResult, PasswordHistoryPaginationParams,
     PasswordHistoryRepository,
-    PasswordHistoryPaginationParams,
-    PasswordHistoryPaginatedResult,
-    PasswordHistoryFilter,
 };
 pub use password_history_settings_repository::{
-    PasswordHistorySettingsRepository,
-    PasswordHistorySettingsPaginationParams,
-    PasswordHistorySettingsPaginatedResult,
-    PasswordHistorySettingsFilter,
+    PasswordHistorySettingsFilter, PasswordHistorySettingsPaginatedResult,
+    PasswordHistorySettingsPaginationParams, PasswordHistorySettingsRepository,
 };
 pub use password_policy_repository::{
+    PasswordPolicyFilter, PasswordPolicyPaginatedResult, PasswordPolicyPaginationParams,
     PasswordPolicyRepository,
-    PasswordPolicyPaginationParams,
-    PasswordPolicyPaginatedResult,
-    PasswordPolicyFilter,
 };
 pub use password_requirements_repository::{
-    PasswordRequirementsRepository,
-    PasswordRequirementsPaginationParams,
-    PasswordRequirementsPaginatedResult,
-    PasswordRequirementsFilter,
+    PasswordRequirementsFilter, PasswordRequirementsPaginatedResult,
+    PasswordRequirementsPaginationParams, PasswordRequirementsRepository,
 };
 pub use password_reset_repository::{
+    PasswordResetFilter, PasswordResetPaginatedResult, PasswordResetPaginationParams,
     PasswordResetRepository,
-    PasswordResetPaginationParams,
-    PasswordResetPaginatedResult,
-    PasswordResetFilter,
 };
 pub use password_reset_security_repository::{
-    PasswordResetSecurityRepository,
-    PasswordResetSecurityPaginationParams,
-    PasswordResetSecurityPaginatedResult,
-    PasswordResetSecurityFilter,
+    PasswordResetSecurityFilter, PasswordResetSecurityPaginatedResult,
+    PasswordResetSecurityPaginationParams, PasswordResetSecurityRepository,
 };
 pub use password_reset_token_repository::{
-    PasswordResetTokenRepository,
-    PasswordResetTokenPaginationParams,
-    PasswordResetTokenPaginatedResult,
-    PasswordResetTokenFilter,
+    PasswordResetTokenFilter, PasswordResetTokenPaginatedResult,
+    PasswordResetTokenPaginationParams, PasswordResetTokenRepository,
 };
 pub use password_reset_verification_details_repository::{
-    PasswordResetVerificationDetailsRepository,
-    PasswordResetVerificationDetailsPaginationParams,
-    PasswordResetVerificationDetailsPaginatedResult,
-    PasswordResetVerificationDetailsFilter,
-};
-pub use permission_repository::{
-    PermissionRepository,
-    PermissionPaginationParams,
-    PermissionPaginatedResult,
-    PermissionFilter,
+    PasswordResetVerificationDetailsFilter, PasswordResetVerificationDetailsPaginatedResult,
+    PasswordResetVerificationDetailsPaginationParams, PasswordResetVerificationDetailsRepository,
 };
 pub use permission_conflict_repository::{
-    PermissionConflictRepository,
-    PermissionConflictPaginationParams,
-    PermissionConflictPaginatedResult,
-    PermissionConflictFilter,
+    PermissionConflictFilter, PermissionConflictPaginatedResult,
+    PermissionConflictPaginationParams, PermissionConflictRepository,
 };
-pub use resource_permission_repository::{
-    ResourcePermissionRepository,
-    ResourcePermissionPaginationParams,
-    ResourcePermissionPaginatedResult,
-    ResourcePermissionFilter,
-};
-pub use role_repository::{
-    RoleRepository,
-    RolePaginationParams,
-    RolePaginatedResult,
-    RoleFilter,
-};
-pub use role_assignment_repository::{
-    RoleAssignmentRepository,
-    RoleAssignmentPaginationParams,
-    RoleAssignmentPaginatedResult,
-    RoleAssignmentFilter,
-};
-pub use role_permission_repository::{
-    RolePermissionRepository,
-    RolePermissionPaginationParams,
-    RolePermissionPaginatedResult,
-    RolePermissionFilter,
-};
-pub use saml_provider_repository::{
-    SAMLProviderRepository,
-    SAMLProviderPaginationParams,
-    SAMLProviderPaginatedResult,
-    SAMLProviderFilter,
-};
-pub use security_event_repository::{
-    SecurityEventRepository,
-    SecurityEventPaginationParams,
-    SecurityEventPaginatedResult,
-    SecurityEventFilter,
-};
-pub use session_repository::{
-    SessionRepository,
-    SessionPaginationParams,
-    SessionPaginatedResult,
-    SessionFilter,
-};
-pub use session_limit_repository::{
-    SessionLimitRepository,
-    SessionLimitPaginationParams,
-    SessionLimitPaginatedResult,
-    SessionLimitFilter,
-};
-pub use system_settings_repository::{
-    SystemSettingsRepository,
-    SystemSettingsPaginationParams,
-    SystemSettingsPaginatedResult,
-    SystemSettingsFilter,
-};
-pub use temporary_permission_repository::{
-    TemporaryPermissionRepository,
-    TemporaryPermissionPaginationParams,
-    TemporaryPermissionPaginatedResult,
-    TemporaryPermissionFilter,
-};
-pub use user_repository::{
-    UserRepository,
-    UserPaginationParams,
-    UserPaginatedResult,
-    UserFilter,
+pub use permission_repository::{
+    PermissionFilter, PermissionPaginatedResult, PermissionPaginationParams, PermissionRepository,
 };
 pub use profile_repository::{
-    ProfileRepository,
-    ProfilePaginationParams,
-    ProfilePaginatedResult,
-    ProfileFilter,
+    ProfileFilter, ProfilePaginatedResult, ProfilePaginationParams, ProfileRepository,
+};
+pub use resource_permission_repository::{
+    ResourcePermissionFilter, ResourcePermissionPaginatedResult,
+    ResourcePermissionPaginationParams, ResourcePermissionRepository,
+};
+pub use role_assignment_repository::{
+    RoleAssignmentFilter, RoleAssignmentPaginatedResult, RoleAssignmentPaginationParams,
+    RoleAssignmentRepository,
+};
+pub use role_permission_repository::{
+    RolePermissionFilter, RolePermissionPaginatedResult, RolePermissionPaginationParams,
+    RolePermissionRepository,
+};
+pub use role_repository::{RoleFilter, RolePaginatedResult, RolePaginationParams, RoleRepository};
+pub use saml_provider_repository::{
+    SAMLProviderFilter, SAMLProviderPaginatedResult, SAMLProviderPaginationParams,
+    SAMLProviderRepository,
+};
+pub use security_event_repository::{
+    SecurityEventFilter, SecurityEventPaginatedResult, SecurityEventPaginationParams,
+    SecurityEventRepository,
+};
+pub use session_limit_repository::{
+    SessionLimitFilter, SessionLimitPaginatedResult, SessionLimitPaginationParams,
+    SessionLimitRepository,
+};
+pub use session_repository::{
+    SessionFilter, SessionPaginatedResult, SessionPaginationParams, SessionRepository,
+};
+pub use system_settings_repository::{
+    SystemSettingsFilter, SystemSettingsPaginatedResult, SystemSettingsPaginationParams,
+    SystemSettingsRepository,
+};
+pub use temporary_permission_repository::{
+    TemporaryPermissionFilter, TemporaryPermissionPaginatedResult,
+    TemporaryPermissionPaginationParams, TemporaryPermissionRepository,
+};
+pub use user_o_auth_link_repository::{
+    UserOAuthLinkFilter, UserOAuthLinkPaginatedResult, UserOAuthLinkPaginationParams,
+    UserOAuthLinkRepository,
 };
 pub use user_permission_repository::{
+    UserPermissionFilter, UserPermissionPaginatedResult, UserPermissionPaginationParams,
     UserPermissionRepository,
-    UserPermissionPaginationParams,
-    UserPermissionPaginatedResult,
-    UserPermissionFilter,
 };
+pub use user_repository::{UserFilter, UserPaginatedResult, UserPaginationParams, UserRepository};
 pub use user_role_repository::{
-    UserRoleRepository,
-    UserRolePaginationParams,
-    UserRolePaginatedResult,
-    UserRoleFilter,
+    UserRoleFilter, UserRolePaginatedResult, UserRolePaginationParams, UserRoleRepository,
 };
 pub use user_saml_link_repository::{
+    UserSAMLLinkFilter, UserSAMLLinkPaginatedResult, UserSAMLLinkPaginationParams,
     UserSAMLLinkRepository,
-    UserSAMLLinkPaginationParams,
-    UserSAMLLinkPaginatedResult,
-    UserSAMLLinkFilter,
 };
 pub use user_settings_repository::{
+    UserSettingsFilter, UserSettingsPaginatedResult, UserSettingsPaginationParams,
     UserSettingsRepository,
-    UserSettingsPaginationParams,
-    UserSettingsPaginatedResult,
-    UserSettingsFilter,
-};
-pub use workflow_repository::{
-    WorkflowRepository,
-    WorkflowPaginationParams,
-    WorkflowPaginatedResult,
-    WorkflowFilter,
-};
-pub use workflow_step_repository::{
-    WorkflowStepRepository,
-    WorkflowStepPaginationParams,
-    WorkflowStepPaginatedResult,
-    WorkflowStepFilter,
-};
-pub use workflow_definition_repository::{
-    WorkflowDefinitionRepository,
-    WorkflowDefinitionPaginationParams,
-    WorkflowDefinitionPaginatedResult,
-    WorkflowDefinitionFilter,
-};
-pub use workflow_action_repository::{
-    WorkflowActionRepository,
-    WorkflowActionPaginationParams,
-    WorkflowActionPaginatedResult,
-    WorkflowActionFilter,
-};
-pub use workflow_execution_repository::{
-    WorkflowExecutionRepository,
-    WorkflowExecutionPaginationParams,
-    WorkflowExecutionPaginatedResult,
-    WorkflowExecutionFilter,
 };
 pub use workflow_action_execution_repository::{
-    WorkflowActionExecutionRepository,
-    WorkflowActionExecutionPaginationParams,
-    WorkflowActionExecutionPaginatedResult,
-    WorkflowActionExecutionFilter,
+    WorkflowActionExecutionFilter, WorkflowActionExecutionPaginatedResult,
+    WorkflowActionExecutionPaginationParams, WorkflowActionExecutionRepository,
+};
+pub use workflow_action_repository::{
+    WorkflowActionFilter, WorkflowActionPaginatedResult, WorkflowActionPaginationParams,
+    WorkflowActionRepository,
+};
+pub use workflow_definition_repository::{
+    WorkflowDefinitionFilter, WorkflowDefinitionPaginatedResult,
+    WorkflowDefinitionPaginationParams, WorkflowDefinitionRepository,
+};
+pub use workflow_execution_repository::{
+    WorkflowExecutionFilter, WorkflowExecutionPaginatedResult, WorkflowExecutionPaginationParams,
+    WorkflowExecutionRepository,
+};
+pub use workflow_repository::{
+    WorkflowFilter, WorkflowPaginatedResult, WorkflowPaginationParams, WorkflowRepository,
+};
+pub use workflow_step_repository::{
+    WorkflowStepFilter, WorkflowStepPaginatedResult, WorkflowStepPaginationParams,
+    WorkflowStepRepository,
 };

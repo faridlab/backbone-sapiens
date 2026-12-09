@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "password_history_status", rename_all = "snake_case")]
 pub enum PasswordHistoryStatus {
+    #[default]
     Active,
     Expired,
     Compromised,
@@ -38,13 +37,7 @@ impl FromStr for PasswordHistoryStatus {
             "compromised" => Ok(Self::Compromised),
             "replaced" => Ok(Self::Replaced),
             "rotated" => Ok(Self::Rotated),
-            _ => Err(format!("Unknown PasswordHistoryStatus variant: {}", s)),
+            _ => Err(format!("Unknown PasswordHistoryStatus variant: {s}")),
         }
-    }
-}
-
-impl Default for PasswordHistoryStatus {
-    fn default() -> Self {
-        Self::Active
     }
 }

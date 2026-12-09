@@ -1,18 +1,26 @@
+use super::AuditMetadata;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
 use uuid::Uuid;
-use super::AuditMetadata;
 
-/// Strongly-typed ID for PasswordResetVerificationDetails
+/// Strongly-typed ID for `PasswordResetVerificationDetails`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct PasswordResetVerificationDetailsId(pub Uuid);
 
 impl PasswordResetVerificationDetailsId {
-    pub fn new(id: Uuid) -> Self { Self(id) }
-    pub fn generate() -> Self { Self(Uuid::new_v4()) }
-    pub fn into_inner(self) -> Uuid { self.0 }
+    #[must_use]
+    pub fn new(id: Uuid) -> Self {
+        Self(id)
+    }
+    #[must_use]
+    pub fn generate() -> Self {
+        Self(Uuid::new_v4())
+    }
+    #[must_use]
+    pub fn into_inner(self) -> Uuid {
+        self.0
+    }
 }
 
 impl std::fmt::Display for PasswordResetVerificationDetailsId {
@@ -29,23 +37,31 @@ impl std::str::FromStr for PasswordResetVerificationDetailsId {
 }
 
 impl From<Uuid> for PasswordResetVerificationDetailsId {
-    fn from(id: Uuid) -> Self { Self(id) }
+    fn from(id: Uuid) -> Self {
+        Self(id)
+    }
 }
 
 impl From<PasswordResetVerificationDetailsId> for Uuid {
-    fn from(id: PasswordResetVerificationDetailsId) -> Self { id.0 }
+    fn from(id: PasswordResetVerificationDetailsId) -> Self {
+        id.0
+    }
 }
 
 impl AsRef<Uuid> for PasswordResetVerificationDetailsId {
-    fn as_ref(&self) -> &Uuid { &self.0 }
+    fn as_ref(&self) -> &Uuid {
+        &self.0
+    }
 }
 
 impl std::ops::Deref for PasswordResetVerificationDetailsId {
     type Target = Uuid;
-    fn deref(&self) -> &Self::Target { &self.0 }
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PasswordResetVerificationDetails {
     pub id: Uuid,
     pub verified_at: Option<DateTime<Utc>>,
@@ -56,17 +72,18 @@ pub struct PasswordResetVerificationDetails {
     pub device_fingerprint: Option<String>,
     pub geolocation: Option<serde_json::Value>,
     #[serde(default)]
-    #[sqlx(json)]
     pub metadata: AuditMetadata,
 }
 
 impl PasswordResetVerificationDetails {
-    /// Create a builder for PasswordResetVerificationDetails
+    /// Create a builder for `PasswordResetVerificationDetails`
+    #[must_use]
     pub fn builder() -> PasswordResetVerificationDetailsBuilder {
         <PasswordResetVerificationDetailsBuilder as Default>::default()
     }
 
-    /// Create a new PasswordResetVerificationDetails with required fields
+    /// Create a new `PasswordResetVerificationDetails` with required fields
+    #[must_use]
     pub fn new(verification_attempts: i32) -> Self {
         Self {
             id: Uuid::new_v4(),
@@ -82,91 +99,106 @@ impl PasswordResetVerificationDetails {
     }
 
     /// Get the entity's unique identifier
+    #[must_use]
     pub fn id(&self) -> &Uuid {
         &self.id
     }
 
     /// Get a strongly-typed ID for this entity
+    #[must_use]
     pub fn typed_id(&self) -> PasswordResetVerificationDetailsId {
         PasswordResetVerificationDetailsId(self.id)
     }
 
     /// Get when this entity was created
+    #[must_use]
     pub fn created_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.created_at.as_ref()
     }
 
     /// Get when this entity was last updated
+    #[must_use]
     pub fn updated_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.updated_at.as_ref()
     }
 
     /// Check if this entity is soft deleted
+    #[must_use]
     pub fn is_deleted(&self) -> bool {
         self.metadata.deleted_at.is_some()
     }
 
     /// Check if this entity is active (not deleted)
+    #[must_use]
     pub fn is_active(&self) -> bool {
         self.metadata.deleted_at.is_none()
     }
 
     /// Get when this entity was deleted
+    #[must_use]
     pub fn deleted_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.deleted_at.as_ref()
     }
 
     /// Get who created this entity
+    #[must_use]
     pub fn created_by(&self) -> Option<&Uuid> {
         self.metadata.created_by.as_ref()
     }
 
     /// Get who last updated this entity
+    #[must_use]
     pub fn updated_by(&self) -> Option<&Uuid> {
         self.metadata.updated_by.as_ref()
     }
 
     /// Get who deleted this entity
+    #[must_use]
     pub fn deleted_by(&self) -> Option<&Uuid> {
         self.metadata.deleted_by.as_ref()
     }
-
 
     // ==========================================================
     // Fluent Setters (with_* for optional fields)
     // ==========================================================
 
-    /// Set the verified_at field (chainable)
+    /// Set the `verified_at` field (chainable)
+    #[must_use]
     pub fn with_verified_at(mut self, value: DateTime<Utc>) -> Self {
         self.verified_at = Some(value);
         self
     }
 
-    /// Set the verification_ip field (chainable)
+    /// Set the `verification_ip` field (chainable)
+    #[must_use]
     pub fn with_verification_ip(mut self, value: String) -> Self {
         self.verification_ip = Some(value);
         self
     }
 
-    /// Set the last_attempt_at field (chainable)
+    /// Set the `last_attempt_at` field (chainable)
+    #[must_use]
     pub fn with_last_attempt_at(mut self, value: DateTime<Utc>) -> Self {
         self.last_attempt_at = Some(value);
         self
     }
 
-    /// Set the verification_method field (chainable)
+    /// Set the `verification_method` field (chainable)
+    #[must_use]
     pub fn with_verification_method(mut self, value: String) -> Self {
         self.verification_method = Some(value);
         self
     }
 
-    /// Set the device_fingerprint field (chainable)
+    /// Set the `device_fingerprint` field (chainable)
+    #[must_use]
     pub fn with_device_fingerprint(mut self, value: String) -> Self {
         self.device_fingerprint = Some(value);
         self
     }
 
-    /// Set the geolocation field (chainable)
+    /// Set the `geolocation` field (chainable)
+    #[must_use]
     pub fn with_geolocation(mut self, value: serde_json::Value) -> Self {
         self.geolocation = Some(value);
         self
@@ -181,31 +213,44 @@ impl PasswordResetVerificationDetails {
         for (key, value) in fields {
             match key.as_str() {
                 "verified_at" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.verified_at = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.verified_at = v;
+                    }
                 }
                 "verification_ip" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.verification_ip = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.verification_ip = v;
+                    }
                 }
                 "verification_attempts" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.verification_attempts = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.verification_attempts = v;
+                    }
                 }
                 "last_attempt_at" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.last_attempt_at = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.last_attempt_at = v;
+                    }
                 }
                 "verification_method" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.verification_method = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.verification_method = v;
+                    }
                 }
                 "device_fingerprint" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.device_fingerprint = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.device_fingerprint = v;
+                    }
                 }
                 "geolocation" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.geolocation = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.geolocation = v;
+                    }
                 }
                 _ => {} // ignore unknown fields
             }
         }
     }
-
 }
 
 impl super::Entity for PasswordResetVerificationDetails {
@@ -225,8 +270,8 @@ impl backbone_core::PersistentEntity for PasswordResetVerificationDetails {
         self.id.to_string()
     }
     fn set_entity_id(&mut self, id: String) {
-        if let Ok(uuid) = uuid::Uuid::parse_str(&id) {
-            self.id = uuid;
+        if let Ok(key) = uuid::Uuid::parse_str(&id) {
+            self.id = key;
         }
     }
     fn created_at(&self) -> Option<chrono::DateTime<chrono::Utc>> {
@@ -262,10 +307,10 @@ impl backbone_orm::EntityRepoMeta for PasswordResetVerificationDetails {
     }
 }
 
-/// Builder for PasswordResetVerificationDetails entity
+/// Builder for the `PasswordResetVerificationDetails` entity
 ///
-/// Provides a fluent API for constructing PasswordResetVerificationDetails instances.
-/// System fields (id, metadata, timestamps) are auto-initialized.
+/// Provides a fluent API for constructing `PasswordResetVerificationDetails` instances.
+/// System fields (`id`, `metadata`, timestamps) are auto-initialized.
 #[derive(Debug, Clone, Default)]
 pub struct PasswordResetVerificationDetailsBuilder {
     verified_at: Option<DateTime<Utc>>,
@@ -278,53 +323,61 @@ pub struct PasswordResetVerificationDetailsBuilder {
 }
 
 impl PasswordResetVerificationDetailsBuilder {
-    /// Set the verified_at field (optional)
+    /// Set the `verified_at` field (optional)
+    #[must_use]
     pub fn verified_at(mut self, value: DateTime<Utc>) -> Self {
         self.verified_at = Some(value);
         self
     }
 
-    /// Set the verification_ip field (optional)
+    /// Set the `verification_ip` field (optional)
+    #[must_use]
     pub fn verification_ip(mut self, value: String) -> Self {
         self.verification_ip = Some(value);
         self
     }
 
-    /// Set the verification_attempts field (default: `0`)
+    /// Set the `verification_attempts` field (default: `0`)
+    #[must_use]
     pub fn verification_attempts(mut self, value: i32) -> Self {
         self.verification_attempts = Some(value);
         self
     }
 
-    /// Set the last_attempt_at field (optional)
+    /// Set the `last_attempt_at` field (optional)
+    #[must_use]
     pub fn last_attempt_at(mut self, value: DateTime<Utc>) -> Self {
         self.last_attempt_at = Some(value);
         self
     }
 
-    /// Set the verification_method field (optional)
+    /// Set the `verification_method` field (optional)
+    #[must_use]
     pub fn verification_method(mut self, value: String) -> Self {
         self.verification_method = Some(value);
         self
     }
 
-    /// Set the device_fingerprint field (optional)
+    /// Set the `device_fingerprint` field (optional)
+    #[must_use]
     pub fn device_fingerprint(mut self, value: String) -> Self {
         self.device_fingerprint = Some(value);
         self
     }
 
-    /// Set the geolocation field (optional)
+    /// Set the `geolocation` field (optional)
+    #[must_use]
     pub fn geolocation(mut self, value: serde_json::Value) -> Self {
         self.geolocation = Some(value);
         self
     }
 
-    /// Build the PasswordResetVerificationDetails entity
+    /// Build the `PasswordResetVerificationDetails` entity
     ///
-    /// Returns Err if any required field without a default is missing.
+    /// # Errors
+    ///
+    /// Returns `Err` if any required field without a default is missing.
     pub fn build(self) -> Result<PasswordResetVerificationDetails, String> {
-
         Ok(PasswordResetVerificationDetails {
             id: Uuid::new_v4(),
             verified_at: self.verified_at,

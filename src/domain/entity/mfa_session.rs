@@ -1,26 +1,34 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
 use uuid::Uuid;
 
-use super::MFAChallengePurpose;
-use super::PrimaryAuthMethod;
-use super::MfaTrustLevel;
-use super::MFAVerificationMethod;
-use super::DeviceTrustStatus;
-use super::NetworkQuality;
-use super::MFASessionStatus;
 use super::AuditMetadata;
+use super::DeviceTrustStatus;
+use super::MFAChallengePurpose;
+use super::MFASessionStatus;
+use super::MFAVerificationMethod;
+use super::MfaTrustLevel;
+use super::NetworkQuality;
+use super::PrimaryAuthMethod;
 
-/// Strongly-typed ID for MFASession
+/// Strongly-typed ID for `MFASession`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct MFASessionId(pub Uuid);
 
 impl MFASessionId {
-    pub fn new(id: Uuid) -> Self { Self(id) }
-    pub fn generate() -> Self { Self(Uuid::new_v4()) }
-    pub fn into_inner(self) -> Uuid { self.0 }
+    #[must_use]
+    pub fn new(id: Uuid) -> Self {
+        Self(id)
+    }
+    #[must_use]
+    pub fn generate() -> Self {
+        Self(Uuid::new_v4())
+    }
+    #[must_use]
+    pub fn into_inner(self) -> Uuid {
+        self.0
+    }
 }
 
 impl std::fmt::Display for MFASessionId {
@@ -37,23 +45,35 @@ impl std::str::FromStr for MFASessionId {
 }
 
 impl From<Uuid> for MFASessionId {
-    fn from(id: Uuid) -> Self { Self(id) }
+    fn from(id: Uuid) -> Self {
+        Self(id)
+    }
 }
 
 impl From<MFASessionId> for Uuid {
-    fn from(id: MFASessionId) -> Self { id.0 }
+    fn from(id: MFASessionId) -> Self {
+        id.0
+    }
 }
 
 impl AsRef<Uuid> for MFASessionId {
-    fn as_ref(&self) -> &Uuid { &self.0 }
+    fn as_ref(&self) -> &Uuid {
+        &self.0
+    }
 }
 
 impl std::ops::Deref for MFASessionId {
     type Target = Uuid;
-    fn deref(&self) -> &Self::Target { &self.0 }
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each flag is a column the schema declares"
+)]
 pub struct MFASession {
     pub id: Uuid,
     pub user_id: Uuid,
@@ -106,18 +126,56 @@ pub struct MFASession {
     pub data_retention_hours: i32,
     pub status: MFASessionStatus,
     #[serde(default)]
-    #[sqlx(json)]
     pub metadata: AuditMetadata,
 }
 
 impl MFASession {
-    /// Create a builder for MFASession
+    /// Create a builder for `MFASession`
+    #[must_use]
     pub fn builder() -> MFASessionBuilder {
         <MFASessionBuilder as Default>::default()
     }
 
-    /// Create a new MFASession with required fields
-    pub fn new(user_id: Uuid, challenge_purpose: MFAChallengePurpose, remember_me: bool, session_token: String, session_hash: String, primary_authentication_method: PrimaryAuthMethod, mfa_required: bool, risk_score: i32, trust_level: MfaTrustLevel, adaptive_authentication_triggered: bool, additional_factors_required: i32, location_anomaly: bool, time_anomaly: bool, verification_method: MFAVerificationMethod, verification_initiated_at: DateTime<Utc>, verification_attempts: i32, max_attempts_allowed: i32, device_trust_status: DeviceTrustStatus, is_terminated: bool, ip_address: String, expires_at: DateTime<Utc>, max_duration_minutes: i32, idle_timeout_minutes: i32, auto_renew_enabled: bool, last_activity_at: DateTime<Utc>, extension_count: i32, initiation_time_ms: i32, network_quality: NetworkQuality, audit_log_required: bool, data_retention_hours: i32, status: MFASessionStatus) -> Self {
+    /// Create a new `MFASession` with required fields
+    #[must_use]
+    #[allow(
+        clippy::too_many_arguments,
+        clippy::fn_params_excessive_bools,
+        reason = "one parameter per required column; use builder() for a wide entity"
+    )]
+    pub fn new(
+        user_id: Uuid,
+        challenge_purpose: MFAChallengePurpose,
+        remember_me: bool,
+        session_token: String,
+        session_hash: String,
+        primary_authentication_method: PrimaryAuthMethod,
+        mfa_required: bool,
+        risk_score: i32,
+        trust_level: MfaTrustLevel,
+        adaptive_authentication_triggered: bool,
+        additional_factors_required: i32,
+        location_anomaly: bool,
+        time_anomaly: bool,
+        verification_method: MFAVerificationMethod,
+        verification_initiated_at: DateTime<Utc>,
+        verification_attempts: i32,
+        max_attempts_allowed: i32,
+        device_trust_status: DeviceTrustStatus,
+        is_terminated: bool,
+        ip_address: String,
+        expires_at: DateTime<Utc>,
+        max_duration_minutes: i32,
+        idle_timeout_minutes: i32,
+        auto_renew_enabled: bool,
+        last_activity_at: DateTime<Utc>,
+        extension_count: i32,
+        initiation_time_ms: i32,
+        network_quality: NetworkQuality,
+        audit_log_required: bool,
+        data_retention_hours: i32,
+        status: MFASessionStatus,
+    ) -> Self {
         Self {
             id: Uuid::new_v4(),
             user_id,
@@ -174,168 +232,196 @@ impl MFASession {
     }
 
     /// Get the entity's unique identifier
+    #[must_use]
     pub fn id(&self) -> &Uuid {
         &self.id
     }
 
     /// Get a strongly-typed ID for this entity
+    #[must_use]
     pub fn typed_id(&self) -> MFASessionId {
         MFASessionId(self.id)
     }
 
     /// Get when this entity was created
+    #[must_use]
     pub fn created_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.created_at.as_ref()
     }
 
     /// Get when this entity was last updated
+    #[must_use]
     pub fn updated_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.updated_at.as_ref()
     }
 
     /// Check if this entity is soft deleted
+    #[must_use]
     pub fn is_deleted(&self) -> bool {
         self.metadata.deleted_at.is_some()
     }
 
     /// Check if this entity is active (not deleted)
+    #[must_use]
     pub fn is_active(&self) -> bool {
         self.metadata.deleted_at.is_none()
     }
 
     /// Get when this entity was deleted
+    #[must_use]
     pub fn deleted_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.deleted_at.as_ref()
     }
 
     /// Get who created this entity
+    #[must_use]
     pub fn created_by(&self) -> Option<&Uuid> {
         self.metadata.created_by.as_ref()
     }
 
     /// Get who last updated this entity
+    #[must_use]
     pub fn updated_by(&self) -> Option<&Uuid> {
         self.metadata.updated_by.as_ref()
     }
 
     /// Get who deleted this entity
+    #[must_use]
     pub fn deleted_by(&self) -> Option<&Uuid> {
         self.metadata.deleted_by.as_ref()
     }
 
     /// Get the current status
+    #[must_use]
     pub fn status(&self) -> &MFASessionStatus {
         &self.status
     }
-
 
     // ==========================================================
     // Fluent Setters (with_* for optional fields)
     // ==========================================================
 
-    /// Set the device_id field (chainable)
+    /// Set the `device_id` field (chainable)
+    #[must_use]
     pub fn with_device_id(mut self, value: Uuid) -> Self {
         self.device_id = Some(value);
         self
     }
 
-    /// Set the mfa_enforced_at field (chainable)
+    /// Set the `mfa_enforced_at` field (chainable)
+    #[must_use]
     pub fn with_mfa_enforced_at(mut self, value: DateTime<Utc>) -> Self {
         self.mfa_enforced_at = Some(value);
         self
     }
 
-    /// Set the ip_risk_score field (chainable)
+    /// Set the `ip_risk_score` field (chainable)
+    #[must_use]
     pub fn with_ip_risk_score(mut self, value: i32) -> Self {
         self.ip_risk_score = Some(value);
         self
     }
 
-    /// Set the device_risk_score field (chainable)
+    /// Set the `device_risk_score` field (chainable)
+    #[must_use]
     pub fn with_device_risk_score(mut self, value: i32) -> Self {
         self.device_risk_score = Some(value);
         self
     }
 
-    /// Set the verification_completed_at field (chainable)
+    /// Set the `verification_completed_at` field (chainable)
+    #[must_use]
     pub fn with_verification_completed_at(mut self, value: DateTime<Utc>) -> Self {
         self.verification_completed_at = Some(value);
         self
     }
 
-    /// Set the verification_success field (chainable)
+    /// Set the `verification_success` field (chainable)
+    #[must_use]
     pub fn with_verification_success(mut self, value: bool) -> Self {
         self.verification_success = Some(value);
         self
     }
 
-    /// Set the verification_time_ms field (chainable)
+    /// Set the `verification_time_ms` field (chainable)
+    #[must_use]
     pub fn with_verification_time_ms(mut self, value: i32) -> Self {
         self.verification_time_ms = Some(value);
         self
     }
 
-    /// Set the terminated_at field (chainable)
+    /// Set the `terminated_at` field (chainable)
+    #[must_use]
     pub fn with_terminated_at(mut self, value: DateTime<Utc>) -> Self {
         self.terminated_at = Some(value);
         self
     }
 
-    /// Set the termination_reason field (chainable)
+    /// Set the `termination_reason` field (chainable)
+    #[must_use]
     pub fn with_termination_reason(mut self, value: String) -> Self {
         self.termination_reason = Some(value);
         self
     }
 
-    /// Set the user_agent field (chainable)
+    /// Set the `user_agent` field (chainable)
+    #[must_use]
     pub fn with_user_agent(mut self, value: String) -> Self {
         self.user_agent = Some(value);
         self
     }
 
-    /// Set the device_fingerprint field (chainable)
+    /// Set the `device_fingerprint` field (chainable)
+    #[must_use]
     pub fn with_device_fingerprint(mut self, value: String) -> Self {
         self.device_fingerprint = Some(value);
         self
     }
 
-    /// Set the country field (chainable)
+    /// Set the `country` field (chainable)
+    #[must_use]
     pub fn with_country(mut self, value: String) -> Self {
         self.country = Some(value);
         self
     }
 
-    /// Set the region field (chainable)
+    /// Set the `region` field (chainable)
+    #[must_use]
     pub fn with_region(mut self, value: String) -> Self {
         self.region = Some(value);
         self
     }
 
-    /// Set the city field (chainable)
+    /// Set the `city` field (chainable)
+    #[must_use]
     pub fn with_city(mut self, value: String) -> Self {
         self.city = Some(value);
         self
     }
 
-    /// Set the latitude field (chainable)
+    /// Set the `latitude` field (chainable)
+    #[must_use]
     pub fn with_latitude(mut self, value: f64) -> Self {
         self.latitude = Some(value);
         self
     }
 
-    /// Set the longitude field (chainable)
+    /// Set the `longitude` field (chainable)
+    #[must_use]
     pub fn with_longitude(mut self, value: f64) -> Self {
         self.longitude = Some(value);
         self
     }
 
-    /// Set the total_session_time_ms field (chainable)
+    /// Set the `total_session_time_ms` field (chainable)
+    #[must_use]
     pub fn with_total_session_time_ms(mut self, value: i32) -> Self {
         self.total_session_time_ms = Some(value);
         self
     }
 
-    /// Set the device_performance_score field (chainable)
+    /// Set the `device_performance_score` field (chainable)
+    #[must_use]
     pub fn with_device_performance_score(mut self, value: i32) -> Self {
         self.device_performance_score = Some(value);
         self
@@ -346,161 +432,259 @@ impl MFASession {
     // ==========================================================
 
     /// Apply partial updates from a map of field name to JSON value
+    #[allow(clippy::too_many_lines, reason = "one match arm per patchable column")]
     pub fn apply_patch(&mut self, fields: std::collections::HashMap<String, serde_json::Value>) {
         for (key, value) in fields {
             match key.as_str() {
                 "user_id" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.user_id = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.user_id = v;
+                    }
                 }
                 "device_id" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.device_id = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.device_id = v;
+                    }
                 }
                 "challenge_purpose" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.challenge_purpose = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.challenge_purpose = v;
+                    }
                 }
                 "remember_me" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.remember_me = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.remember_me = v;
+                    }
                 }
                 "session_token" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.session_token = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.session_token = v;
+                    }
                 }
                 "session_hash" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.session_hash = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.session_hash = v;
+                    }
                 }
                 "primary_authentication_method" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.primary_authentication_method = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.primary_authentication_method = v;
+                    }
                 }
                 "mfa_required" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.mfa_required = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.mfa_required = v;
+                    }
                 }
                 "mfa_enforced_at" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.mfa_enforced_at = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.mfa_enforced_at = v;
+                    }
                 }
                 "risk_score" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.risk_score = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.risk_score = v;
+                    }
                 }
                 "trust_level" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.trust_level = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.trust_level = v;
+                    }
                 }
                 "adaptive_authentication_triggered" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.adaptive_authentication_triggered = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.adaptive_authentication_triggered = v;
+                    }
                 }
                 "additional_factors_required" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.additional_factors_required = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.additional_factors_required = v;
+                    }
                 }
                 "ip_risk_score" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.ip_risk_score = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.ip_risk_score = v;
+                    }
                 }
                 "device_risk_score" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.device_risk_score = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.device_risk_score = v;
+                    }
                 }
                 "location_anomaly" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.location_anomaly = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.location_anomaly = v;
+                    }
                 }
                 "time_anomaly" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.time_anomaly = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.time_anomaly = v;
+                    }
                 }
                 "verification_method" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.verification_method = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.verification_method = v;
+                    }
                 }
                 "verification_initiated_at" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.verification_initiated_at = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.verification_initiated_at = v;
+                    }
                 }
                 "verification_completed_at" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.verification_completed_at = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.verification_completed_at = v;
+                    }
                 }
                 "verification_attempts" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.verification_attempts = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.verification_attempts = v;
+                    }
                 }
                 "max_attempts_allowed" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.max_attempts_allowed = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.max_attempts_allowed = v;
+                    }
                 }
                 "verification_success" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.verification_success = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.verification_success = v;
+                    }
                 }
                 "verification_time_ms" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.verification_time_ms = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.verification_time_ms = v;
+                    }
                 }
                 "device_trust_status" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.device_trust_status = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.device_trust_status = v;
+                    }
                 }
                 "is_terminated" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.is_terminated = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.is_terminated = v;
+                    }
                 }
                 "terminated_at" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.terminated_at = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.terminated_at = v;
+                    }
                 }
                 "termination_reason" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.termination_reason = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.termination_reason = v;
+                    }
                 }
                 "ip_address" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.ip_address = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.ip_address = v;
+                    }
                 }
                 "user_agent" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.user_agent = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.user_agent = v;
+                    }
                 }
                 "device_fingerprint" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.device_fingerprint = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.device_fingerprint = v;
+                    }
                 }
                 "country" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.country = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.country = v;
+                    }
                 }
                 "region" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.region = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.region = v;
+                    }
                 }
                 "city" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.city = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.city = v;
+                    }
                 }
                 "latitude" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.latitude = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.latitude = v;
+                    }
                 }
                 "longitude" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.longitude = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.longitude = v;
+                    }
                 }
                 "expires_at" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.expires_at = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.expires_at = v;
+                    }
                 }
                 "max_duration_minutes" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.max_duration_minutes = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.max_duration_minutes = v;
+                    }
                 }
                 "idle_timeout_minutes" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.idle_timeout_minutes = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.idle_timeout_minutes = v;
+                    }
                 }
                 "auto_renew_enabled" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.auto_renew_enabled = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.auto_renew_enabled = v;
+                    }
                 }
                 "last_activity_at" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.last_activity_at = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.last_activity_at = v;
+                    }
                 }
                 "extension_count" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.extension_count = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.extension_count = v;
+                    }
                 }
                 "initiation_time_ms" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.initiation_time_ms = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.initiation_time_ms = v;
+                    }
                 }
                 "total_session_time_ms" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.total_session_time_ms = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.total_session_time_ms = v;
+                    }
                 }
                 "device_performance_score" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.device_performance_score = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.device_performance_score = v;
+                    }
                 }
                 "network_quality" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.network_quality = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.network_quality = v;
+                    }
                 }
                 "audit_log_required" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.audit_log_required = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.audit_log_required = v;
+                    }
                 }
                 "data_retention_hours" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.data_retention_hours = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.data_retention_hours = v;
+                    }
                 }
                 "status" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.status = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.status = v;
+                    }
                 }
                 _ => {} // ignore unknown fields
             }
         }
     }
-
 }
 
 impl super::Entity for MFASession {
@@ -517,7 +701,12 @@ impl super::Entity for MFASession {
 
 impl backbone_core::PersistentEntity for MFASession {
     fn write_protected_fields() -> &'static [&'static str] {
-        &["challenge_purpose", "remember_me", "session_token", "session_hash"]
+        &[
+            "challenge_purpose",
+            "remember_me",
+            "session_token",
+            "session_hash",
+        ]
     }
     fn references() -> &'static [backbone_core::Reference] {
         const REFERENCES: &[backbone_core::Reference] = &[
@@ -530,8 +719,8 @@ impl backbone_core::PersistentEntity for MFASession {
         self.id.to_string()
     }
     fn set_entity_id(&mut self, id: String) {
-        if let Ok(uuid) = uuid::Uuid::parse_str(&id) {
-            self.id = uuid;
+        if let Ok(key) = uuid::Uuid::parse_str(&id) {
+            self.id = key;
         }
     }
     fn created_at(&self) -> Option<chrono::DateTime<chrono::Utc>> {
@@ -560,16 +749,34 @@ impl backbone_orm::EntityRepoMeta for MFASession {
         m.insert("id".to_string(), "uuid".to_string());
         m.insert("user_id".to_string(), "uuid".to_string());
         m.insert("device_id".to_string(), "uuid".to_string());
-        m.insert("challenge_purpose".to_string(), "mfa_challenge_purpose".to_string());
-        m.insert("primary_authentication_method".to_string(), "primary_auth_method".to_string());
+        m.insert(
+            "challenge_purpose".to_string(),
+            "mfa_challenge_purpose".to_string(),
+        );
+        m.insert(
+            "primary_authentication_method".to_string(),
+            "primary_auth_method".to_string(),
+        );
         m.insert("trust_level".to_string(), "mfa_trust_level".to_string());
-        m.insert("verification_method".to_string(), "mfa_verification_method".to_string());
-        m.insert("device_trust_status".to_string(), "device_trust_status".to_string());
+        m.insert(
+            "verification_method".to_string(),
+            "mfa_verification_method".to_string(),
+        );
+        m.insert(
+            "device_trust_status".to_string(),
+            "device_trust_status".to_string(),
+        );
         m.insert("network_quality".to_string(), "network_quality".to_string());
         m.insert("status".to_string(), "mfa_session_status".to_string());
         m.insert("mfa_enforced_at".to_string(), "timestamptz".to_string());
-        m.insert("verification_initiated_at".to_string(), "timestamptz".to_string());
-        m.insert("verification_completed_at".to_string(), "timestamptz".to_string());
+        m.insert(
+            "verification_initiated_at".to_string(),
+            "timestamptz".to_string(),
+        );
+        m.insert(
+            "verification_completed_at".to_string(),
+            "timestamptz".to_string(),
+        );
         m.insert("terminated_at".to_string(), "timestamptz".to_string());
         m.insert("expires_at".to_string(), "timestamptz".to_string());
         m.insert("last_activity_at".to_string(), "timestamptz".to_string());
@@ -589,14 +796,17 @@ impl backbone_orm::EntityRepoMeta for MFASession {
         }
     }
     fn relations() -> &'static [(&'static str, &'static str, &'static str)] {
-        &[("user", "users", "userId"), ("device", "mfa_devices", "deviceId")]
+        &[
+            ("user", "users", "userId"),
+            ("device", "mfa_devices", "deviceId"),
+        ]
     }
 }
 
-/// Builder for MFASession entity
+/// Builder for the `MFASession` entity
 ///
-/// Provides a fluent API for constructing MFASession instances.
-/// System fields (id, metadata, timestamps) are auto-initialized.
+/// Provides a fluent API for constructing `MFASession` instances.
+/// System fields (`id`, `metadata`, timestamps) are auto-initialized.
 #[derive(Debug, Clone, Default)]
 pub struct MFASessionBuilder {
     user_id: Option<Uuid>,
@@ -651,314 +861,385 @@ pub struct MFASessionBuilder {
 }
 
 impl MFASessionBuilder {
-    /// Set the user_id field (required)
+    /// Set the `user_id` field (required)
+    #[must_use]
     pub fn user_id(mut self, value: Uuid) -> Self {
         self.user_id = Some(value);
         self
     }
 
-    /// Set the device_id field (optional)
+    /// Set the `device_id` field (optional)
+    #[must_use]
     pub fn device_id(mut self, value: Uuid) -> Self {
         self.device_id = Some(value);
         self
     }
 
-    /// Set the challenge_purpose field (default: `MFAChallengePurpose::default()`)
+    /// Set the `challenge_purpose` field (default: `MFAChallengePurpose::default()`)
+    #[must_use]
     pub fn challenge_purpose(mut self, value: MFAChallengePurpose) -> Self {
         self.challenge_purpose = Some(value);
         self
     }
 
-    /// Set the remember_me field (default: `false`)
+    /// Set the `remember_me` field (default: `false`)
+    #[must_use]
     pub fn remember_me(mut self, value: bool) -> Self {
         self.remember_me = Some(value);
         self
     }
 
-    /// Set the session_token field (required)
+    /// Set the `session_token` field (required)
+    #[must_use]
     pub fn session_token(mut self, value: String) -> Self {
         self.session_token = Some(value);
         self
     }
 
-    /// Set the session_hash field (required)
+    /// Set the `session_hash` field (required)
+    #[must_use]
     pub fn session_hash(mut self, value: String) -> Self {
         self.session_hash = Some(value);
         self
     }
 
-    /// Set the primary_authentication_method field (required)
+    /// Set the `primary_authentication_method` field (required)
+    #[must_use]
     pub fn primary_authentication_method(mut self, value: PrimaryAuthMethod) -> Self {
         self.primary_authentication_method = Some(value);
         self
     }
 
-    /// Set the mfa_required field (required)
+    /// Set the `mfa_required` field (required)
+    #[must_use]
     pub fn mfa_required(mut self, value: bool) -> Self {
         self.mfa_required = Some(value);
         self
     }
 
-    /// Set the mfa_enforced_at field (optional)
+    /// Set the `mfa_enforced_at` field (optional)
+    #[must_use]
     pub fn mfa_enforced_at(mut self, value: DateTime<Utc>) -> Self {
         self.mfa_enforced_at = Some(value);
         self
     }
 
-    /// Set the risk_score field (default: `0`)
+    /// Set the `risk_score` field (default: `0`)
+    #[must_use]
     pub fn risk_score(mut self, value: i32) -> Self {
         self.risk_score = Some(value);
         self
     }
 
-    /// Set the trust_level field (default: `MfaTrustLevel::default()`)
+    /// Set the `trust_level` field (default: `MfaTrustLevel::default()`)
+    #[must_use]
     pub fn trust_level(mut self, value: MfaTrustLevel) -> Self {
         self.trust_level = Some(value);
         self
     }
 
-    /// Set the adaptive_authentication_triggered field (default: `false`)
+    /// Set the `adaptive_authentication_triggered` field (default: `false`)
+    #[must_use]
     pub fn adaptive_authentication_triggered(mut self, value: bool) -> Self {
         self.adaptive_authentication_triggered = Some(value);
         self
     }
 
-    /// Set the additional_factors_required field (default: `0`)
+    /// Set the `additional_factors_required` field (default: `0`)
+    #[must_use]
     pub fn additional_factors_required(mut self, value: i32) -> Self {
         self.additional_factors_required = Some(value);
         self
     }
 
-    /// Set the ip_risk_score field (optional)
+    /// Set the `ip_risk_score` field (optional)
+    #[must_use]
     pub fn ip_risk_score(mut self, value: i32) -> Self {
         self.ip_risk_score = Some(value);
         self
     }
 
-    /// Set the device_risk_score field (optional)
+    /// Set the `device_risk_score` field (optional)
+    #[must_use]
     pub fn device_risk_score(mut self, value: i32) -> Self {
         self.device_risk_score = Some(value);
         self
     }
 
-    /// Set the location_anomaly field (default: `false`)
+    /// Set the `location_anomaly` field (default: `false`)
+    #[must_use]
     pub fn location_anomaly(mut self, value: bool) -> Self {
         self.location_anomaly = Some(value);
         self
     }
 
-    /// Set the time_anomaly field (default: `false`)
+    /// Set the `time_anomaly` field (default: `false`)
+    #[must_use]
     pub fn time_anomaly(mut self, value: bool) -> Self {
         self.time_anomaly = Some(value);
         self
     }
 
-    /// Set the verification_method field (required)
+    /// Set the `verification_method` field (required)
+    #[must_use]
     pub fn verification_method(mut self, value: MFAVerificationMethod) -> Self {
         self.verification_method = Some(value);
         self
     }
 
-    /// Set the verification_initiated_at field (required)
+    /// Set the `verification_initiated_at` field (required)
+    #[must_use]
     pub fn verification_initiated_at(mut self, value: DateTime<Utc>) -> Self {
         self.verification_initiated_at = Some(value);
         self
     }
 
-    /// Set the verification_completed_at field (optional)
+    /// Set the `verification_completed_at` field (optional)
+    #[must_use]
     pub fn verification_completed_at(mut self, value: DateTime<Utc>) -> Self {
         self.verification_completed_at = Some(value);
         self
     }
 
-    /// Set the verification_attempts field (default: `0`)
+    /// Set the `verification_attempts` field (default: `0`)
+    #[must_use]
     pub fn verification_attempts(mut self, value: i32) -> Self {
         self.verification_attempts = Some(value);
         self
     }
 
-    /// Set the max_attempts_allowed field (default: `5`)
+    /// Set the `max_attempts_allowed` field (default: `5`)
+    #[must_use]
     pub fn max_attempts_allowed(mut self, value: i32) -> Self {
         self.max_attempts_allowed = Some(value);
         self
     }
 
-    /// Set the verification_success field (optional)
+    /// Set the `verification_success` field (optional)
+    #[must_use]
     pub fn verification_success(mut self, value: bool) -> Self {
         self.verification_success = Some(value);
         self
     }
 
-    /// Set the verification_time_ms field (optional)
+    /// Set the `verification_time_ms` field (optional)
+    #[must_use]
     pub fn verification_time_ms(mut self, value: i32) -> Self {
         self.verification_time_ms = Some(value);
         self
     }
 
-    /// Set the device_trust_status field (default: `DeviceTrustStatus::default()`)
+    /// Set the `device_trust_status` field (default: `DeviceTrustStatus::default()`)
+    #[must_use]
     pub fn device_trust_status(mut self, value: DeviceTrustStatus) -> Self {
         self.device_trust_status = Some(value);
         self
     }
 
-    /// Set the is_terminated field (default: `false`)
+    /// Set the `is_terminated` field (default: `false`)
+    #[must_use]
     pub fn is_terminated(mut self, value: bool) -> Self {
         self.is_terminated = Some(value);
         self
     }
 
-    /// Set the terminated_at field (optional)
+    /// Set the `terminated_at` field (optional)
+    #[must_use]
     pub fn terminated_at(mut self, value: DateTime<Utc>) -> Self {
         self.terminated_at = Some(value);
         self
     }
 
-    /// Set the termination_reason field (optional)
+    /// Set the `termination_reason` field (optional)
+    #[must_use]
     pub fn termination_reason(mut self, value: String) -> Self {
         self.termination_reason = Some(value);
         self
     }
 
-    /// Set the ip_address field (required)
+    /// Set the `ip_address` field (required)
+    #[must_use]
     pub fn ip_address(mut self, value: String) -> Self {
         self.ip_address = Some(value);
         self
     }
 
-    /// Set the user_agent field (optional)
+    /// Set the `user_agent` field (optional)
+    #[must_use]
     pub fn user_agent(mut self, value: String) -> Self {
         self.user_agent = Some(value);
         self
     }
 
-    /// Set the device_fingerprint field (optional)
+    /// Set the `device_fingerprint` field (optional)
+    #[must_use]
     pub fn device_fingerprint(mut self, value: String) -> Self {
         self.device_fingerprint = Some(value);
         self
     }
 
-    /// Set the country field (optional)
+    /// Set the `country` field (optional)
+    #[must_use]
     pub fn country(mut self, value: String) -> Self {
         self.country = Some(value);
         self
     }
 
-    /// Set the region field (optional)
+    /// Set the `region` field (optional)
+    #[must_use]
     pub fn region(mut self, value: String) -> Self {
         self.region = Some(value);
         self
     }
 
-    /// Set the city field (optional)
+    /// Set the `city` field (optional)
+    #[must_use]
     pub fn city(mut self, value: String) -> Self {
         self.city = Some(value);
         self
     }
 
-    /// Set the latitude field (optional)
+    /// Set the `latitude` field (optional)
+    #[must_use]
     pub fn latitude(mut self, value: f64) -> Self {
         self.latitude = Some(value);
         self
     }
 
-    /// Set the longitude field (optional)
+    /// Set the `longitude` field (optional)
+    #[must_use]
     pub fn longitude(mut self, value: f64) -> Self {
         self.longitude = Some(value);
         self
     }
 
-    /// Set the expires_at field (required)
+    /// Set the `expires_at` field (required)
+    #[must_use]
     pub fn expires_at(mut self, value: DateTime<Utc>) -> Self {
         self.expires_at = Some(value);
         self
     }
 
-    /// Set the max_duration_minutes field (default: `30`)
+    /// Set the `max_duration_minutes` field (default: `30`)
+    #[must_use]
     pub fn max_duration_minutes(mut self, value: i32) -> Self {
         self.max_duration_minutes = Some(value);
         self
     }
 
-    /// Set the idle_timeout_minutes field (default: `15`)
+    /// Set the `idle_timeout_minutes` field (default: `15`)
+    #[must_use]
     pub fn idle_timeout_minutes(mut self, value: i32) -> Self {
         self.idle_timeout_minutes = Some(value);
         self
     }
 
-    /// Set the auto_renew_enabled field (default: `false`)
+    /// Set the `auto_renew_enabled` field (default: `false`)
+    #[must_use]
     pub fn auto_renew_enabled(mut self, value: bool) -> Self {
         self.auto_renew_enabled = Some(value);
         self
     }
 
-    /// Set the last_activity_at field (default: `Default::default()`)
+    /// Set the `last_activity_at` field (default: `<DateTime<Utc>>::default()`)
+    #[must_use]
     pub fn last_activity_at(mut self, value: DateTime<Utc>) -> Self {
         self.last_activity_at = Some(value);
         self
     }
 
-    /// Set the extension_count field (default: `0`)
+    /// Set the `extension_count` field (default: `0`)
+    #[must_use]
     pub fn extension_count(mut self, value: i32) -> Self {
         self.extension_count = Some(value);
         self
     }
 
-    /// Set the initiation_time_ms field (required)
+    /// Set the `initiation_time_ms` field (required)
+    #[must_use]
     pub fn initiation_time_ms(mut self, value: i32) -> Self {
         self.initiation_time_ms = Some(value);
         self
     }
 
-    /// Set the total_session_time_ms field (optional)
+    /// Set the `total_session_time_ms` field (optional)
+    #[must_use]
     pub fn total_session_time_ms(mut self, value: i32) -> Self {
         self.total_session_time_ms = Some(value);
         self
     }
 
-    /// Set the device_performance_score field (optional)
+    /// Set the `device_performance_score` field (optional)
+    #[must_use]
     pub fn device_performance_score(mut self, value: i32) -> Self {
         self.device_performance_score = Some(value);
         self
     }
 
-    /// Set the network_quality field (default: `NetworkQuality::default()`)
+    /// Set the `network_quality` field (default: `NetworkQuality::default()`)
+    #[must_use]
     pub fn network_quality(mut self, value: NetworkQuality) -> Self {
         self.network_quality = Some(value);
         self
     }
 
-    /// Set the audit_log_required field (default: `true`)
+    /// Set the `audit_log_required` field (default: `true`)
+    #[must_use]
     pub fn audit_log_required(mut self, value: bool) -> Self {
         self.audit_log_required = Some(value);
         self
     }
 
-    /// Set the data_retention_hours field (default: `8760`)
+    /// Set the `data_retention_hours` field (default: `8760`)
+    #[must_use]
     pub fn data_retention_hours(mut self, value: i32) -> Self {
         self.data_retention_hours = Some(value);
         self
     }
 
-    /// Set the status field (default: `MFASessionStatus::default()`)
+    /// Set the `status` field (default: `MFASessionStatus::default()`)
+    #[must_use]
     pub fn status(mut self, value: MFASessionStatus) -> Self {
         self.status = Some(value);
         self
     }
 
-    /// Build the MFASession entity
+    /// Build the `MFASession` entity
     ///
-    /// Returns Err if any required field without a default is missing.
+    /// # Errors
+    ///
+    /// Returns `Err` if any required field without a default is missing.
     pub fn build(self) -> Result<MFASession, String> {
-        let user_id = self.user_id.ok_or_else(|| "user_id is required".to_string())?;
-        let session_token = self.session_token.ok_or_else(|| "session_token is required".to_string())?;
-        let session_hash = self.session_hash.ok_or_else(|| "session_hash is required".to_string())?;
-        let primary_authentication_method = self.primary_authentication_method.ok_or_else(|| "primary_authentication_method is required".to_string())?;
-        let mfa_required = self.mfa_required.ok_or_else(|| "mfa_required is required".to_string())?;
-        let verification_method = self.verification_method.ok_or_else(|| "verification_method is required".to_string())?;
-        let verification_initiated_at = self.verification_initiated_at.ok_or_else(|| "verification_initiated_at is required".to_string())?;
-        let ip_address = self.ip_address.ok_or_else(|| "ip_address is required".to_string())?;
-        let expires_at = self.expires_at.ok_or_else(|| "expires_at is required".to_string())?;
-        let initiation_time_ms = self.initiation_time_ms.ok_or_else(|| "initiation_time_ms is required".to_string())?;
+        let user_id = self
+            .user_id
+            .ok_or_else(|| "user_id is required".to_string())?;
+        let session_token = self
+            .session_token
+            .ok_or_else(|| "session_token is required".to_string())?;
+        let session_hash = self
+            .session_hash
+            .ok_or_else(|| "session_hash is required".to_string())?;
+        let primary_authentication_method = self
+            .primary_authentication_method
+            .ok_or_else(|| "primary_authentication_method is required".to_string())?;
+        let mfa_required = self
+            .mfa_required
+            .ok_or_else(|| "mfa_required is required".to_string())?;
+        let verification_method = self
+            .verification_method
+            .ok_or_else(|| "verification_method is required".to_string())?;
+        let verification_initiated_at = self
+            .verification_initiated_at
+            .ok_or_else(|| "verification_initiated_at is required".to_string())?;
+        let ip_address = self
+            .ip_address
+            .ok_or_else(|| "ip_address is required".to_string())?;
+        let expires_at = self
+            .expires_at
+            .ok_or_else(|| "expires_at is required".to_string())?;
+        let initiation_time_ms = self
+            .initiation_time_ms
+            .ok_or_else(|| "initiation_time_ms is required".to_string())?;
 
         Ok(MFASession {
             id: Uuid::new_v4(),
@@ -973,7 +1254,9 @@ impl MFASessionBuilder {
             mfa_enforced_at: self.mfa_enforced_at,
             risk_score: self.risk_score.unwrap_or(0),
             trust_level: self.trust_level.unwrap_or_default(),
-            adaptive_authentication_triggered: self.adaptive_authentication_triggered.unwrap_or(false),
+            adaptive_authentication_triggered: self
+                .adaptive_authentication_triggered
+                .unwrap_or(false),
             additional_factors_required: self.additional_factors_required.unwrap_or(0),
             ip_risk_score: self.ip_risk_score,
             device_risk_score: self.device_risk_score,

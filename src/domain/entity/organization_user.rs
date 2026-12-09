@@ -1,20 +1,28 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
 use uuid::Uuid;
 
-use super::OrganizationMembershipStatus;
 use super::AuditMetadata;
+use super::OrganizationMembershipStatus;
 
-/// Strongly-typed ID for OrganizationUser
+/// Strongly-typed ID for `OrganizationUser`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct OrganizationUserId(pub Uuid);
 
 impl OrganizationUserId {
-    pub fn new(id: Uuid) -> Self { Self(id) }
-    pub fn generate() -> Self { Self(Uuid::new_v4()) }
-    pub fn into_inner(self) -> Uuid { self.0 }
+    #[must_use]
+    pub fn new(id: Uuid) -> Self {
+        Self(id)
+    }
+    #[must_use]
+    pub fn generate() -> Self {
+        Self(Uuid::new_v4())
+    }
+    #[must_use]
+    pub fn into_inner(self) -> Uuid {
+        self.0
+    }
 }
 
 impl std::fmt::Display for OrganizationUserId {
@@ -31,23 +39,31 @@ impl std::str::FromStr for OrganizationUserId {
 }
 
 impl From<Uuid> for OrganizationUserId {
-    fn from(id: Uuid) -> Self { Self(id) }
+    fn from(id: Uuid) -> Self {
+        Self(id)
+    }
 }
 
 impl From<OrganizationUserId> for Uuid {
-    fn from(id: OrganizationUserId) -> Self { id.0 }
+    fn from(id: OrganizationUserId) -> Self {
+        id.0
+    }
 }
 
 impl AsRef<Uuid> for OrganizationUserId {
-    fn as_ref(&self) -> &Uuid { &self.0 }
+    fn as_ref(&self) -> &Uuid {
+        &self.0
+    }
 }
 
 impl std::ops::Deref for OrganizationUserId {
     type Target = Uuid;
-    fn deref(&self) -> &Self::Target { &self.0 }
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OrganizationUser {
     pub id: Uuid,
     pub org_unit_id: Uuid,
@@ -57,18 +73,24 @@ pub struct OrganizationUser {
     pub joined_at: DateTime<Utc>,
     pub left_at: Option<DateTime<Utc>>,
     #[serde(default)]
-    #[sqlx(json)]
     pub metadata: AuditMetadata,
 }
 
 impl OrganizationUser {
-    /// Create a builder for OrganizationUser
+    /// Create a builder for `OrganizationUser`
+    #[must_use]
     pub fn builder() -> OrganizationUserBuilder {
         <OrganizationUserBuilder as Default>::default()
     }
 
-    /// Create a new OrganizationUser with required fields
-    pub fn new(org_unit_id: Uuid, user_id: Uuid, status: OrganizationMembershipStatus, joined_at: DateTime<Utc>) -> Self {
+    /// Create a new `OrganizationUser` with required fields
+    #[must_use]
+    pub fn new(
+        org_unit_id: Uuid,
+        user_id: Uuid,
+        status: OrganizationMembershipStatus,
+        joined_at: DateTime<Utc>,
+    ) -> Self {
         Self {
             id: Uuid::new_v4(),
             org_unit_id,
@@ -82,72 +104,84 @@ impl OrganizationUser {
     }
 
     /// Get the entity's unique identifier
+    #[must_use]
     pub fn id(&self) -> &Uuid {
         &self.id
     }
 
     /// Get a strongly-typed ID for this entity
+    #[must_use]
     pub fn typed_id(&self) -> OrganizationUserId {
         OrganizationUserId(self.id)
     }
 
     /// Get when this entity was created
+    #[must_use]
     pub fn created_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.created_at.as_ref()
     }
 
     /// Get when this entity was last updated
+    #[must_use]
     pub fn updated_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.updated_at.as_ref()
     }
 
     /// Check if this entity is soft deleted
+    #[must_use]
     pub fn is_deleted(&self) -> bool {
         self.metadata.deleted_at.is_some()
     }
 
     /// Check if this entity is active (not deleted)
+    #[must_use]
     pub fn is_active(&self) -> bool {
         self.metadata.deleted_at.is_none()
     }
 
     /// Get when this entity was deleted
+    #[must_use]
     pub fn deleted_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.deleted_at.as_ref()
     }
 
     /// Get who created this entity
+    #[must_use]
     pub fn created_by(&self) -> Option<&Uuid> {
         self.metadata.created_by.as_ref()
     }
 
     /// Get who last updated this entity
+    #[must_use]
     pub fn updated_by(&self) -> Option<&Uuid> {
         self.metadata.updated_by.as_ref()
     }
 
     /// Get who deleted this entity
+    #[must_use]
     pub fn deleted_by(&self) -> Option<&Uuid> {
         self.metadata.deleted_by.as_ref()
     }
 
     /// Get the current status
+    #[must_use]
     pub fn status(&self) -> &OrganizationMembershipStatus {
         &self.status
     }
-
 
     // ==========================================================
     // Fluent Setters (with_* for optional fields)
     // ==========================================================
 
-    /// Set the role_id field (chainable)
+    /// Set the `role_id` field (chainable)
+    #[must_use]
     pub fn with_role_id(mut self, value: Uuid) -> Self {
         self.role_id = Some(value);
         self
     }
 
-    /// Set the left_at field (chainable)
+    /// Set the `left_at` field (chainable)
+    #[must_use]
     pub fn with_left_at(mut self, value: DateTime<Utc>) -> Self {
         self.left_at = Some(value);
         self
@@ -162,28 +196,39 @@ impl OrganizationUser {
         for (key, value) in fields {
             match key.as_str() {
                 "org_unit_id" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.org_unit_id = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.org_unit_id = v;
+                    }
                 }
                 "user_id" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.user_id = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.user_id = v;
+                    }
                 }
                 "role_id" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.role_id = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.role_id = v;
+                    }
                 }
                 "status" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.status = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.status = v;
+                    }
                 }
                 "joined_at" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.joined_at = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.joined_at = v;
+                    }
                 }
                 "left_at" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.left_at = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.left_at = v;
+                    }
                 }
                 _ => {} // ignore unknown fields
             }
         }
     }
-
 }
 
 impl super::Entity for OrganizationUser {
@@ -210,8 +255,8 @@ impl backbone_core::PersistentEntity for OrganizationUser {
         self.id.to_string()
     }
     fn set_entity_id(&mut self, id: String) {
-        if let Ok(uuid) = uuid::Uuid::parse_str(&id) {
-            self.id = uuid;
+        if let Ok(key) = uuid::Uuid::parse_str(&id) {
+            self.id = key;
         }
     }
     fn created_at(&self) -> Option<chrono::DateTime<chrono::Utc>> {
@@ -241,7 +286,10 @@ impl backbone_orm::EntityRepoMeta for OrganizationUser {
         m.insert("org_unit_id".to_string(), "uuid".to_string());
         m.insert("user_id".to_string(), "uuid".to_string());
         m.insert("role_id".to_string(), "uuid".to_string());
-        m.insert("status".to_string(), "organization_membership_status".to_string());
+        m.insert(
+            "status".to_string(),
+            "organization_membership_status".to_string(),
+        );
         m.insert("joined_at".to_string(), "timestamptz".to_string());
         m.insert("left_at".to_string(), "timestamptz".to_string());
         m
@@ -260,10 +308,10 @@ impl backbone_orm::EntityRepoMeta for OrganizationUser {
     }
 }
 
-/// Builder for OrganizationUser entity
+/// Builder for the `OrganizationUser` entity
 ///
-/// Provides a fluent API for constructing OrganizationUser instances.
-/// System fields (id, metadata, timestamps) are auto-initialized.
+/// Provides a fluent API for constructing `OrganizationUser` instances.
+/// System fields (`id`, `metadata`, timestamps) are auto-initialized.
 #[derive(Debug, Clone, Default)]
 pub struct OrganizationUserBuilder {
     org_unit_id: Option<Uuid>,
@@ -275,48 +323,62 @@ pub struct OrganizationUserBuilder {
 }
 
 impl OrganizationUserBuilder {
-    /// Set the org_unit_id field (required)
+    /// Set the `org_unit_id` field (required)
+    #[must_use]
     pub fn org_unit_id(mut self, value: Uuid) -> Self {
         self.org_unit_id = Some(value);
         self
     }
 
-    /// Set the user_id field (required)
+    /// Set the `user_id` field (required)
+    #[must_use]
     pub fn user_id(mut self, value: Uuid) -> Self {
         self.user_id = Some(value);
         self
     }
 
-    /// Set the role_id field (optional)
+    /// Set the `role_id` field (optional)
+    #[must_use]
     pub fn role_id(mut self, value: Uuid) -> Self {
         self.role_id = Some(value);
         self
     }
 
-    /// Set the status field (default: `OrganizationMembershipStatus::default()`)
+    /// Set the `status` field (default: `OrganizationMembershipStatus::default()`)
+    #[must_use]
     pub fn status(mut self, value: OrganizationMembershipStatus) -> Self {
         self.status = Some(value);
         self
     }
 
-    /// Set the joined_at field (default: `Utc::now()`)
+    /// Set the `joined_at` field (default: the time `build_at` is given)
+    #[must_use]
     pub fn joined_at(mut self, value: DateTime<Utc>) -> Self {
         self.joined_at = Some(value);
         self
     }
 
-    /// Set the left_at field (optional)
+    /// Set the `left_at` field (optional)
+    #[must_use]
     pub fn left_at(mut self, value: DateTime<Utc>) -> Self {
         self.left_at = Some(value);
         self
     }
 
-    /// Build the OrganizationUser entity
+    /// Build the `OrganizationUser` entity
     ///
-    /// Returns Err if any required field without a default is missing.
-    pub fn build(self) -> Result<OrganizationUser, String> {
-        let org_unit_id = self.org_unit_id.ok_or_else(|| "org_unit_id is required".to_string())?;
-        let user_id = self.user_id.ok_or_else(|| "user_id is required".to_string())?;
+    /// `now` fills the time defaults no setter gave.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if any required field without a default is missing.
+    pub fn build_at(self, now: DateTime<Utc>) -> Result<OrganizationUser, String> {
+        let org_unit_id = self
+            .org_unit_id
+            .ok_or_else(|| "org_unit_id is required".to_string())?;
+        let user_id = self
+            .user_id
+            .ok_or_else(|| "user_id is required".to_string())?;
 
         Ok(OrganizationUser {
             id: Uuid::new_v4(),
@@ -324,7 +386,7 @@ impl OrganizationUserBuilder {
             user_id,
             role_id: self.role_id,
             status: self.status.unwrap_or_default(),
-            joined_at: self.joined_at.unwrap_or(Utc::now()),
+            joined_at: self.joined_at.unwrap_or(now),
             left_at: self.left_at,
             metadata: AuditMetadata::default(),
         })

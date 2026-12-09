@@ -1,20 +1,28 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
 use uuid::Uuid;
 
-use super::WorkflowActionExecutionStatus;
 use super::AuditMetadata;
+use super::WorkflowActionExecutionStatus;
 
-/// Strongly-typed ID for WorkflowActionExecution
+/// Strongly-typed ID for `WorkflowActionExecution`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct WorkflowActionExecutionId(pub Uuid);
 
 impl WorkflowActionExecutionId {
-    pub fn new(id: Uuid) -> Self { Self(id) }
-    pub fn generate() -> Self { Self(Uuid::new_v4()) }
-    pub fn into_inner(self) -> Uuid { self.0 }
+    #[must_use]
+    pub fn new(id: Uuid) -> Self {
+        Self(id)
+    }
+    #[must_use]
+    pub fn generate() -> Self {
+        Self(Uuid::new_v4())
+    }
+    #[must_use]
+    pub fn into_inner(self) -> Uuid {
+        self.0
+    }
 }
 
 impl std::fmt::Display for WorkflowActionExecutionId {
@@ -31,23 +39,31 @@ impl std::str::FromStr for WorkflowActionExecutionId {
 }
 
 impl From<Uuid> for WorkflowActionExecutionId {
-    fn from(id: Uuid) -> Self { Self(id) }
+    fn from(id: Uuid) -> Self {
+        Self(id)
+    }
 }
 
 impl From<WorkflowActionExecutionId> for Uuid {
-    fn from(id: WorkflowActionExecutionId) -> Self { id.0 }
+    fn from(id: WorkflowActionExecutionId) -> Self {
+        id.0
+    }
 }
 
 impl AsRef<Uuid> for WorkflowActionExecutionId {
-    fn as_ref(&self) -> &Uuid { &self.0 }
+    fn as_ref(&self) -> &Uuid {
+        &self.0
+    }
 }
 
 impl std::ops::Deref for WorkflowActionExecutionId {
     type Target = Uuid;
-    fn deref(&self) -> &Self::Target { &self.0 }
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorkflowActionExecution {
     pub id: Uuid,
     pub workflow_execution_id: Uuid,
@@ -63,18 +79,25 @@ pub struct WorkflowActionExecution {
     pub error_message: Option<String>,
     pub retry_count: i32,
     #[serde(default)]
-    #[sqlx(json)]
     pub metadata: AuditMetadata,
 }
 
 impl WorkflowActionExecution {
-    /// Create a builder for WorkflowActionExecution
+    /// Create a builder for `WorkflowActionExecution`
+    #[must_use]
     pub fn builder() -> WorkflowActionExecutionBuilder {
         <WorkflowActionExecutionBuilder as Default>::default()
     }
 
-    /// Create a new WorkflowActionExecution with required fields
-    pub fn new(workflow_execution_id: Uuid, workflow_action_id: Uuid, action_order: i32, status: WorkflowActionExecutionStatus, retry_count: i32) -> Self {
+    /// Create a new `WorkflowActionExecution` with required fields
+    #[must_use]
+    pub fn new(
+        workflow_execution_id: Uuid,
+        workflow_action_id: Uuid,
+        action_order: i32,
+        status: WorkflowActionExecutionStatus,
+        retry_count: i32,
+    ) -> Self {
         Self {
             id: Uuid::new_v4(),
             workflow_execution_id,
@@ -94,102 +117,119 @@ impl WorkflowActionExecution {
     }
 
     /// Get the entity's unique identifier
+    #[must_use]
     pub fn id(&self) -> &Uuid {
         &self.id
     }
 
     /// Get a strongly-typed ID for this entity
+    #[must_use]
     pub fn typed_id(&self) -> WorkflowActionExecutionId {
         WorkflowActionExecutionId(self.id)
     }
 
     /// Get when this entity was created
+    #[must_use]
     pub fn created_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.created_at.as_ref()
     }
 
     /// Get when this entity was last updated
+    #[must_use]
     pub fn updated_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.updated_at.as_ref()
     }
 
     /// Check if this entity is soft deleted
+    #[must_use]
     pub fn is_deleted(&self) -> bool {
         self.metadata.deleted_at.is_some()
     }
 
     /// Check if this entity is active (not deleted)
+    #[must_use]
     pub fn is_active(&self) -> bool {
         self.metadata.deleted_at.is_none()
     }
 
     /// Get when this entity was deleted
+    #[must_use]
     pub fn deleted_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.deleted_at.as_ref()
     }
 
     /// Get who created this entity
+    #[must_use]
     pub fn created_by(&self) -> Option<&Uuid> {
         self.metadata.created_by.as_ref()
     }
 
     /// Get who last updated this entity
+    #[must_use]
     pub fn updated_by(&self) -> Option<&Uuid> {
         self.metadata.updated_by.as_ref()
     }
 
     /// Get who deleted this entity
+    #[must_use]
     pub fn deleted_by(&self) -> Option<&Uuid> {
         self.metadata.deleted_by.as_ref()
     }
 
     /// Get the current status
+    #[must_use]
     pub fn status(&self) -> &WorkflowActionExecutionStatus {
         &self.status
     }
-
 
     // ==========================================================
     // Fluent Setters (with_* for optional fields)
     // ==========================================================
 
-    /// Set the input_data field (chainable)
+    /// Set the `input_data` field (chainable)
+    #[must_use]
     pub fn with_input_data(mut self, value: serde_json::Value) -> Self {
         self.input_data = Some(value);
         self
     }
 
-    /// Set the output_data field (chainable)
+    /// Set the `output_data` field (chainable)
+    #[must_use]
     pub fn with_output_data(mut self, value: serde_json::Value) -> Self {
         self.output_data = Some(value);
         self
     }
 
-    /// Set the started_at field (chainable)
+    /// Set the `started_at` field (chainable)
+    #[must_use]
     pub fn with_started_at(mut self, value: DateTime<Utc>) -> Self {
         self.started_at = Some(value);
         self
     }
 
-    /// Set the completed_at field (chainable)
+    /// Set the `completed_at` field (chainable)
+    #[must_use]
     pub fn with_completed_at(mut self, value: DateTime<Utc>) -> Self {
         self.completed_at = Some(value);
         self
     }
 
-    /// Set the failed_at field (chainable)
+    /// Set the `failed_at` field (chainable)
+    #[must_use]
     pub fn with_failed_at(mut self, value: DateTime<Utc>) -> Self {
         self.failed_at = Some(value);
         self
     }
 
-    /// Set the duration_ms field (chainable)
+    /// Set the `duration_ms` field (chainable)
+    #[must_use]
     pub fn with_duration_ms(mut self, value: i32) -> Self {
         self.duration_ms = Some(value);
         self
     }
 
-    /// Set the error_message field (chainable)
+    /// Set the `error_message` field (chainable)
+    #[must_use]
     pub fn with_error_message(mut self, value: String) -> Self {
         self.error_message = Some(value);
         self
@@ -204,46 +244,69 @@ impl WorkflowActionExecution {
         for (key, value) in fields {
             match key.as_str() {
                 "workflow_execution_id" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.workflow_execution_id = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.workflow_execution_id = v;
+                    }
                 }
                 "workflow_action_id" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.workflow_action_id = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.workflow_action_id = v;
+                    }
                 }
                 "action_order" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.action_order = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.action_order = v;
+                    }
                 }
                 "status" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.status = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.status = v;
+                    }
                 }
                 "input_data" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.input_data = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.input_data = v;
+                    }
                 }
                 "output_data" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.output_data = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.output_data = v;
+                    }
                 }
                 "started_at" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.started_at = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.started_at = v;
+                    }
                 }
                 "completed_at" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.completed_at = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.completed_at = v;
+                    }
                 }
                 "failed_at" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.failed_at = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.failed_at = v;
+                    }
                 }
                 "duration_ms" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.duration_ms = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.duration_ms = v;
+                    }
                 }
                 "error_message" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.error_message = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.error_message = v;
+                    }
                 }
                 "retry_count" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.retry_count = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.retry_count = v;
+                    }
                 }
                 _ => {} // ignore unknown fields
             }
         }
     }
-
 }
 
 impl super::Entity for WorkflowActionExecution {
@@ -261,7 +324,11 @@ impl super::Entity for WorkflowActionExecution {
 impl backbone_core::PersistentEntity for WorkflowActionExecution {
     fn references() -> &'static [backbone_core::Reference] {
         const REFERENCES: &[backbone_core::Reference] = &[
-            backbone_core::Reference::new("workflow_execution_id", "sapiens.workflow_executions", "id"),
+            backbone_core::Reference::new(
+                "workflow_execution_id",
+                "sapiens.workflow_executions",
+                "id",
+            ),
             backbone_core::Reference::new("workflow_action_id", "sapiens.workflow_actions", "id"),
         ];
         REFERENCES
@@ -270,8 +337,8 @@ impl backbone_core::PersistentEntity for WorkflowActionExecution {
         self.id.to_string()
     }
     fn set_entity_id(&mut self, id: String) {
-        if let Ok(uuid) = uuid::Uuid::parse_str(&id) {
-            self.id = uuid;
+        if let Ok(key) = uuid::Uuid::parse_str(&id) {
+            self.id = key;
         }
     }
     fn created_at(&self) -> Option<chrono::DateTime<chrono::Utc>> {
@@ -300,7 +367,10 @@ impl backbone_orm::EntityRepoMeta for WorkflowActionExecution {
         m.insert("id".to_string(), "uuid".to_string());
         m.insert("workflow_execution_id".to_string(), "uuid".to_string());
         m.insert("workflow_action_id".to_string(), "uuid".to_string());
-        m.insert("status".to_string(), "workflow_action_execution_status".to_string());
+        m.insert(
+            "status".to_string(),
+            "workflow_action_execution_status".to_string(),
+        );
         m.insert("started_at".to_string(), "timestamptz".to_string());
         m.insert("completed_at".to_string(), "timestamptz".to_string());
         m.insert("failed_at".to_string(), "timestamptz".to_string());
@@ -310,14 +380,21 @@ impl backbone_orm::EntityRepoMeta for WorkflowActionExecution {
         &[]
     }
     fn relations() -> &'static [(&'static str, &'static str, &'static str)] {
-        &[("workflowExecution", "workflow_executions", "workflowExecutionId"), ("workflowAction", "workflow_actions", "workflowActionId")]
+        &[
+            (
+                "workflowExecution",
+                "workflow_executions",
+                "workflowExecutionId",
+            ),
+            ("workflowAction", "workflow_actions", "workflowActionId"),
+        ]
     }
 }
 
-/// Builder for WorkflowActionExecution entity
+/// Builder for the `WorkflowActionExecution` entity
 ///
-/// Provides a fluent API for constructing WorkflowActionExecution instances.
-/// System fields (id, metadata, timestamps) are auto-initialized.
+/// Provides a fluent API for constructing `WorkflowActionExecution` instances.
+/// System fields (`id`, `metadata`, timestamps) are auto-initialized.
 #[derive(Debug, Clone, Default)]
 pub struct WorkflowActionExecutionBuilder {
     workflow_execution_id: Option<Uuid>,
@@ -335,85 +412,105 @@ pub struct WorkflowActionExecutionBuilder {
 }
 
 impl WorkflowActionExecutionBuilder {
-    /// Set the workflow_execution_id field (required)
+    /// Set the `workflow_execution_id` field (required)
+    #[must_use]
     pub fn workflow_execution_id(mut self, value: Uuid) -> Self {
         self.workflow_execution_id = Some(value);
         self
     }
 
-    /// Set the workflow_action_id field (required)
+    /// Set the `workflow_action_id` field (required)
+    #[must_use]
     pub fn workflow_action_id(mut self, value: Uuid) -> Self {
         self.workflow_action_id = Some(value);
         self
     }
 
-    /// Set the action_order field (required)
+    /// Set the `action_order` field (required)
+    #[must_use]
     pub fn action_order(mut self, value: i32) -> Self {
         self.action_order = Some(value);
         self
     }
 
-    /// Set the status field (default: `WorkflowActionExecutionStatus::default()`)
+    /// Set the `status` field (default: `WorkflowActionExecutionStatus::default()`)
+    #[must_use]
     pub fn status(mut self, value: WorkflowActionExecutionStatus) -> Self {
         self.status = Some(value);
         self
     }
 
-    /// Set the input_data field (optional)
+    /// Set the `input_data` field (optional)
+    #[must_use]
     pub fn input_data(mut self, value: serde_json::Value) -> Self {
         self.input_data = Some(value);
         self
     }
 
-    /// Set the output_data field (optional)
+    /// Set the `output_data` field (optional)
+    #[must_use]
     pub fn output_data(mut self, value: serde_json::Value) -> Self {
         self.output_data = Some(value);
         self
     }
 
-    /// Set the started_at field (optional)
+    /// Set the `started_at` field (optional)
+    #[must_use]
     pub fn started_at(mut self, value: DateTime<Utc>) -> Self {
         self.started_at = Some(value);
         self
     }
 
-    /// Set the completed_at field (optional)
+    /// Set the `completed_at` field (optional)
+    #[must_use]
     pub fn completed_at(mut self, value: DateTime<Utc>) -> Self {
         self.completed_at = Some(value);
         self
     }
 
-    /// Set the failed_at field (optional)
+    /// Set the `failed_at` field (optional)
+    #[must_use]
     pub fn failed_at(mut self, value: DateTime<Utc>) -> Self {
         self.failed_at = Some(value);
         self
     }
 
-    /// Set the duration_ms field (optional)
+    /// Set the `duration_ms` field (optional)
+    #[must_use]
     pub fn duration_ms(mut self, value: i32) -> Self {
         self.duration_ms = Some(value);
         self
     }
 
-    /// Set the error_message field (optional)
+    /// Set the `error_message` field (optional)
+    #[must_use]
     pub fn error_message(mut self, value: String) -> Self {
         self.error_message = Some(value);
         self
     }
 
-    /// Set the retry_count field (default: `0`)
+    /// Set the `retry_count` field (default: `0`)
+    #[must_use]
     pub fn retry_count(mut self, value: i32) -> Self {
         self.retry_count = Some(value);
         self
     }
 
-    /// Build the WorkflowActionExecution entity
+    /// Build the `WorkflowActionExecution` entity
     ///
-    /// Returns Err if any required field without a default is missing.
+    /// # Errors
+    ///
+    /// Returns `Err` if any required field without a default is missing.
     pub fn build(self) -> Result<WorkflowActionExecution, String> {
-        let workflow_execution_id = self.workflow_execution_id.ok_or_else(|| "workflow_execution_id is required".to_string())?;
-        let workflow_action_id = self.workflow_action_id.ok_or_else(|| "workflow_action_id is required".to_string())?;
-        let action_order = self.action_order.ok_or_else(|| "action_order is required".to_string())?;
+        let workflow_execution_id = self
+            .workflow_execution_id
+            .ok_or_else(|| "workflow_execution_id is required".to_string())?;
+        let workflow_action_id = self
+            .workflow_action_id
+            .ok_or_else(|| "workflow_action_id is required".to_string())?;
+        let action_order = self
+            .action_order
+            .ok_or_else(|| "action_order is required".to_string())?;
 
         Ok(WorkflowActionExecution {
             id: Uuid::new_v4(),

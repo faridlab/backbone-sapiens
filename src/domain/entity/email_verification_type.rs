@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "email_verification_type", rename_all = "snake_case")]
 pub enum EmailVerificationType {
+    #[default]
     AccountCreation,
     EmailChange,
     PasswordReset,
@@ -35,13 +34,7 @@ impl FromStr for EmailVerificationType {
             "email_change" => Ok(Self::EmailChange),
             "password_reset" => Ok(Self::PasswordReset),
             "account_reactivation" => Ok(Self::AccountReactivation),
-            _ => Err(format!("Unknown EmailVerificationType variant: {}", s)),
+            _ => Err(format!("Unknown EmailVerificationType variant: {s}")),
         }
-    }
-}
-
-impl Default for EmailVerificationType {
-    fn default() -> Self {
-        Self::AccountCreation
     }
 }

@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "workflow_type", rename_all = "snake_case")]
 pub enum WorkflowType {
+    #[default]
     UserRegistration,
     EmailVerification,
     PasswordReset,
@@ -65,13 +64,7 @@ impl FromStr for WorkflowType {
             "device_trust" => Ok(Self::DeviceTrust),
             "security_review" => Ok(Self::SecurityReview),
             "compliance_audit" => Ok(Self::ComplianceAudit),
-            _ => Err(format!("Unknown WorkflowType variant: {}", s)),
+            _ => Err(format!("Unknown WorkflowType variant: {s}")),
         }
-    }
-}
-
-impl Default for WorkflowType {
-    fn default() -> Self {
-        Self::UserRegistration
     }
 }

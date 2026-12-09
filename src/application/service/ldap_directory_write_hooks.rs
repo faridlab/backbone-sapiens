@@ -7,24 +7,35 @@
 //! and its lifecycle hooks have run, the `after_*` triggers in file order and then the declared events,
 //! all before the commit. A failure of any of them rolls the write back, so a committed write always has
 //! its events and the effects of its triggers. Delivery to subscribers is the outbox relay's, at least once.
-#[allow(unused_imports)]
-use backbone_core::write_hooks::{payload_from_row, Change, DeclaredEvent, NotificationRequested, WriteCtx, WriteHooks};
-#[allow(unused_imports)]
+#[allow(
+    unused_imports,
+    reason = "a hook uses only the items its triggers and events need"
+)]
+use backbone_core::write_hooks::{
+    payload_from_row, Change, DeclaredEvent, NotificationRequested, WriteCtx, WriteHooks,
+};
+#[allow(unused_imports, reason = "only some hooks name these items")]
 use backbone_core::{PersistentEntity, ServiceError, ServiceResult};
 
-use crate::domain::entity::LDAPDirectory;
-#[allow(unused_imports)]
-use crate::domain::event::declared;
 use crate::application::triggers::LDAPDirectoryTriggers;
+use crate::domain::entity::LDAPDirectory;
+#[allow(
+    unused_imports,
+    reason = "only a model that declares events names this module"
+)]
+use crate::domain::event::declared;
 
 /// What a condition that reads the writer or the time of the write evaluates against.
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "a condition reads only the fields of the context it names"
+)]
 struct EvalCtx {
     actor: Option<String>,
     at: chrono::DateTime<chrono::Utc>,
 }
 
-/// Runs the triggers of LDAPDirectory and stages its declared events. `triggers` is the hand-written half (`LDAPDirectoryTriggersImpl`).
+/// Runs the triggers of `LDAPDirectory` and stages its declared events. `triggers` is the hand-written half (`LDAPDirectoryTriggersImpl`).
 pub struct LDAPDirectoryWriteHooks {
     triggers: std::sync::Arc<dyn LDAPDirectoryTriggers>,
 }
@@ -35,20 +46,26 @@ impl LDAPDirectoryWriteHooks {
         Self { triggers }
     }
 
-    /// Run `after_sync` (ldap_directory.hook.yaml:190): called by the hand verb that is its moment, inside the verb's transaction,
+    /// Run `after_sync` (`ldap_directory.hook.yaml:190`): called by the hand verb that is its moment, inside the verb's transaction,
     /// with the row as it now stands.
-    #[allow(unused_variables, unused_assignments)]
-    pub async fn fire_after_sync(&self, write: &WriteCtx, subject: &LDAPDirectory) -> ServiceResult<()> {
+    #[allow(
+        unused_variables,
+        unused_assignments,
+        reason = "a fire method binds the write and the subject even when its actions read neither"
+    )]
+    pub async fn fire_after_sync(
+        &self,
+        write: &WriteCtx,
+        subject: &LDAPDirectory,
+    ) -> ServiceResult<()> {
         use backbone_core::row_rule as r;
         backbone_core::write_hooks::in_trigger(async {
             let row = serde_json::to_value(subject)
                 .map_err(|e| ServiceError::Internal(format!("a row could not be read for its triggers: {e}")))?;
             let row = &row;
             let ctx = EvalCtx { actor: write.actor.clone(), at: chrono::Utc::now() };
-            let _ = &ctx;
             let aggregate_id = subject.entity_id();
             let company = write.company_of(row);
-            let _ = (&aggregate_id, company);
             // `after_sync`: hand-fired (ldap_directory.hook.yaml:190)
             if true {
                 tracing::info!(target: "backbone::trigger", trigger = "LDAPDirectory.after_sync", correlation_id = %write.correlation_id, log_event = "ldap_directory.synced", directory_name = %r::to_json(&r::field(row, "name")), users_synced = %r::to_json(&r::field(row.get("metadata").unwrap_or(&serde_json::Value::Null), "users_synced")), users_failed = %r::to_json(&r::field(row.get("metadata").unwrap_or(&serde_json::Value::Null), "users_failed")));
@@ -74,18 +91,28 @@ impl WriteHooks<LDAPDirectory> for LDAPDirectoryWriteHooks {
         Some("sapiens")
     }
 
-    #[allow(unused_variables, unused_assignments)]
-    async fn after(&self, write: &WriteCtx, change: &Change<'_, LDAPDirectory>) -> ServiceResult<()> {
+    #[allow(
+        unused_variables,
+        unused_assignments,
+        reason = "a hook binds the write and the change even when no trigger reads them"
+    )]
+    async fn after(
+        &self,
+        write: &WriteCtx,
+        change: &Change<'_, LDAPDirectory>,
+    ) -> ServiceResult<()> {
         use backbone_core::row_rule as r;
         let subject = change.subject();
-        let row = serde_json::to_value(subject)
-            .map_err(|e| ServiceError::Internal(format!("a row could not be read for its events: {e}")))?;
+        let row = serde_json::to_value(subject).map_err(|e| {
+            ServiceError::Internal(format!("a row could not be read for its events: {e}"))
+        })?;
         let row = &row;
-        let ctx = EvalCtx { actor: write.actor.clone(), at: chrono::Utc::now() };
+        let ctx = EvalCtx {
+            actor: write.actor.clone(),
+            at: chrono::Utc::now(),
+        };
         let aggregate_id = subject.entity_id();
         let company = write.company_of(row);
-        let _ = (&aggregate_id, company);
-        let _ = &ctx;
 
         backbone_core::write_hooks::in_trigger(async {
             // `after_create`: after_create (ldap_directory.hook.yaml:167)

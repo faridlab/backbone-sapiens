@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "bulk_operation_type", rename_all = "snake_case")]
 pub enum BulkOperationType {
+    #[default]
     UserImport,
     UserExport,
     RoleAssignment,
@@ -44,13 +43,7 @@ impl FromStr for BulkOperationType {
             "user_update" => Ok(Self::UserUpdate),
             "user_suspension" => Ok(Self::UserSuspension),
             "user_deletion" => Ok(Self::UserDeletion),
-            _ => Err(format!("Unknown BulkOperationType variant: {}", s)),
+            _ => Err(format!("Unknown BulkOperationType variant: {s}")),
         }
-    }
-}
-
-impl Default for BulkOperationType {
-    fn default() -> Self {
-        Self::UserImport
     }
 }

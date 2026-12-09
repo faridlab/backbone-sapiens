@@ -1,22 +1,30 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
 use uuid::Uuid;
 
 use super::AnalyticsReportType;
+use super::AuditMetadata;
 use super::ReportFormat;
 use super::ReportStatus;
-use super::AuditMetadata;
 
-/// Strongly-typed ID for AnalyticsReport
+/// Strongly-typed ID for `AnalyticsReport`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct AnalyticsReportId(pub Uuid);
 
 impl AnalyticsReportId {
-    pub fn new(id: Uuid) -> Self { Self(id) }
-    pub fn generate() -> Self { Self(Uuid::new_v4()) }
-    pub fn into_inner(self) -> Uuid { self.0 }
+    #[must_use]
+    pub fn new(id: Uuid) -> Self {
+        Self(id)
+    }
+    #[must_use]
+    pub fn generate() -> Self {
+        Self(Uuid::new_v4())
+    }
+    #[must_use]
+    pub fn into_inner(self) -> Uuid {
+        self.0
+    }
 }
 
 impl std::fmt::Display for AnalyticsReportId {
@@ -33,23 +41,31 @@ impl std::str::FromStr for AnalyticsReportId {
 }
 
 impl From<Uuid> for AnalyticsReportId {
-    fn from(id: Uuid) -> Self { Self(id) }
+    fn from(id: Uuid) -> Self {
+        Self(id)
+    }
 }
 
 impl From<AnalyticsReportId> for Uuid {
-    fn from(id: AnalyticsReportId) -> Self { id.0 }
+    fn from(id: AnalyticsReportId) -> Self {
+        id.0
+    }
 }
 
 impl AsRef<Uuid> for AnalyticsReportId {
-    fn as_ref(&self) -> &Uuid { &self.0 }
+    fn as_ref(&self) -> &Uuid {
+        &self.0
+    }
 }
 
 impl std::ops::Deref for AnalyticsReportId {
     type Target = Uuid;
-    fn deref(&self) -> &Self::Target { &self.0 }
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AnalyticsReport {
     pub id: Uuid,
     pub report_name: String,
@@ -65,18 +81,26 @@ pub struct AnalyticsReport {
     pub status: ReportStatus,
     pub download_count: i32,
     #[serde(default)]
-    #[sqlx(json)]
     pub metadata: AuditMetadata,
 }
 
 impl AnalyticsReport {
-    /// Create a builder for AnalyticsReport
+    /// Create a builder for `AnalyticsReport`
+    #[must_use]
     pub fn builder() -> AnalyticsReportBuilder {
         <AnalyticsReportBuilder as Default>::default()
     }
 
-    /// Create a new AnalyticsReport with required fields
-    pub fn new(report_name: String, report_type: AnalyticsReportType, format: ReportFormat, generated_by: Uuid, status: ReportStatus, download_count: i32) -> Self {
+    /// Create a new `AnalyticsReport` with required fields
+    #[must_use]
+    pub fn new(
+        report_name: String,
+        report_type: AnalyticsReportType,
+        format: ReportFormat,
+        generated_by: Uuid,
+        status: ReportStatus,
+        download_count: i32,
+    ) -> Self {
         Self {
             id: Uuid::new_v4(),
             report_name,
@@ -96,96 +120,112 @@ impl AnalyticsReport {
     }
 
     /// Get the entity's unique identifier
+    #[must_use]
     pub fn id(&self) -> &Uuid {
         &self.id
     }
 
     /// Get a strongly-typed ID for this entity
+    #[must_use]
     pub fn typed_id(&self) -> AnalyticsReportId {
         AnalyticsReportId(self.id)
     }
 
     /// Get when this entity was created
+    #[must_use]
     pub fn created_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.created_at.as_ref()
     }
 
     /// Get when this entity was last updated
+    #[must_use]
     pub fn updated_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.updated_at.as_ref()
     }
 
     /// Check if this entity is soft deleted
+    #[must_use]
     pub fn is_deleted(&self) -> bool {
         self.metadata.deleted_at.is_some()
     }
 
     /// Check if this entity is active (not deleted)
+    #[must_use]
     pub fn is_active(&self) -> bool {
         self.metadata.deleted_at.is_none()
     }
 
     /// Get when this entity was deleted
+    #[must_use]
     pub fn deleted_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.deleted_at.as_ref()
     }
 
     /// Get who created this entity
+    #[must_use]
     pub fn created_by(&self) -> Option<&Uuid> {
         self.metadata.created_by.as_ref()
     }
 
     /// Get who last updated this entity
+    #[must_use]
     pub fn updated_by(&self) -> Option<&Uuid> {
         self.metadata.updated_by.as_ref()
     }
 
     /// Get who deleted this entity
+    #[must_use]
     pub fn deleted_by(&self) -> Option<&Uuid> {
         self.metadata.deleted_by.as_ref()
     }
 
     /// Get the current status
+    #[must_use]
     pub fn status(&self) -> &ReportStatus {
         &self.status
     }
-
 
     // ==========================================================
     // Fluent Setters (with_* for optional fields)
     // ==========================================================
 
-    /// Set the description field (chainable)
+    /// Set the `description` field (chainable)
+    #[must_use]
     pub fn with_description(mut self, value: String) -> Self {
         self.description = Some(value);
         self
     }
 
-    /// Set the parameters field (chainable)
+    /// Set the `parameters` field (chainable)
+    #[must_use]
     pub fn with_parameters(mut self, value: serde_json::Value) -> Self {
         self.parameters = Some(value);
         self
     }
 
-    /// Set the generated_at field (chainable)
+    /// Set the `generated_at` field (chainable)
+    #[must_use]
     pub fn with_generated_at(mut self, value: DateTime<Utc>) -> Self {
         self.generated_at = Some(value);
         self
     }
 
-    /// Set the expires_at field (chainable)
+    /// Set the `expires_at` field (chainable)
+    #[must_use]
     pub fn with_expires_at(mut self, value: DateTime<Utc>) -> Self {
         self.expires_at = Some(value);
         self
     }
 
-    /// Set the file_path field (chainable)
+    /// Set the `file_path` field (chainable)
+    #[must_use]
     pub fn with_file_path(mut self, value: String) -> Self {
         self.file_path = Some(value);
         self
     }
 
-    /// Set the file_size field (chainable)
+    /// Set the `file_size` field (chainable)
+    #[must_use]
     pub fn with_file_size(mut self, value: i32) -> Self {
         self.file_size = Some(value);
         self
@@ -200,46 +240,69 @@ impl AnalyticsReport {
         for (key, value) in fields {
             match key.as_str() {
                 "report_name" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.report_name = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.report_name = v;
+                    }
                 }
                 "report_type" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.report_type = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.report_type = v;
+                    }
                 }
                 "description" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.description = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.description = v;
+                    }
                 }
                 "parameters" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.parameters = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.parameters = v;
+                    }
                 }
                 "format" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.format = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.format = v;
+                    }
                 }
                 "generated_by" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.generated_by = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.generated_by = v;
+                    }
                 }
                 "generated_at" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.generated_at = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.generated_at = v;
+                    }
                 }
                 "expires_at" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.expires_at = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.expires_at = v;
+                    }
                 }
                 "file_path" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.file_path = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.file_path = v;
+                    }
                 }
                 "file_size" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.file_size = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.file_size = v;
+                    }
                 }
                 "status" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.status = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.status = v;
+                    }
                 }
                 "download_count" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.download_count = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.download_count = v;
+                    }
                 }
                 _ => {} // ignore unknown fields
             }
         }
     }
-
 }
 
 impl super::Entity for AnalyticsReport {
@@ -266,8 +329,8 @@ impl backbone_core::PersistentEntity for AnalyticsReport {
         self.id.to_string()
     }
     fn set_entity_id(&mut self, id: String) {
-        if let Ok(uuid) = uuid::Uuid::parse_str(&id) {
-            self.id = uuid;
+        if let Ok(key) = uuid::Uuid::parse_str(&id) {
+            self.id = key;
         }
     }
     fn created_at(&self) -> Option<chrono::DateTime<chrono::Utc>> {
@@ -294,7 +357,10 @@ impl backbone_orm::EntityRepoMeta for AnalyticsReport {
     fn column_types() -> std::collections::HashMap<String, String> {
         let mut m = std::collections::HashMap::new();
         m.insert("id".to_string(), "uuid".to_string());
-        m.insert("report_type".to_string(), "analytics_report_type".to_string());
+        m.insert(
+            "report_type".to_string(),
+            "analytics_report_type".to_string(),
+        );
         m.insert("format".to_string(), "report_format".to_string());
         m.insert("status".to_string(), "report_status".to_string());
         m.insert("generated_at".to_string(), "timestamptz".to_string());
@@ -306,20 +372,22 @@ impl backbone_orm::EntityRepoMeta for AnalyticsReport {
     }
     fn relation_secret_fields(relation: &str) -> &'static [&'static str] {
         match relation {
-            "generator" => &["passwordHash"],
-            "generatedByUser" => &["passwordHash"],
+            "generator" | "generatedByUser" => &["passwordHash"],
             _ => &[],
         }
     }
     fn relations() -> &'static [(&'static str, &'static str, &'static str)] {
-        &[("generator", "users", "generatedBy"), ("generatedByUser", "users", "generatedBy")]
+        &[
+            ("generator", "users", "generatedBy"),
+            ("generatedByUser", "users", "generatedBy"),
+        ]
     }
 }
 
-/// Builder for AnalyticsReport entity
+/// Builder for the `AnalyticsReport` entity
 ///
-/// Provides a fluent API for constructing AnalyticsReport instances.
-/// System fields (id, metadata, timestamps) are auto-initialized.
+/// Provides a fluent API for constructing `AnalyticsReport` instances.
+/// System fields (`id`, `metadata`, timestamps) are auto-initialized.
 #[derive(Debug, Clone, Default)]
 pub struct AnalyticsReportBuilder {
     report_name: Option<String>,
@@ -337,86 +405,108 @@ pub struct AnalyticsReportBuilder {
 }
 
 impl AnalyticsReportBuilder {
-    /// Set the report_name field (required)
+    /// Set the `report_name` field (required)
+    #[must_use]
     pub fn report_name(mut self, value: String) -> Self {
         self.report_name = Some(value);
         self
     }
 
-    /// Set the report_type field (required)
+    /// Set the `report_type` field (required)
+    #[must_use]
     pub fn report_type(mut self, value: AnalyticsReportType) -> Self {
         self.report_type = Some(value);
         self
     }
 
-    /// Set the description field (optional)
+    /// Set the `description` field (optional)
+    #[must_use]
     pub fn description(mut self, value: String) -> Self {
         self.description = Some(value);
         self
     }
 
-    /// Set the parameters field (optional)
+    /// Set the `parameters` field (optional)
+    #[must_use]
     pub fn parameters(mut self, value: serde_json::Value) -> Self {
         self.parameters = Some(value);
         self
     }
 
-    /// Set the format field (required)
+    /// Set the `format` field (required)
+    #[must_use]
     pub fn format(mut self, value: ReportFormat) -> Self {
         self.format = Some(value);
         self
     }
 
-    /// Set the generated_by field (required)
+    /// Set the `generated_by` field (required)
+    #[must_use]
     pub fn generated_by(mut self, value: Uuid) -> Self {
         self.generated_by = Some(value);
         self
     }
 
-    /// Set the generated_at field (optional)
+    /// Set the `generated_at` field (optional)
+    #[must_use]
     pub fn generated_at(mut self, value: DateTime<Utc>) -> Self {
         self.generated_at = Some(value);
         self
     }
 
-    /// Set the expires_at field (optional)
+    /// Set the `expires_at` field (optional)
+    #[must_use]
     pub fn expires_at(mut self, value: DateTime<Utc>) -> Self {
         self.expires_at = Some(value);
         self
     }
 
-    /// Set the file_path field (optional)
+    /// Set the `file_path` field (optional)
+    #[must_use]
     pub fn file_path(mut self, value: String) -> Self {
         self.file_path = Some(value);
         self
     }
 
-    /// Set the file_size field (optional)
+    /// Set the `file_size` field (optional)
+    #[must_use]
     pub fn file_size(mut self, value: i32) -> Self {
         self.file_size = Some(value);
         self
     }
 
-    /// Set the status field (default: `ReportStatus::default()`)
+    /// Set the `status` field (default: `ReportStatus::default()`)
+    #[must_use]
     pub fn status(mut self, value: ReportStatus) -> Self {
         self.status = Some(value);
         self
     }
 
-    /// Set the download_count field (default: `0`)
+    /// Set the `download_count` field (default: `0`)
+    #[must_use]
     pub fn download_count(mut self, value: i32) -> Self {
         self.download_count = Some(value);
         self
     }
 
-    /// Build the AnalyticsReport entity
+    /// Build the `AnalyticsReport` entity
     ///
-    /// Returns Err if any required field without a default is missing.
+    /// # Errors
+    ///
+    /// Returns `Err` if any required field without a default is missing.
     pub fn build(self) -> Result<AnalyticsReport, String> {
-        let report_name = self.report_name.ok_or_else(|| "report_name is required".to_string())?;
-        let report_type = self.report_type.ok_or_else(|| "report_type is required".to_string())?;
-        let format = self.format.ok_or_else(|| "format is required".to_string())?;
-        let generated_by = self.generated_by.ok_or_else(|| "generated_by is required".to_string())?;
+        let report_name = self
+            .report_name
+            .ok_or_else(|| "report_name is required".to_string())?;
+        let report_type = self
+            .report_type
+            .ok_or_else(|| "report_type is required".to_string())?;
+        let format = self
+            .format
+            .ok_or_else(|| "format is required".to_string())?;
+        let generated_by = self
+            .generated_by
+            .ok_or_else(|| "generated_by is required".to_string())?;
 
         Ok(AnalyticsReport {
             id: Uuid::new_v4(),
