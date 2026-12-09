@@ -527,16 +527,20 @@ fn token_response(
     }
     if state.browser_origin(headers).is_some() {
         if let Some(path) = state.cookie_path() {
+            let cookie = match refresh_cookie::try_refresh_cookie_header(
+                &tokens.refresh_token,
+                path,
+                // 30 days: the session row's own refresh lifetime.
+                remember_me.then_some(2_592_000_i64),
+            ) {
+                Ok(cookie) => cookie,
+                Err(err) => {
+                    tracing::error!(error = %err, "refresh cookie path cannot be carried in a header; check the auth mount's cookie path");
+                    return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+                }
+            };
             let mut response = (StatusCode::OK, Json(body)).into_response();
-            response.headers_mut().insert(
-                axum::http::header::SET_COOKIE,
-                refresh_cookie::refresh_cookie_header(
-                    &tokens.refresh_token,
-                    path,
-                    // 30 days: the session row's own refresh lifetime.
-                    remember_me.then_some(2_592_000_i64),
-                ),
-            );
+            response.headers_mut().insert(axum::http::header::SET_COOKIE, cookie);
             return response;
         }
     }
@@ -700,14 +704,19 @@ async fn refresh(
                     })),
                 )
                     .into_response();
-                response.headers_mut().insert(
-                    axum::http::header::SET_COOKIE,
-                    refresh_cookie::refresh_cookie_header(
-                        &result.refresh_token,
-                        path,
-                        remembered.then_some(2_592_000_i64),
-                    ),
-                );
+                match refresh_cookie::try_refresh_cookie_header(
+                    &result.refresh_token,
+                    path,
+                    remembered.then_some(2_592_000_i64),
+                ) {
+                    Ok(cookie) => {
+                        response.headers_mut().insert(axum::http::header::SET_COOKIE, cookie);
+                    }
+                    Err(err) => {
+                        tracing::error!(error = %err, "refresh cookie path cannot be carried in a header; check the auth mount's cookie path");
+                        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+                    }
+                }
                 return response;
             }
             (
@@ -750,10 +759,13 @@ async fn logout(
         None => accepted("Logged out"),
     };
     if let Some(path) = state.cookie_path() {
-        response.headers_mut().insert(
-            axum::http::header::SET_COOKIE,
-            refresh_cookie::clear_refresh_cookie_header(path),
-        );
+        match refresh_cookie::try_clear_refresh_cookie_header(path) {
+            Ok(cookie) => {
+                response.headers_mut().insert(axum::http::header::SET_COOKIE, cookie);
+            }
+            // The sessions are already revoked; only the stale cookie stays behind.
+            Err(err) => tracing::error!(error = %err, "refresh cookie path cannot be carried in a header; the cookie was not cleared"),
+        }
     }
     response
 }

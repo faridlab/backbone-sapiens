@@ -180,7 +180,10 @@ async fn emit_on_write_tx_or_own(
 /// silently dropped.
 async fn mirror_on_bus(bus: Option<&Arc<EventBus>>, event: UserDomainEvent) {
     if let Some(bus) = bus {
-        let _ = bus.publish(event).await;
+        if let Err(e) = bus.publish(event).await {
+            // Fire-and-forget: the outbox row is the durable copy; a lost in-process event is logged.
+            log::warn!("user lifecycle in-process publish failed: {e}");
+        }
     }
 }
 

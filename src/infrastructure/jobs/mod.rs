@@ -343,7 +343,10 @@ impl JobSchedulerHandle {
     pub async fn stop(&mut self) {
         *self.running.write().await = false;
         if let Some(handle) = self.handle.take() {
-            let _ = handle.await;
+            if let Err(err) = handle.await {
+                // Stopping still succeeds; a scheduler task that panicked or was cancelled is logged.
+                tracing::warn!(error = %err, "job scheduler task ended abnormally");
+            }
         }
     }
 

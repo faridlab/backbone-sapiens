@@ -119,6 +119,8 @@ impl DeviceTrustKeyService {
         .bind(scope)
         .fetch_optional(&self.pool)
         .await
+        // Fail closed: a lookup that errors trusts no device, but the outage is logged.
+        .inspect_err(|err| tracing::warn!(error = %err, "device trust key lookup failed"))
         .ok()
         .flatten();
 

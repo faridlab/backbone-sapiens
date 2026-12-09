@@ -148,10 +148,14 @@ impl AuthThrottleService {
     /// the hot path; failures are ignored (rows are small and window_start is
     /// indexed).
     pub async fn prune(&self) {
-        let _ = sqlx::query(
+        if let Err(err) = sqlx::query(
             "DELETE FROM sapiens.auth_throttle_buckets WHERE window_start < NOW() - INTERVAL '2 days'",
         )
         .execute(&self.pool)
-        .await;
+        .await
+        {
+            // Best-effort: the next call retries, and stale windows never count.
+            tracing::warn!(error = %err, "pruning old auth throttle windows failed");
+        }
     }
 }

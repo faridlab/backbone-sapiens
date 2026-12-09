@@ -87,6 +87,8 @@ impl SignupPolicyService {
         )
         .fetch_optional(&self.pool)
         .await
+        // Fail closed to `Off`, but log the outage so it is not read as a decision.
+        .inspect_err(|err| tracing::warn!(error = %err, "signup policy lookup failed; signup stays off"))
         .ok()
         .flatten();
 

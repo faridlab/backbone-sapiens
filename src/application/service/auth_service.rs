@@ -442,7 +442,10 @@ impl AuthService {
     /// semantics to the domain layer's `DefaultAuthenticationService::publish_event`.
     async fn publish_event(&self, event: UserDomainEvent) {
         if let Some(bus) = &self.domain_event_bus {
-            let _ = bus.publish(event).await;
+            if let Err(err) = bus.publish(event).await {
+                // Fire-and-forget: the auth action already happened; a lost event is logged, not fatal.
+                tracing::warn!(error = %err, "failed to publish a user domain event");
+            }
         }
     }
 
@@ -472,7 +475,8 @@ impl AuthService {
                 // Unknown identity: burn the same argon2 verification cost a
                 // real lookup would spend, so the refusal is timing-identical
                 // to a wrong-password refusal for a real account.
-                let _ = crypto::verify_password(password, dummy_password_hash());
+                // The result is deliberately unused; black_box keeps the work from being optimised away.
+                let _timing_only = std::hint::black_box(crypto::verify_password(password, dummy_password_hash()));
                 return Err(AuthError::InvalidCredentials);
             }
         };
@@ -793,7 +797,8 @@ impl AuthService {
         {
             // Existing identity: equalize the cost of the reply, then answer
             // exactly as a successful registration would.
-            let _ = crypto::hash_password(&input.password);
+            // The result is deliberately unused; black_box keeps the work from being optimised away.
+            let _timing_only = std::hint::black_box(crypto::hash_password(&input.password));
             return Ok(PublicFormAccepted);
         }
 
@@ -912,7 +917,14 @@ impl AuthService {
     /// Uses constant-time processing to prevent timing attacks on email enumeration.
     pub async fn resend_verification(&self, email: &str) -> Result<(), AuthError> {
         // Find user — if not found, still perform constant-time work below
-        let user_opt = self.user_repo.find_by_email_for_auth(email).await.ok().flatten();
+        // A failed lookup answers like an unknown address (never an enumeration oracle), but is logged.
+        let user_opt = self
+            .user_repo
+            .find_by_email_for_auth(email)
+            .await
+            .inspect_err(|err| tracing::warn!(error = %err, "user lookup by email failed"))
+            .ok()
+            .flatten();
 
         // Always perform the same cryptographic operations to prevent timing attacks
         let otp = crypto::generate_otp();
@@ -1139,6 +1151,7 @@ impl AuthService {
             .session_repo
             .find_active_by_token_hash(&hash)
             .await
+            .inspect_err(|err| tracing::warn!(error = %err, "refresh session lookup failed"))
             .ok()??;
         (session.user_id == user_id).then_some(session.id)
     }
@@ -1159,11 +1172,13 @@ impl AuthService {
             .session_repo
             .find_active_by_token_hash(&hash)
             .await
+            .inspect_err(|err| tracing::warn!(error = %err, "refresh session lookup failed"))
             .ok()??;
         let user = self
             .user_repo
             .find_by_id(&session.user_id.to_string())
             .await
+            .inspect_err(|err| tracing::warn!(error = %err, "refresh token owner lookup failed"))
             .ok()
             .flatten()?;
         Some(RefreshTokenOwner {
@@ -1185,7 +1200,14 @@ impl AuthService {
         let metadata = now_metadata();
 
         // Find user — if not found, still performed constant-time work above
-        let user_opt = self.user_repo.find_by_email_for_auth(email).await.ok().flatten();
+        // A failed lookup answers like an unknown address (never an enumeration oracle), but is logged.
+        let user_opt = self
+            .user_repo
+            .find_by_email_for_auth(email)
+            .await
+            .inspect_err(|err| tracing::warn!(error = %err, "user lookup by email failed"))
+            .ok()
+            .flatten();
 
         let Some(user) = user_opt else {
             // User doesn't exist — silently return (don't reveal)
