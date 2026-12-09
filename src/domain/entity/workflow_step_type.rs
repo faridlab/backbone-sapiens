@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "workflow_step_type", rename_all = "snake_case")]
 pub enum WorkflowStepType {
+    #[default]
     Validation,
     DatabaseOperation,
     ExternalService,
@@ -53,13 +52,7 @@ impl FromStr for WorkflowStepType {
             "audit_log" => Ok(Self::AuditLog),
             "user_interaction" => Ok(Self::UserInteraction),
             "background_job" => Ok(Self::BackgroundJob),
-            _ => Err(format!("Unknown WorkflowStepType variant: {}", s)),
+            _ => Err(format!("Unknown WorkflowStepType variant: {s}")),
         }
-    }
-}
-
-impl Default for WorkflowStepType {
-    fn default() -> Self {
-        Self::Validation
     }
 }

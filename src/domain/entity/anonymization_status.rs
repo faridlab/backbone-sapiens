@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "anonymization_status", rename_all = "snake_case")]
 pub enum AnonymizationStatus {
+    #[default]
     Pending,
     Processing,
     Completed,
@@ -35,13 +34,7 @@ impl FromStr for AnonymizationStatus {
             "processing" => Ok(Self::Processing),
             "completed" => Ok(Self::Completed),
             "failed" => Ok(Self::Failed),
-            _ => Err(format!("Unknown AnonymizationStatus variant: {}", s)),
+            _ => Err(format!("Unknown AnonymizationStatus variant: {s}")),
         }
-    }
-}
-
-impl Default for AnonymizationStatus {
-    fn default() -> Self {
-        Self::Pending
     }
 }

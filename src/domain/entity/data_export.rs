@@ -1,23 +1,31 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
 use uuid::Uuid;
 
-use super::DataExportStatus;
-use super::DataExportFormat;
 use super::AuditMetadata;
+use super::DataExportFormat;
+use super::DataExportStatus;
 
-use crate::domain::state_machine::{DataExportStateMachine, DataExportState, StateMachineError};
+use crate::domain::state_machine::{DataExportState, DataExportStateMachine, StateMachineError};
 
-/// Strongly-typed ID for DataExport
+/// Strongly-typed ID for `DataExport`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct DataExportId(pub Uuid);
 
 impl DataExportId {
-    pub fn new(id: Uuid) -> Self { Self(id) }
-    pub fn generate() -> Self { Self(Uuid::new_v4()) }
-    pub fn into_inner(self) -> Uuid { self.0 }
+    #[must_use]
+    pub fn new(id: Uuid) -> Self {
+        Self(id)
+    }
+    #[must_use]
+    pub fn generate() -> Self {
+        Self(Uuid::new_v4())
+    }
+    #[must_use]
+    pub fn into_inner(self) -> Uuid {
+        self.0
+    }
 }
 
 impl std::fmt::Display for DataExportId {
@@ -34,23 +42,31 @@ impl std::str::FromStr for DataExportId {
 }
 
 impl From<Uuid> for DataExportId {
-    fn from(id: Uuid) -> Self { Self(id) }
+    fn from(id: Uuid) -> Self {
+        Self(id)
+    }
 }
 
 impl From<DataExportId> for Uuid {
-    fn from(id: DataExportId) -> Self { id.0 }
+    fn from(id: DataExportId) -> Self {
+        id.0
+    }
 }
 
 impl AsRef<Uuid> for DataExportId {
-    fn as_ref(&self) -> &Uuid { &self.0 }
+    fn as_ref(&self) -> &Uuid {
+        &self.0
+    }
 }
 
 impl std::ops::Deref for DataExportId {
     type Target = Uuid;
-    fn deref(&self) -> &Self::Target { &self.0 }
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DataExport {
     pub id: Uuid,
     pub user_id: Uuid,
@@ -65,18 +81,26 @@ pub struct DataExport {
     pub format: DataExportFormat,
     pub justification: Option<String>,
     #[serde(default)]
-    #[sqlx(json)]
     pub metadata: AuditMetadata,
 }
 
 impl DataExport {
-    /// Create a builder for DataExport
+    /// Create a builder for `DataExport`
+    #[must_use]
     pub fn builder() -> DataExportBuilder {
         <DataExportBuilder as Default>::default()
     }
 
-    /// Create a new DataExport with required fields
-    pub fn new(user_id: Uuid, requested_by: Uuid, requested_at: DateTime<Utc>, status: DataExportStatus, expires_at: DateTime<Utc>, format: DataExportFormat) -> Self {
+    /// Create a new `DataExport` with required fields
+    #[must_use]
+    pub fn new(
+        user_id: Uuid,
+        requested_by: Uuid,
+        requested_at: DateTime<Utc>,
+        status: DataExportStatus,
+        expires_at: DateTime<Utc>,
+        format: DataExportFormat,
+    ) -> Self {
         Self {
             id: Uuid::new_v4(),
             user_id,
@@ -95,90 +119,105 @@ impl DataExport {
     }
 
     /// Get the entity's unique identifier
+    #[must_use]
     pub fn id(&self) -> &Uuid {
         &self.id
     }
 
     /// Get a strongly-typed ID for this entity
+    #[must_use]
     pub fn typed_id(&self) -> DataExportId {
         DataExportId(self.id)
     }
 
     /// Get when this entity was created
+    #[must_use]
     pub fn created_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.created_at.as_ref()
     }
 
     /// Get when this entity was last updated
+    #[must_use]
     pub fn updated_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.updated_at.as_ref()
     }
 
     /// Check if this entity is soft deleted
+    #[must_use]
     pub fn is_deleted(&self) -> bool {
         self.metadata.deleted_at.is_some()
     }
 
     /// Check if this entity is active (not deleted)
+    #[must_use]
     pub fn is_active(&self) -> bool {
         self.metadata.deleted_at.is_none()
     }
 
     /// Get when this entity was deleted
+    #[must_use]
     pub fn deleted_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.deleted_at.as_ref()
     }
 
     /// Get who created this entity
+    #[must_use]
     pub fn created_by(&self) -> Option<&Uuid> {
         self.metadata.created_by.as_ref()
     }
 
     /// Get who last updated this entity
+    #[must_use]
     pub fn updated_by(&self) -> Option<&Uuid> {
         self.metadata.updated_by.as_ref()
     }
 
     /// Get who deleted this entity
+    #[must_use]
     pub fn deleted_by(&self) -> Option<&Uuid> {
         self.metadata.deleted_by.as_ref()
     }
 
     /// Get the current status
+    #[must_use]
     pub fn status(&self) -> &DataExportStatus {
         &self.status
     }
-
 
     // ==========================================================
     // Fluent Setters (with_* for optional fields)
     // ==========================================================
 
-    /// Set the file_path field (chainable)
+    /// Set the `file_path` field (chainable)
+    #[must_use]
     pub fn with_file_path(mut self, value: String) -> Self {
         self.file_path = Some(value);
         self
     }
 
-    /// Set the file_url field (chainable)
+    /// Set the `file_url` field (chainable)
+    #[must_use]
     pub fn with_file_url(mut self, value: String) -> Self {
         self.file_url = Some(value);
         self
     }
 
-    /// Set the completed_at field (chainable)
+    /// Set the `completed_at` field (chainable)
+    #[must_use]
     pub fn with_completed_at(mut self, value: DateTime<Utc>) -> Self {
         self.completed_at = Some(value);
         self
     }
 
-    /// Set the record_count field (chainable)
+    /// Set the `record_count` field (chainable)
+    #[must_use]
     pub fn with_record_count(mut self, value: i32) -> Self {
         self.record_count = Some(value);
         self
     }
 
-    /// Set the justification field (chainable)
+    /// Set the `justification` field (chainable)
+    #[must_use]
     pub fn with_justification(mut self, value: String) -> Self {
         self.justification = Some(value);
         self
@@ -188,7 +227,9 @@ impl DataExport {
     // State Machine
     // ==========================================================
 
-    /// Transition to a new state via the status state machine.
+    /// Transition to a new state via the `status` state machine.
+    ///
+    /// # Errors
     ///
     /// Returns `Err` if the transition is not permitted from the current state.
     /// Use this method instead of assigning `self.status` directly.
@@ -196,8 +237,10 @@ impl DataExport {
         let current = self.status.to_string().parse::<DataExportState>()?;
         let mut sm = DataExportStateMachine::from_state(current);
         sm.transition_to_state(new_state)?;
-        self.status = new_state.to_string().parse::<DataExportStatus>()
-            .map_err(|e| StateMachineError::InvalidState(e.to_string()))?;
+        self.status = new_state
+            .to_string()
+            .parse::<DataExportStatus>()
+            .map_err(StateMachineError::InvalidState)?;
         Ok(())
     }
 
@@ -210,40 +253,59 @@ impl DataExport {
         for (key, value) in fields {
             match key.as_str() {
                 "user_id" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.user_id = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.user_id = v;
+                    }
                 }
                 "requested_by" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.requested_by = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.requested_by = v;
+                    }
                 }
                 "requested_at" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.requested_at = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.requested_at = v;
+                    }
                 }
                 "file_path" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.file_path = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.file_path = v;
+                    }
                 }
                 "file_url" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.file_url = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.file_url = v;
+                    }
                 }
                 "expires_at" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.expires_at = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.expires_at = v;
+                    }
                 }
                 "completed_at" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.completed_at = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.completed_at = v;
+                    }
                 }
                 "record_count" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.record_count = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.record_count = v;
+                    }
                 }
                 "format" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.format = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.format = v;
+                    }
                 }
                 "justification" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.justification = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.justification = v;
+                    }
                 }
                 _ => {} // ignore unknown fields
             }
         }
     }
-
 }
 
 impl super::Entity for DataExport {
@@ -274,8 +336,8 @@ impl backbone_core::PersistentEntity for DataExport {
         self.id.to_string()
     }
     fn set_entity_id(&mut self, id: String) {
-        if let Ok(uuid) = uuid::Uuid::parse_str(&id) {
-            self.id = uuid;
+        if let Ok(key) = uuid::Uuid::parse_str(&id) {
+            self.id = key;
         }
     }
     fn created_at(&self) -> Option<chrono::DateTime<chrono::Utc>> {
@@ -315,21 +377,23 @@ impl backbone_orm::EntityRepoMeta for DataExport {
     }
     fn relation_secret_fields(relation: &str) -> &'static [&'static str] {
         match relation {
-            "user" => &["passwordHash"],
-            "requester" => &["passwordHash"],
-            "requestedByUser" => &["passwordHash"],
+            "user" | "requester" | "requestedByUser" => &["passwordHash"],
             _ => &[],
         }
     }
     fn relations() -> &'static [(&'static str, &'static str, &'static str)] {
-        &[("user", "users", "userId"), ("requester", "users", "requestedBy"), ("requestedByUser", "users", "requestedBy")]
+        &[
+            ("user", "users", "userId"),
+            ("requester", "users", "requestedBy"),
+            ("requestedByUser", "users", "requestedBy"),
+        ]
     }
 }
 
-/// Builder for DataExport entity
+/// Builder for the `DataExport` entity
 ///
-/// Provides a fluent API for constructing DataExport instances.
-/// System fields (id, metadata, timestamps) are auto-initialized.
+/// Provides a fluent API for constructing `DataExport` instances.
+/// System fields (`id`, `metadata`, timestamps) are auto-initialized.
 #[derive(Debug, Clone, Default)]
 pub struct DataExportBuilder {
     user_id: Option<Uuid>,
@@ -346,85 +410,106 @@ pub struct DataExportBuilder {
 }
 
 impl DataExportBuilder {
-    /// Set the user_id field (required)
+    /// Set the `user_id` field (required)
+    #[must_use]
     pub fn user_id(mut self, value: Uuid) -> Self {
         self.user_id = Some(value);
         self
     }
 
-    /// Set the requested_by field (required)
+    /// Set the `requested_by` field (required)
+    #[must_use]
     pub fn requested_by(mut self, value: Uuid) -> Self {
         self.requested_by = Some(value);
         self
     }
 
-    /// Set the requested_at field (default: `Utc::now()`)
+    /// Set the `requested_at` field (default: the time `build_at` is given)
+    #[must_use]
     pub fn requested_at(mut self, value: DateTime<Utc>) -> Self {
         self.requested_at = Some(value);
         self
     }
 
-    /// Set the status field (default: `DataExportStatus::default()`)
+    /// Set the `status` field (default: `DataExportStatus::default()`)
+    #[must_use]
     pub fn status(mut self, value: DataExportStatus) -> Self {
         self.status = Some(value);
         self
     }
 
-    /// Set the file_path field (optional)
+    /// Set the `file_path` field (optional)
+    #[must_use]
     pub fn file_path(mut self, value: String) -> Self {
         self.file_path = Some(value);
         self
     }
 
-    /// Set the file_url field (optional)
+    /// Set the `file_url` field (optional)
+    #[must_use]
     pub fn file_url(mut self, value: String) -> Self {
         self.file_url = Some(value);
         self
     }
 
-    /// Set the expires_at field (required)
+    /// Set the `expires_at` field (required)
+    #[must_use]
     pub fn expires_at(mut self, value: DateTime<Utc>) -> Self {
         self.expires_at = Some(value);
         self
     }
 
-    /// Set the completed_at field (optional)
+    /// Set the `completed_at` field (optional)
+    #[must_use]
     pub fn completed_at(mut self, value: DateTime<Utc>) -> Self {
         self.completed_at = Some(value);
         self
     }
 
-    /// Set the record_count field (optional)
+    /// Set the `record_count` field (optional)
+    #[must_use]
     pub fn record_count(mut self, value: i32) -> Self {
         self.record_count = Some(value);
         self
     }
 
-    /// Set the format field (default: `DataExportFormat::default()`)
+    /// Set the `format` field (default: `DataExportFormat::default()`)
+    #[must_use]
     pub fn format(mut self, value: DataExportFormat) -> Self {
         self.format = Some(value);
         self
     }
 
-    /// Set the justification field (optional)
+    /// Set the `justification` field (optional)
+    #[must_use]
     pub fn justification(mut self, value: String) -> Self {
         self.justification = Some(value);
         self
     }
 
-    /// Build the DataExport entity
+    /// Build the `DataExport` entity
     ///
-    /// Returns Err if any required field without a default is missing.
-    pub fn build(self) -> Result<DataExport, String> {
-        let user_id = self.user_id.ok_or_else(|| "user_id is required".to_string())?;
-        let requested_by = self.requested_by.ok_or_else(|| "requested_by is required".to_string())?;
-        let expires_at = self.expires_at.ok_or_else(|| "expires_at is required".to_string())?;
+    /// `now` fills the time defaults no setter gave.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if any required field without a default is missing.
+    pub fn build_at(self, now: DateTime<Utc>) -> Result<DataExport, String> {
+        let user_id = self
+            .user_id
+            .ok_or_else(|| "user_id is required".to_string())?;
+        let requested_by = self
+            .requested_by
+            .ok_or_else(|| "requested_by is required".to_string())?;
+        let expires_at = self
+            .expires_at
+            .ok_or_else(|| "expires_at is required".to_string())?;
 
         Ok(DataExport {
             id: Uuid::new_v4(),
             user_id,
             requested_by,
-            requested_at: self.requested_at.unwrap_or(Utc::now()),
+            requested_at: self.requested_at.unwrap_or(now),
             status: self.status.unwrap_or_default(),
             file_path: self.file_path,
             file_url: self.file_url,

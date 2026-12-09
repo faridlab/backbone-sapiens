@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "analytics_event_type", rename_all = "snake_case")]
 pub enum AnalyticsEventType {
+    #[default]
     UserLogin,
     UserLogout,
     UserRegistration,
@@ -62,13 +61,7 @@ impl FromStr for AnalyticsEventType {
             "feature_usage" => Ok(Self::FeatureUsage),
             "security_event" => Ok(Self::SecurityEvent),
             "system_event" => Ok(Self::SystemEvent),
-            _ => Err(format!("Unknown AnalyticsEventType variant: {}", s)),
+            _ => Err(format!("Unknown AnalyticsEventType variant: {s}")),
         }
-    }
-}
-
-impl Default for AnalyticsEventType {
-    fn default() -> Self {
-        Self::UserLogin
     }
 }

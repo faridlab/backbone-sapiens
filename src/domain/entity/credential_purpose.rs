@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "credential_purpose", rename_all = "snake_case")]
 pub enum CredentialPurpose {
+    #[default]
     WebhookVerify,
     ApiRead,
     ApiWrite,
@@ -35,13 +34,7 @@ impl FromStr for CredentialPurpose {
             "api_read" => Ok(Self::ApiRead),
             "api_write" => Ok(Self::ApiWrite),
             "oauth_token" => Ok(Self::OauthToken),
-            _ => Err(format!("Unknown CredentialPurpose variant: {}", s)),
+            _ => Err(format!("Unknown CredentialPurpose variant: {s}")),
         }
-    }
-}
-
-impl Default for CredentialPurpose {
-    fn default() -> Self {
-        Self::WebhookVerify
     }
 }

@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "mfa_device_status", rename_all = "snake_case")]
 pub enum MFADeviceStatus {
+    #[default]
     Active,
     Inactive,
     Locked,
@@ -44,13 +43,7 @@ impl FromStr for MFADeviceStatus {
             "compromised" => Ok(Self::Compromised),
             "expired" => Ok(Self::Expired),
             "revoked" => Ok(Self::Revoked),
-            _ => Err(format!("Unknown MFADeviceStatus variant: {}", s)),
+            _ => Err(format!("Unknown MFADeviceStatus variant: {s}")),
         }
-    }
-}
-
-impl Default for MFADeviceStatus {
-    fn default() -> Self {
-        Self::Active
     }
 }

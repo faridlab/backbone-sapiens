@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "saml_provider_status", rename_all = "snake_case")]
 pub enum SAMLProviderStatus {
+    #[default]
     Draft,
     Active,
     Inactive,
@@ -32,13 +31,7 @@ impl FromStr for SAMLProviderStatus {
             "draft" => Ok(Self::Draft),
             "active" => Ok(Self::Active),
             "inactive" => Ok(Self::Inactive),
-            _ => Err(format!("Unknown SAMLProviderStatus variant: {}", s)),
+            _ => Err(format!("Unknown SAMLProviderStatus variant: {s}")),
         }
-    }
-}
-
-impl Default for SAMLProviderStatus {
-    fn default() -> Self {
-        Self::Draft
     }
 }

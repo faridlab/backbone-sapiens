@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "analytics_report_type", rename_all = "snake_case")]
 pub enum AnalyticsReportType {
+    #[default]
     UserActivity,
     LoginTrends,
     FeatureUsage,
@@ -44,13 +43,7 @@ impl FromStr for AnalyticsReportType {
             "performance_metrics" => Ok(Self::PerformanceMetrics),
             "compliance_audit" => Ok(Self::ComplianceAudit),
             "custom" => Ok(Self::Custom),
-            _ => Err(format!("Unknown AnalyticsReportType variant: {}", s)),
+            _ => Err(format!("Unknown AnalyticsReportType variant: {s}")),
         }
-    }
-}
-
-impl Default for AnalyticsReportType {
-    fn default() -> Self {
-        Self::UserActivity
     }
 }

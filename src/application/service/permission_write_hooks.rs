@@ -7,24 +7,35 @@
 //! and its lifecycle hooks have run, the `after_*` triggers in file order and then the declared events,
 //! all before the commit. A failure of any of them rolls the write back, so a committed write always has
 //! its events and the effects of its triggers. Delivery to subscribers is the outbox relay's, at least once.
-#[allow(unused_imports)]
-use backbone_core::write_hooks::{payload_from_row, Change, DeclaredEvent, NotificationRequested, WriteCtx, WriteHooks};
-#[allow(unused_imports)]
+#[allow(
+    unused_imports,
+    reason = "a hook uses only the items its triggers and events need"
+)]
+use backbone_core::write_hooks::{
+    payload_from_row, Change, DeclaredEvent, NotificationRequested, WriteCtx, WriteHooks,
+};
+#[allow(unused_imports, reason = "only some hooks name these items")]
 use backbone_core::{PersistentEntity, ServiceError, ServiceResult};
 
-use crate::domain::entity::Permission;
-#[allow(unused_imports)]
-use crate::domain::event::declared;
 use crate::application::triggers::PermissionTriggers;
+use crate::domain::entity::Permission;
+#[allow(
+    unused_imports,
+    reason = "only a model that declares events names this module"
+)]
+use crate::domain::event::declared;
 
 /// What a condition that reads the writer or the time of the write evaluates against.
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "a condition reads only the fields of the context it names"
+)]
 struct EvalCtx {
     actor: Option<String>,
     at: chrono::DateTime<chrono::Utc>,
 }
 
-/// Runs the triggers of Permission and stages its declared events. `triggers` is the hand-written half (`PermissionTriggersImpl`).
+/// Runs the triggers of `Permission` and stages its declared events. `triggers` is the hand-written half (`PermissionTriggersImpl`).
 pub struct PermissionWriteHooks {
     triggers: std::sync::Arc<dyn PermissionTriggers>,
 }
@@ -42,24 +53,53 @@ impl WriteHooks<Permission> for PermissionWriteHooks {
         Some("public")
     }
 
-    #[allow(unused_variables, unused_assignments)]
-    async fn before(&self, write: &WriteCtx, change: &mut Change<'_, Permission>) -> ServiceResult<()> {
+    #[allow(
+        unused_variables,
+        unused_assignments,
+        reason = "a hook binds the write and the change even when no trigger reads them"
+    )]
+    async fn before(
+        &self,
+        write: &WriteCtx,
+        change: &mut Change<'_, Permission>,
+    ) -> ServiceResult<()> {
         use backbone_core::row_rule as r;
         backbone_core::write_hooks::in_trigger(async {
-            let old_json = change.before().and_then(|b| serde_json::to_value(b).ok());
+            let old_json = change
+                .before()
+                .map(serde_json::to_value)
+                .transpose()
+                .map_err(|e| {
+                    ServiceError::Internal(format!("a row could not be read for its triggers: {e}"))
+                })?;
             let old_row = old_json.as_ref().unwrap_or(&serde_json::Value::Null);
-            let ctx = EvalCtx { actor: write.actor.clone(), at: chrono::Utc::now() };
+            let ctx = EvalCtx {
+                actor: write.actor.clone(),
+                at: chrono::Utc::now(),
+            };
             let aggregate_id = change.subject().entity_id();
-            let company = write.company_of(&serde_json::to_value(change.subject()).unwrap_or(serde_json::Value::Null));
-            let _ = (&ctx, &old_row, &aggregate_id, company);
+            let subject_row = serde_json::to_value(change.subject()).map_err(|e| {
+                ServiceError::Internal(format!("a row could not be read for its triggers: {e}"))
+            })?;
+            let company = write.company_of(&subject_row);
             {
-                let row = &serde_json::to_value(change.subject()).unwrap_or(serde_json::Value::Null);
+                let row = &serde_json::to_value(change.subject()).map_err(|e| {
+                    ServiceError::Internal(format!("a row could not be read for its triggers: {e}"))
+                })?;
                 // `before_create`: before_create (permission.hook.yaml:79)
-                if matches!(change, Change::Created { .. }) && r::holds(&r::is_null(r::field(row, "resource"))) {
+                if matches!(change, Change::Created { .. })
+                    && r::holds(&r::is_null(r::field(row, "resource")))
+                {
                     if let Some(entity) = change.after_mut() {
-                        self.triggers.before_create__derive_resource_and_action(write, entity).await?;
+                        self.triggers
+                            .before_create__derive_resource_and_action(write, entity)
+                            .await?;
                     }
-                    let row = &serde_json::to_value(change.subject()).unwrap_or(serde_json::Value::Null);
+                    let row = &serde_json::to_value(change.subject()).map_err(|e| {
+                        ServiceError::Internal(format!(
+                            "a row could not be read for its triggers: {e}"
+                        ))
+                    })?;
                 }
             }
             Ok(())
@@ -67,18 +107,24 @@ impl WriteHooks<Permission> for PermissionWriteHooks {
         .await
     }
 
-    #[allow(unused_variables, unused_assignments)]
+    #[allow(
+        unused_variables,
+        unused_assignments,
+        reason = "a hook binds the write and the change even when no trigger reads them"
+    )]
     async fn after(&self, write: &WriteCtx, change: &Change<'_, Permission>) -> ServiceResult<()> {
         use backbone_core::row_rule as r;
         let subject = change.subject();
-        let row = serde_json::to_value(subject)
-            .map_err(|e| ServiceError::Internal(format!("a row could not be read for its events: {e}")))?;
+        let row = serde_json::to_value(subject).map_err(|e| {
+            ServiceError::Internal(format!("a row could not be read for its events: {e}"))
+        })?;
         let row = &row;
-        let ctx = EvalCtx { actor: write.actor.clone(), at: chrono::Utc::now() };
+        let ctx = EvalCtx {
+            actor: write.actor.clone(),
+            at: chrono::Utc::now(),
+        };
         let aggregate_id = subject.entity_id();
         let company = write.company_of(row);
-        let _ = (&aggregate_id, company);
-        let _ = &ctx;
 
         backbone_core::write_hooks::in_trigger(async {
             // `after_create`: after_create (permission.hook.yaml:87)

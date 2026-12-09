@@ -20,12 +20,14 @@ unsafe_code = "forbid"
 # feature stages outbox rows on that transaction so they commit or roll back
 # with the write that raised them (ADR-0032). backbone-core >= 3.19 also runs
 # the compiled `triggers:` of ADR-0034 as WriteHooks inside that transaction.
-backbone-core = { version = "3.19.0", features = ["postgres"] }
-backbone-orm = { version = "3.19.0" }
+# backbone-core >= 3.21 has RepositoryError::Unavailable, which the generated
+# handlers answer with 503.
+backbone-core = { version = "3.21.0", features = ["postgres"] }
+backbone-orm = { version = "3.21.0" }
 backbone-auth = { version = "3.0.0" }
 backbone-messaging = { version = "3.0.0" }
 backbone-email = { version = "3.0.0" }
-backbone-outbox = { version = "3.19.0", features = ["write-tx"] }
+backbone-outbox = { version = "3.21.0", features = ["write-tx"] }
 
 # Core dependencies
 tokio = { version = "1.0", features = ["full"] }

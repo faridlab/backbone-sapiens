@@ -7,24 +7,35 @@
 //! and its lifecycle hooks have run, the `after_*` triggers in file order and then the declared events,
 //! all before the commit. A failure of any of them rolls the write back, so a committed write always has
 //! its events and the effects of its triggers. Delivery to subscribers is the outbox relay's, at least once.
-#[allow(unused_imports)]
-use backbone_core::write_hooks::{payload_from_row, Change, DeclaredEvent, NotificationRequested, WriteCtx, WriteHooks};
-#[allow(unused_imports)]
+#[allow(
+    unused_imports,
+    reason = "a hook uses only the items its triggers and events need"
+)]
+use backbone_core::write_hooks::{
+    payload_from_row, Change, DeclaredEvent, NotificationRequested, WriteCtx, WriteHooks,
+};
+#[allow(unused_imports, reason = "only some hooks name these items")]
 use backbone_core::{PersistentEntity, ServiceError, ServiceResult};
 
-use crate::domain::entity::BackupCode;
-#[allow(unused_imports)]
-use crate::domain::event::declared;
 use crate::application::triggers::BackupCodeTriggers;
+use crate::domain::entity::BackupCode;
+#[allow(
+    unused_imports,
+    reason = "only a model that declares events names this module"
+)]
+use crate::domain::event::declared;
 
 /// What a condition that reads the writer or the time of the write evaluates against.
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "a condition reads only the fields of the context it names"
+)]
 struct EvalCtx {
     actor: Option<String>,
     at: chrono::DateTime<chrono::Utc>,
 }
 
-/// Runs the triggers of BackupCode and stages its declared events. `triggers` is the hand-written half (`BackupCodeTriggersImpl`).
+/// Runs the triggers of `BackupCode` and stages its declared events. `triggers` is the hand-written half (`BackupCodeTriggersImpl`).
 pub struct BackupCodeWriteHooks {
     triggers: std::sync::Arc<dyn BackupCodeTriggers>,
 }
@@ -35,20 +46,26 @@ impl BackupCodeWriteHooks {
         Self { triggers }
     }
 
-    /// Run `after_create_batch` (backup_code.hook.yaml:117): called by the hand verb that is its moment, inside the verb's transaction,
+    /// Run `after_create_batch` (`backup_code.hook.yaml:117`): called by the hand verb that is its moment, inside the verb's transaction,
     /// with the row as it now stands.
-    #[allow(unused_variables, unused_assignments)]
-    pub async fn fire_after_create_batch(&self, write: &WriteCtx, subject: &BackupCode) -> ServiceResult<()> {
+    #[allow(
+        unused_variables,
+        unused_assignments,
+        reason = "a fire method binds the write and the subject even when its actions read neither"
+    )]
+    pub async fn fire_after_create_batch(
+        &self,
+        write: &WriteCtx,
+        subject: &BackupCode,
+    ) -> ServiceResult<()> {
         use backbone_core::row_rule as r;
         backbone_core::write_hooks::in_trigger(async {
             let row = serde_json::to_value(subject)
                 .map_err(|e| ServiceError::Internal(format!("a row could not be read for its triggers: {e}")))?;
             let row = &row;
             let ctx = EvalCtx { actor: write.actor.clone(), at: chrono::Utc::now() };
-            let _ = &ctx;
             let aggregate_id = subject.entity_id();
             let company = write.company_of(row);
-            let _ = (&aggregate_id, company);
             // `after_create_batch`: hand-fired (backup_code.hook.yaml:117)
             if true {
                 tracing::info!(target: "backbone::trigger", trigger = "BackupCode.after_create_batch", correlation_id = %write.correlation_id, log_event = "backup_codes.generated", user_id = %r::to_json(&r::field(row, "user_id")), batch_id = %r::to_json(&r::field(row, "batch_id")));
@@ -60,20 +77,26 @@ impl BackupCodeWriteHooks {
         .await
     }
 
-    /// Run `after_verify` (backup_code.hook.yaml:123): called by the hand verb that is its moment, inside the verb's transaction,
+    /// Run `after_verify` (`backup_code.hook.yaml:123`): called by the hand verb that is its moment, inside the verb's transaction,
     /// with the row as it now stands.
-    #[allow(unused_variables, unused_assignments)]
-    pub async fn fire_after_verify(&self, write: &WriteCtx, subject: &BackupCode) -> ServiceResult<()> {
+    #[allow(
+        unused_variables,
+        unused_assignments,
+        reason = "a fire method binds the write and the subject even when its actions read neither"
+    )]
+    pub async fn fire_after_verify(
+        &self,
+        write: &WriteCtx,
+        subject: &BackupCode,
+    ) -> ServiceResult<()> {
         use backbone_core::row_rule as r;
         backbone_core::write_hooks::in_trigger(async {
             let row = serde_json::to_value(subject)
                 .map_err(|e| ServiceError::Internal(format!("a row could not be read for its triggers: {e}")))?;
             let row = &row;
             let ctx = EvalCtx { actor: write.actor.clone(), at: chrono::Utc::now() };
-            let _ = &ctx;
             let aggregate_id = subject.entity_id();
             let company = write.company_of(row);
-            let _ = (&aggregate_id, company);
             // `after_verify`: hand-fired (backup_code.hook.yaml:123)
             if true {
                 self.triggers.after_verify__set_is_used(write, subject).await?;
@@ -91,20 +114,26 @@ impl BackupCodeWriteHooks {
         .await
     }
 
-    /// Run `after_regenerate` (backup_code.hook.yaml:135): called by the hand verb that is its moment, inside the verb's transaction,
+    /// Run `after_regenerate` (`backup_code.hook.yaml:135`): called by the hand verb that is its moment, inside the verb's transaction,
     /// with the row as it now stands.
-    #[allow(unused_variables, unused_assignments)]
-    pub async fn fire_after_regenerate(&self, write: &WriteCtx, subject: &BackupCode) -> ServiceResult<()> {
+    #[allow(
+        unused_variables,
+        unused_assignments,
+        reason = "a fire method binds the write and the subject even when its actions read neither"
+    )]
+    pub async fn fire_after_regenerate(
+        &self,
+        write: &WriteCtx,
+        subject: &BackupCode,
+    ) -> ServiceResult<()> {
         use backbone_core::row_rule as r;
         backbone_core::write_hooks::in_trigger(async {
             let row = serde_json::to_value(subject)
                 .map_err(|e| ServiceError::Internal(format!("a row could not be read for its triggers: {e}")))?;
             let row = &row;
             let ctx = EvalCtx { actor: write.actor.clone(), at: chrono::Utc::now() };
-            let _ = &ctx;
             let aggregate_id = subject.entity_id();
             let company = write.company_of(row);
-            let _ = (&aggregate_id, company);
             // `after_regenerate`: hand-fired (backup_code.hook.yaml:135)
             if true {
                 tracing::info!(target: "backbone::trigger", trigger = "BackupCode.after_regenerate", correlation_id = %write.correlation_id, log_event = "backup_codes.regenerated", user_id = %r::to_json(&r::field(row, "user_id")), new_batch_id = %r::to_json(&r::field(row, "batch_id")));
@@ -116,20 +145,26 @@ impl BackupCodeWriteHooks {
         .await
     }
 
-    /// Run `after_delete_batch` (backup_code.hook.yaml:145): called by the hand verb that is its moment, inside the verb's transaction,
+    /// Run `after_delete_batch` (`backup_code.hook.yaml:145`): called by the hand verb that is its moment, inside the verb's transaction,
     /// with the row as it now stands.
-    #[allow(unused_variables, unused_assignments)]
-    pub async fn fire_after_delete_batch(&self, write: &WriteCtx, subject: &BackupCode) -> ServiceResult<()> {
+    #[allow(
+        unused_variables,
+        unused_assignments,
+        reason = "a fire method binds the write and the subject even when its actions read neither"
+    )]
+    pub async fn fire_after_delete_batch(
+        &self,
+        write: &WriteCtx,
+        subject: &BackupCode,
+    ) -> ServiceResult<()> {
         use backbone_core::row_rule as r;
         backbone_core::write_hooks::in_trigger(async {
             let row = serde_json::to_value(subject)
                 .map_err(|e| ServiceError::Internal(format!("a row could not be read for its triggers: {e}")))?;
             let row = &row;
             let ctx = EvalCtx { actor: write.actor.clone(), at: chrono::Utc::now() };
-            let _ = &ctx;
             let aggregate_id = subject.entity_id();
             let company = write.company_of(row);
-            let _ = (&aggregate_id, company);
             // `after_delete_batch`: hand-fired (backup_code.hook.yaml:145)
             if true {
                 tracing::info!(target: "backbone::trigger", trigger = "BackupCode.after_delete_batch", correlation_id = %write.correlation_id, log_event = "backup_codes.deleted", user_id = %r::to_json(&r::field(row, "user_id")), batch_id = %r::to_json(&r::field(row, "batch_id")));
@@ -147,18 +182,28 @@ impl WriteHooks<BackupCode> for BackupCodeWriteHooks {
         Some("sapiens")
     }
 
-    #[allow(unused_variables, unused_assignments)]
-    async fn before(&self, write: &WriteCtx, change: &mut Change<'_, BackupCode>) -> ServiceResult<()> {
+    #[allow(
+        unused_variables,
+        unused_assignments,
+        reason = "a hook binds the write and the change even when no trigger reads them"
+    )]
+    async fn before(
+        &self,
+        write: &WriteCtx,
+        change: &mut Change<'_, BackupCode>,
+    ) -> ServiceResult<()> {
         use backbone_core::row_rule as r;
         backbone_core::write_hooks::in_trigger(async {
-            let old_json = change.before().and_then(|b| serde_json::to_value(b).ok());
+            let old_json = change.before().map(serde_json::to_value).transpose()
+                .map_err(|e| ServiceError::Internal(format!("a row could not be read for its triggers: {e}")))?;
             let old_row = old_json.as_ref().unwrap_or(&serde_json::Value::Null);
             let ctx = EvalCtx { actor: write.actor.clone(), at: chrono::Utc::now() };
             let aggregate_id = change.subject().entity_id();
-            let company = write.company_of(&serde_json::to_value(change.subject()).unwrap_or(serde_json::Value::Null));
-            let _ = (&ctx, &old_row, &aggregate_id, company);
+            let subject_row = serde_json::to_value(change.subject())
+                .map_err(|e| ServiceError::Internal(format!("a row could not be read for its triggers: {e}")))?;
+            let company = write.company_of(&subject_row);
             {
-                let row = &serde_json::to_value(change.subject()).unwrap_or(serde_json::Value::Null);
+                let row = &serde_json::to_value(change.subject()).map_err(|e| ServiceError::Internal(format!("a row could not be read for its triggers: {e}")))?;
                 // `before_delete`: before_delete (backup_code.hook.yaml:141)
                 if matches!(change, Change::Deleted { hard: false, .. }) {
                     tracing::info!(target: "backbone::trigger", trigger = "BackupCode.before_delete", correlation_id = %write.correlation_id, log_event = "backup_codes.deleting", user_id = %r::to_json(&r::field(row, "user_id")), batch_id = %r::to_json(&r::field(row, "batch_id")));
@@ -169,13 +214,21 @@ impl WriteHooks<BackupCode> for BackupCodeWriteHooks {
         .await
     }
 
-    #[allow(unused_variables, unused_assignments)]
+    #[allow(
+        unused_variables,
+        unused_assignments,
+        reason = "a hook binds the write and the change even when no trigger reads them"
+    )]
     async fn after(&self, write: &WriteCtx, change: &Change<'_, BackupCode>) -> ServiceResult<()> {
         let subject = change.subject();
-        let row = serde_json::to_value(subject)
-            .map_err(|e| ServiceError::Internal(format!("a row could not be read for its events: {e}")))?;
+        let row = serde_json::to_value(subject).map_err(|e| {
+            ServiceError::Internal(format!("a row could not be read for its events: {e}"))
+        })?;
         let row = &row;
-        let ctx = EvalCtx { actor: write.actor.clone(), at: chrono::Utc::now() };
+        let ctx = EvalCtx {
+            actor: write.actor.clone(),
+            at: chrono::Utc::now(),
+        };
         let aggregate_id = subject.entity_id();
         let company = write.company_of(row);
 

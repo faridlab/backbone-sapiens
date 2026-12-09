@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "organization_membership_status", rename_all = "snake_case")]
 pub enum OrganizationMembershipStatus {
+    #[default]
     Active,
     Inactive,
     Pending,
@@ -35,13 +34,7 @@ impl FromStr for OrganizationMembershipStatus {
             "inactive" => Ok(Self::Inactive),
             "pending" => Ok(Self::Pending),
             "suspended" => Ok(Self::Suspended),
-            _ => Err(format!("Unknown OrganizationMembershipStatus variant: {}", s)),
+            _ => Err(format!("Unknown OrganizationMembershipStatus variant: {s}")),
         }
-    }
-}
-
-impl Default for OrganizationMembershipStatus {
-    fn default() -> Self {
-        Self::Active
     }
 }

@@ -1,22 +1,32 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
 use uuid::Uuid;
 
-use super::LDAPDirectoryStatus;
 use super::AuditMetadata;
+use super::LDAPDirectoryStatus;
 
-use crate::domain::state_machine::{LDAPDirectoryStateMachine, LDAPDirectoryState, StateMachineError};
+use crate::domain::state_machine::{
+    LDAPDirectoryState, LDAPDirectoryStateMachine, StateMachineError,
+};
 
-/// Strongly-typed ID for LDAPDirectory
+/// Strongly-typed ID for `LDAPDirectory`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct LDAPDirectoryId(pub Uuid);
 
 impl LDAPDirectoryId {
-    pub fn new(id: Uuid) -> Self { Self(id) }
-    pub fn generate() -> Self { Self(Uuid::new_v4()) }
-    pub fn into_inner(self) -> Uuid { self.0 }
+    #[must_use]
+    pub fn new(id: Uuid) -> Self {
+        Self(id)
+    }
+    #[must_use]
+    pub fn generate() -> Self {
+        Self(Uuid::new_v4())
+    }
+    #[must_use]
+    pub fn into_inner(self) -> Uuid {
+        self.0
+    }
 }
 
 impl std::fmt::Display for LDAPDirectoryId {
@@ -33,23 +43,31 @@ impl std::str::FromStr for LDAPDirectoryId {
 }
 
 impl From<Uuid> for LDAPDirectoryId {
-    fn from(id: Uuid) -> Self { Self(id) }
+    fn from(id: Uuid) -> Self {
+        Self(id)
+    }
 }
 
 impl From<LDAPDirectoryId> for Uuid {
-    fn from(id: LDAPDirectoryId) -> Self { id.0 }
+    fn from(id: LDAPDirectoryId) -> Self {
+        id.0
+    }
 }
 
 impl AsRef<Uuid> for LDAPDirectoryId {
-    fn as_ref(&self) -> &Uuid { &self.0 }
+    fn as_ref(&self) -> &Uuid {
+        &self.0
+    }
 }
 
 impl std::ops::Deref for LDAPDirectoryId {
     type Target = Uuid;
-    fn deref(&self) -> &Self::Target { &self.0 }
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LDAPDirectory {
     pub id: Uuid,
     pub name: String,
@@ -69,18 +87,37 @@ pub struct LDAPDirectory {
     pub last_sync_result: Option<serde_json::Value>,
     pub(crate) status: LDAPDirectoryStatus,
     #[serde(default)]
-    #[sqlx(json)]
     pub metadata: AuditMetadata,
 }
 
 impl LDAPDirectory {
-    /// Create a builder for LDAPDirectory
+    /// Create a builder for `LDAPDirectory`
+    #[must_use]
     pub fn builder() -> LDAPDirectoryBuilder {
         <LDAPDirectoryBuilder as Default>::default()
     }
 
-    /// Create a new LDAPDirectory with required fields
-    pub fn new(name: String, display_name: String, host: String, port: i32, use_ssl: bool, use_tls: bool, bind_dn: String, bind_password: String, search_base: String, search_filter: String, attribute_mapping: serde_json::Value, sync_enabled: bool, status: LDAPDirectoryStatus) -> Self {
+    /// Create a new `LDAPDirectory` with required fields
+    #[must_use]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "one parameter per required column; use builder() for a wide entity"
+    )]
+    pub fn new(
+        name: String,
+        display_name: String,
+        host: String,
+        port: i32,
+        use_ssl: bool,
+        use_tls: bool,
+        bind_dn: String,
+        bind_password: String,
+        search_base: String,
+        search_filter: String,
+        attribute_mapping: serde_json::Value,
+        sync_enabled: bool,
+        status: LDAPDirectoryStatus,
+    ) -> Self {
         Self {
             id: Uuid::new_v4(),
             name,
@@ -104,78 +141,91 @@ impl LDAPDirectory {
     }
 
     /// Get the entity's unique identifier
+    #[must_use]
     pub fn id(&self) -> &Uuid {
         &self.id
     }
 
     /// Get a strongly-typed ID for this entity
+    #[must_use]
     pub fn typed_id(&self) -> LDAPDirectoryId {
         LDAPDirectoryId(self.id)
     }
 
     /// Get when this entity was created
+    #[must_use]
     pub fn created_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.created_at.as_ref()
     }
 
     /// Get when this entity was last updated
+    #[must_use]
     pub fn updated_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.updated_at.as_ref()
     }
 
     /// Check if this entity is soft deleted
+    #[must_use]
     pub fn is_deleted(&self) -> bool {
         self.metadata.deleted_at.is_some()
     }
 
     /// Check if this entity is active (not deleted)
+    #[must_use]
     pub fn is_active(&self) -> bool {
         self.metadata.deleted_at.is_none()
     }
 
     /// Get when this entity was deleted
+    #[must_use]
     pub fn deleted_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.deleted_at.as_ref()
     }
 
     /// Get who created this entity
+    #[must_use]
     pub fn created_by(&self) -> Option<&Uuid> {
         self.metadata.created_by.as_ref()
     }
 
     /// Get who last updated this entity
+    #[must_use]
     pub fn updated_by(&self) -> Option<&Uuid> {
         self.metadata.updated_by.as_ref()
     }
 
     /// Get who deleted this entity
+    #[must_use]
     pub fn deleted_by(&self) -> Option<&Uuid> {
         self.metadata.deleted_by.as_ref()
     }
 
     /// Get the current status
+    #[must_use]
     pub fn status(&self) -> &LDAPDirectoryStatus {
         &self.status
     }
-
 
     // ==========================================================
     // Fluent Setters (with_* for optional fields)
     // ==========================================================
 
-    /// Set the sync_interval_minutes field (chainable)
+    /// Set the `sync_interval_minutes` field (chainable)
+    #[must_use]
     pub fn with_sync_interval_minutes(mut self, value: i32) -> Self {
         self.sync_interval_minutes = Some(value);
         self
     }
 
-    /// Set the last_sync_at field (chainable)
+    /// Set the `last_sync_at` field (chainable)
+    #[must_use]
     pub fn with_last_sync_at(mut self, value: DateTime<Utc>) -> Self {
         self.last_sync_at = Some(value);
         self
     }
 
-    /// Set the last_sync_result field (chainable)
+    /// Set the `last_sync_result` field (chainable)
+    #[must_use]
     pub fn with_last_sync_result(mut self, value: serde_json::Value) -> Self {
         self.last_sync_result = Some(value);
         self
@@ -185,16 +235,23 @@ impl LDAPDirectory {
     // State Machine
     // ==========================================================
 
-    /// Transition to a new state via the status state machine.
+    /// Transition to a new state via the `status` state machine.
+    ///
+    /// # Errors
     ///
     /// Returns `Err` if the transition is not permitted from the current state.
     /// Use this method instead of assigning `self.status` directly.
-    pub fn transition_to(&mut self, new_state: LDAPDirectoryState) -> Result<(), StateMachineError> {
+    pub fn transition_to(
+        &mut self,
+        new_state: LDAPDirectoryState,
+    ) -> Result<(), StateMachineError> {
         let current = self.status.to_string().parse::<LDAPDirectoryState>()?;
         let mut sm = LDAPDirectoryStateMachine::from_state(current);
         sm.transition_to_state(new_state)?;
-        self.status = new_state.to_string().parse::<LDAPDirectoryStatus>()
-            .map_err(|e| StateMachineError::InvalidState(e.to_string()))?;
+        self.status = new_state
+            .to_string()
+            .parse::<LDAPDirectoryStatus>()
+            .map_err(StateMachineError::InvalidState)?;
         Ok(())
     }
 
@@ -207,55 +264,84 @@ impl LDAPDirectory {
         for (key, value) in fields {
             match key.as_str() {
                 "name" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.name = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.name = v;
+                    }
                 }
                 "display_name" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.display_name = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.display_name = v;
+                    }
                 }
                 "host" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.host = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.host = v;
+                    }
                 }
                 "port" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.port = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.port = v;
+                    }
                 }
                 "use_ssl" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.use_ssl = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.use_ssl = v;
+                    }
                 }
                 "use_tls" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.use_tls = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.use_tls = v;
+                    }
                 }
                 "bind_dn" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.bind_dn = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.bind_dn = v;
+                    }
                 }
                 "bind_password" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.bind_password = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.bind_password = v;
+                    }
                 }
                 "search_base" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.search_base = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.search_base = v;
+                    }
                 }
                 "search_filter" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.search_filter = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.search_filter = v;
+                    }
                 }
                 "attribute_mapping" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.attribute_mapping = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.attribute_mapping = v;
+                    }
                 }
                 "sync_enabled" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.sync_enabled = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.sync_enabled = v;
+                    }
                 }
                 "sync_interval_minutes" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.sync_interval_minutes = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.sync_interval_minutes = v;
+                    }
                 }
                 "last_sync_at" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.last_sync_at = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.last_sync_at = v;
+                    }
                 }
                 "last_sync_result" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.last_sync_result = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.last_sync_result = v;
+                    }
                 }
                 _ => {} // ignore unknown fields
             }
         }
     }
-
 }
 
 impl super::Entity for LDAPDirectory {
@@ -278,8 +364,8 @@ impl backbone_core::PersistentEntity for LDAPDirectory {
         self.id.to_string()
     }
     fn set_entity_id(&mut self, id: String) {
-        if let Ok(uuid) = uuid::Uuid::parse_str(&id) {
-            self.id = uuid;
+        if let Ok(key) = uuid::Uuid::parse_str(&id) {
+            self.id = key;
         }
     }
     fn created_at(&self) -> Option<chrono::DateTime<chrono::Utc>> {
@@ -311,17 +397,24 @@ impl backbone_orm::EntityRepoMeta for LDAPDirectory {
         m
     }
     fn search_fields() -> &'static [&'static str] {
-        &["name", "display_name", "host", "bind_dn", "search_base", "search_filter"]
+        &[
+            "name",
+            "display_name",
+            "host",
+            "bind_dn",
+            "search_base",
+            "search_filter",
+        ]
     }
     fn secret_fields() -> &'static [&'static str] {
         &["bindPassword"]
     }
 }
 
-/// Builder for LDAPDirectory entity
+/// Builder for the `LDAPDirectory` entity
 ///
-/// Provides a fluent API for constructing LDAPDirectory instances.
-/// System fields (id, metadata, timestamps) are auto-initialized.
+/// Provides a fluent API for constructing `LDAPDirectory` instances.
+/// System fields (`id`, `metadata`, timestamps) are auto-initialized.
 #[derive(Debug, Clone, Default)]
 pub struct LDAPDirectoryBuilder {
     name: Option<String>,
@@ -343,112 +436,138 @@ pub struct LDAPDirectoryBuilder {
 }
 
 impl LDAPDirectoryBuilder {
-    /// Set the name field (required)
+    /// Set the `name` field (required)
+    #[must_use]
     pub fn name(mut self, value: String) -> Self {
         self.name = Some(value);
         self
     }
 
-    /// Set the display_name field (required)
+    /// Set the `display_name` field (required)
+    #[must_use]
     pub fn display_name(mut self, value: String) -> Self {
         self.display_name = Some(value);
         self
     }
 
-    /// Set the host field (required)
+    /// Set the `host` field (required)
+    #[must_use]
     pub fn host(mut self, value: String) -> Self {
         self.host = Some(value);
         self
     }
 
-    /// Set the port field (default: `389`)
+    /// Set the `port` field (default: `389`)
+    #[must_use]
     pub fn port(mut self, value: i32) -> Self {
         self.port = Some(value);
         self
     }
 
-    /// Set the use_ssl field (default: `true`)
+    /// Set the `use_ssl` field (default: `true`)
+    #[must_use]
     pub fn use_ssl(mut self, value: bool) -> Self {
         self.use_ssl = Some(value);
         self
     }
 
-    /// Set the use_tls field (default: `false`)
+    /// Set the `use_tls` field (default: `false`)
+    #[must_use]
     pub fn use_tls(mut self, value: bool) -> Self {
         self.use_tls = Some(value);
         self
     }
 
-    /// Set the bind_dn field (required)
+    /// Set the `bind_dn` field (required)
+    #[must_use]
     pub fn bind_dn(mut self, value: String) -> Self {
         self.bind_dn = Some(value);
         self
     }
 
-    /// Set the bind_password field (required)
+    /// Set the `bind_password` field (required)
+    #[must_use]
     pub fn bind_password(mut self, value: String) -> Self {
         self.bind_password = Some(value);
         self
     }
 
-    /// Set the search_base field (required)
+    /// Set the `search_base` field (required)
+    #[must_use]
     pub fn search_base(mut self, value: String) -> Self {
         self.search_base = Some(value);
         self
     }
 
-    /// Set the search_filter field (default: `Default::default()`)
+    /// Set the `search_filter` field (default: `String::default()`)
+    #[must_use]
     pub fn search_filter(mut self, value: String) -> Self {
         self.search_filter = Some(value);
         self
     }
 
-    /// Set the attribute_mapping field (default: `Default::default()`)
+    /// Set the `attribute_mapping` field (default: `serde_json::Value::default()`)
+    #[must_use]
     pub fn attribute_mapping(mut self, value: serde_json::Value) -> Self {
         self.attribute_mapping = Some(value);
         self
     }
 
-    /// Set the sync_enabled field (default: `false`)
+    /// Set the `sync_enabled` field (default: `false`)
+    #[must_use]
     pub fn sync_enabled(mut self, value: bool) -> Self {
         self.sync_enabled = Some(value);
         self
     }
 
-    /// Set the sync_interval_minutes field (optional)
+    /// Set the `sync_interval_minutes` field (optional)
+    #[must_use]
     pub fn sync_interval_minutes(mut self, value: i32) -> Self {
         self.sync_interval_minutes = Some(value);
         self
     }
 
-    /// Set the last_sync_at field (optional)
+    /// Set the `last_sync_at` field (optional)
+    #[must_use]
     pub fn last_sync_at(mut self, value: DateTime<Utc>) -> Self {
         self.last_sync_at = Some(value);
         self
     }
 
-    /// Set the last_sync_result field (optional)
+    /// Set the `last_sync_result` field (optional)
+    #[must_use]
     pub fn last_sync_result(mut self, value: serde_json::Value) -> Self {
         self.last_sync_result = Some(value);
         self
     }
 
-    /// Set the status field (default: `LDAPDirectoryStatus::default()`)
+    /// Set the `status` field (default: `LDAPDirectoryStatus::default()`)
+    #[must_use]
     pub fn status(mut self, value: LDAPDirectoryStatus) -> Self {
         self.status = Some(value);
         self
     }
 
-    /// Build the LDAPDirectory entity
+    /// Build the `LDAPDirectory` entity
     ///
-    /// Returns Err if any required field without a default is missing.
+    /// # Errors
+    ///
+    /// Returns `Err` if any required field without a default is missing.
     pub fn build(self) -> Result<LDAPDirectory, String> {
         let name = self.name.ok_or_else(|| "name is required".to_string())?;
-        let display_name = self.display_name.ok_or_else(|| "display_name is required".to_string())?;
+        let display_name = self
+            .display_name
+            .ok_or_else(|| "display_name is required".to_string())?;
         let host = self.host.ok_or_else(|| "host is required".to_string())?;
-        let bind_dn = self.bind_dn.ok_or_else(|| "bind_dn is required".to_string())?;
-        let bind_password = self.bind_password.ok_or_else(|| "bind_password is required".to_string())?;
-        let search_base = self.search_base.ok_or_else(|| "search_base is required".to_string())?;
+        let bind_dn = self
+            .bind_dn
+            .ok_or_else(|| "bind_dn is required".to_string())?;
+        let bind_password = self
+            .bind_password
+            .ok_or_else(|| "bind_password is required".to_string())?;
+        let search_base = self
+            .search_base
+            .ok_or_else(|| "search_base is required".to_string())?;
 
         Ok(LDAPDirectory {
             id: Uuid::new_v4(),

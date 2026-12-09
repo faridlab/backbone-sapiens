@@ -1,20 +1,28 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
 use uuid::Uuid;
 
-use super::Theme;
 use super::AuditMetadata;
+use super::Theme;
 
-/// Strongly-typed ID for UserSettings
+/// Strongly-typed ID for `UserSettings`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct UserSettingsId(pub Uuid);
 
 impl UserSettingsId {
-    pub fn new(id: Uuid) -> Self { Self(id) }
-    pub fn generate() -> Self { Self(Uuid::new_v4()) }
-    pub fn into_inner(self) -> Uuid { self.0 }
+    #[must_use]
+    pub fn new(id: Uuid) -> Self {
+        Self(id)
+    }
+    #[must_use]
+    pub fn generate() -> Self {
+        Self(Uuid::new_v4())
+    }
+    #[must_use]
+    pub fn into_inner(self) -> Uuid {
+        self.0
+    }
 }
 
 impl std::fmt::Display for UserSettingsId {
@@ -31,23 +39,35 @@ impl std::str::FromStr for UserSettingsId {
 }
 
 impl From<Uuid> for UserSettingsId {
-    fn from(id: Uuid) -> Self { Self(id) }
+    fn from(id: Uuid) -> Self {
+        Self(id)
+    }
 }
 
 impl From<UserSettingsId> for Uuid {
-    fn from(id: UserSettingsId) -> Self { id.0 }
+    fn from(id: UserSettingsId) -> Self {
+        id.0
+    }
 }
 
 impl AsRef<Uuid> for UserSettingsId {
-    fn as_ref(&self) -> &Uuid { &self.0 }
+    fn as_ref(&self) -> &Uuid {
+        &self.0
+    }
 }
 
 impl std::ops::Deref for UserSettingsId {
     type Target = Uuid;
-    fn deref(&self) -> &Self::Target { &self.0 }
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each flag is a column the schema declares"
+)]
 pub struct UserSettings {
     pub id: Uuid,
     pub user_id: Uuid,
@@ -60,18 +80,33 @@ pub struct UserSettings {
     pub mfa_enabled: bool,
     pub custom_settings: Option<serde_json::Value>,
     #[serde(default)]
-    #[sqlx(json)]
     pub metadata: AuditMetadata,
 }
 
 impl UserSettings {
-    /// Create a builder for UserSettings
+    /// Create a builder for `UserSettings`
+    #[must_use]
     pub fn builder() -> UserSettingsBuilder {
         <UserSettingsBuilder as Default>::default()
     }
 
-    /// Create a new UserSettings with required fields
-    pub fn new(user_id: Uuid, theme: Theme, language: String, timezone: String, notifications_enabled: bool, email_notifications: bool, sms_notifications: bool, mfa_enabled: bool) -> Self {
+    /// Create a new `UserSettings` with required fields
+    #[must_use]
+    #[allow(
+        clippy::too_many_arguments,
+        clippy::fn_params_excessive_bools,
+        reason = "one parameter per required column; use builder() for a wide entity"
+    )]
+    pub fn new(
+        user_id: Uuid,
+        theme: Theme,
+        language: String,
+        timezone: String,
+        notifications_enabled: bool,
+        email_notifications: bool,
+        sms_notifications: bool,
+        mfa_enabled: bool,
+    ) -> Self {
         Self {
             id: Uuid::new_v4(),
             user_id,
@@ -88,61 +123,71 @@ impl UserSettings {
     }
 
     /// Get the entity's unique identifier
+    #[must_use]
     pub fn id(&self) -> &Uuid {
         &self.id
     }
 
     /// Get a strongly-typed ID for this entity
+    #[must_use]
     pub fn typed_id(&self) -> UserSettingsId {
         UserSettingsId(self.id)
     }
 
     /// Get when this entity was created
+    #[must_use]
     pub fn created_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.created_at.as_ref()
     }
 
     /// Get when this entity was last updated
+    #[must_use]
     pub fn updated_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.updated_at.as_ref()
     }
 
     /// Check if this entity is soft deleted
+    #[must_use]
     pub fn is_deleted(&self) -> bool {
         self.metadata.deleted_at.is_some()
     }
 
     /// Check if this entity is active (not deleted)
+    #[must_use]
     pub fn is_active(&self) -> bool {
         self.metadata.deleted_at.is_none()
     }
 
     /// Get when this entity was deleted
+    #[must_use]
     pub fn deleted_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.deleted_at.as_ref()
     }
 
     /// Get who created this entity
+    #[must_use]
     pub fn created_by(&self) -> Option<&Uuid> {
         self.metadata.created_by.as_ref()
     }
 
     /// Get who last updated this entity
+    #[must_use]
     pub fn updated_by(&self) -> Option<&Uuid> {
         self.metadata.updated_by.as_ref()
     }
 
     /// Get who deleted this entity
+    #[must_use]
     pub fn deleted_by(&self) -> Option<&Uuid> {
         self.metadata.deleted_by.as_ref()
     }
-
 
     // ==========================================================
     // Fluent Setters (with_* for optional fields)
     // ==========================================================
 
-    /// Set the custom_settings field (chainable)
+    /// Set the `custom_settings` field (chainable)
+    #[must_use]
     pub fn with_custom_settings(mut self, value: serde_json::Value) -> Self {
         self.custom_settings = Some(value);
         self
@@ -157,37 +202,54 @@ impl UserSettings {
         for (key, value) in fields {
             match key.as_str() {
                 "user_id" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.user_id = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.user_id = v;
+                    }
                 }
                 "theme" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.theme = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.theme = v;
+                    }
                 }
                 "language" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.language = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.language = v;
+                    }
                 }
                 "timezone" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.timezone = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.timezone = v;
+                    }
                 }
                 "notifications_enabled" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.notifications_enabled = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.notifications_enabled = v;
+                    }
                 }
                 "email_notifications" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.email_notifications = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.email_notifications = v;
+                    }
                 }
                 "sms_notifications" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.sms_notifications = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.sms_notifications = v;
+                    }
                 }
                 "mfa_enabled" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.mfa_enabled = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.mfa_enabled = v;
+                    }
                 }
                 "custom_settings" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.custom_settings = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.custom_settings = v;
+                    }
                 }
                 _ => {} // ignore unknown fields
             }
         }
     }
-
 }
 
 impl super::Entity for UserSettings {
@@ -204,17 +266,16 @@ impl super::Entity for UserSettings {
 
 impl backbone_core::PersistentEntity for UserSettings {
     fn references() -> &'static [backbone_core::Reference] {
-        const REFERENCES: &[backbone_core::Reference] = &[
-            backbone_core::Reference::new("user_id", "users", "id"),
-        ];
+        const REFERENCES: &[backbone_core::Reference] =
+            &[backbone_core::Reference::new("user_id", "users", "id")];
         REFERENCES
     }
     fn entity_id(&self) -> String {
         self.id.to_string()
     }
     fn set_entity_id(&mut self, id: String) {
-        if let Ok(uuid) = uuid::Uuid::parse_str(&id) {
-            self.id = uuid;
+        if let Ok(key) = uuid::Uuid::parse_str(&id) {
+            self.id = key;
         }
     }
     fn created_at(&self) -> Option<chrono::DateTime<chrono::Utc>> {
@@ -259,10 +320,10 @@ impl backbone_orm::EntityRepoMeta for UserSettings {
     }
 }
 
-/// Builder for UserSettings entity
+/// Builder for the `UserSettings` entity
 ///
-/// Provides a fluent API for constructing UserSettings instances.
-/// System fields (id, metadata, timestamps) are auto-initialized.
+/// Provides a fluent API for constructing `UserSettings` instances.
+/// System fields (`id`, `metadata`, timestamps) are auto-initialized.
 #[derive(Debug, Clone, Default)]
 pub struct UserSettingsBuilder {
     user_id: Option<Uuid>,
@@ -277,65 +338,78 @@ pub struct UserSettingsBuilder {
 }
 
 impl UserSettingsBuilder {
-    /// Set the user_id field (required)
+    /// Set the `user_id` field (required)
+    #[must_use]
     pub fn user_id(mut self, value: Uuid) -> Self {
         self.user_id = Some(value);
         self
     }
 
-    /// Set the theme field (default: `Theme::default()`)
+    /// Set the `theme` field (default: `Theme::default()`)
+    #[must_use]
     pub fn theme(mut self, value: Theme) -> Self {
         self.theme = Some(value);
         self
     }
 
-    /// Set the language field (default: `Default::default()`)
+    /// Set the `language` field (default: `String::default()`)
+    #[must_use]
     pub fn language(mut self, value: String) -> Self {
         self.language = Some(value);
         self
     }
 
-    /// Set the timezone field (default: `Default::default()`)
+    /// Set the `timezone` field (default: `String::default()`)
+    #[must_use]
     pub fn timezone(mut self, value: String) -> Self {
         self.timezone = Some(value);
         self
     }
 
-    /// Set the notifications_enabled field (default: `true`)
+    /// Set the `notifications_enabled` field (default: `true`)
+    #[must_use]
     pub fn notifications_enabled(mut self, value: bool) -> Self {
         self.notifications_enabled = Some(value);
         self
     }
 
-    /// Set the email_notifications field (default: `true`)
+    /// Set the `email_notifications` field (default: `true`)
+    #[must_use]
     pub fn email_notifications(mut self, value: bool) -> Self {
         self.email_notifications = Some(value);
         self
     }
 
-    /// Set the sms_notifications field (default: `false`)
+    /// Set the `sms_notifications` field (default: `false`)
+    #[must_use]
     pub fn sms_notifications(mut self, value: bool) -> Self {
         self.sms_notifications = Some(value);
         self
     }
 
-    /// Set the mfa_enabled field (default: `false`)
+    /// Set the `mfa_enabled` field (default: `false`)
+    #[must_use]
     pub fn mfa_enabled(mut self, value: bool) -> Self {
         self.mfa_enabled = Some(value);
         self
     }
 
-    /// Set the custom_settings field (optional)
+    /// Set the `custom_settings` field (optional)
+    #[must_use]
     pub fn custom_settings(mut self, value: serde_json::Value) -> Self {
         self.custom_settings = Some(value);
         self
     }
 
-    /// Build the UserSettings entity
+    /// Build the `UserSettings` entity
     ///
-    /// Returns Err if any required field without a default is missing.
+    /// # Errors
+    ///
+    /// Returns `Err` if any required field without a default is missing.
     pub fn build(self) -> Result<UserSettings, String> {
-        let user_id = self.user_id.ok_or_else(|| "user_id is required".to_string())?;
+        let user_id = self
+            .user_id
+            .ok_or_else(|| "user_id is required".to_string())?;
 
         Ok(UserSettings {
             id: Uuid::new_v4(),

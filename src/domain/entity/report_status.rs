@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "report_status", rename_all = "snake_case")]
 pub enum ReportStatus {
+    #[default]
     Pending,
     Generating,
     Completed,
@@ -38,13 +37,7 @@ impl FromStr for ReportStatus {
             "completed" => Ok(Self::Completed),
             "failed" => Ok(Self::Failed),
             "expired" => Ok(Self::Expired),
-            _ => Err(format!("Unknown ReportStatus variant: {}", s)),
+            _ => Err(format!("Unknown ReportStatus variant: {s}")),
         }
-    }
-}
-
-impl Default for ReportStatus {
-    fn default() -> Self {
-        Self::Pending
     }
 }

@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "conflict_resolution_status", rename_all = "snake_case")]
 pub enum ConflictResolutionStatus {
+    #[default]
     Pending,
     Resolved,
     Escalated,
@@ -35,13 +34,7 @@ impl FromStr for ConflictResolutionStatus {
             "resolved" => Ok(Self::Resolved),
             "escalated" => Ok(Self::Escalated),
             "ignored" => Ok(Self::Ignored),
-            _ => Err(format!("Unknown ConflictResolutionStatus variant: {}", s)),
+            _ => Err(format!("Unknown ConflictResolutionStatus variant: {s}")),
         }
-    }
-}
-
-impl Default for ConflictResolutionStatus {
-    fn default() -> Self {
-        Self::Pending
     }
 }

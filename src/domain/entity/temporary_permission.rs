@@ -1,22 +1,32 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
 use uuid::Uuid;
 
-use super::TemporaryPermissionStatus;
 use super::AuditMetadata;
+use super::TemporaryPermissionStatus;
 
-use crate::domain::state_machine::{TemporaryPermissionStateMachine, TemporaryPermissionState, StateMachineError};
+use crate::domain::state_machine::{
+    StateMachineError, TemporaryPermissionState, TemporaryPermissionStateMachine,
+};
 
-/// Strongly-typed ID for TemporaryPermission
+/// Strongly-typed ID for `TemporaryPermission`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct TemporaryPermissionId(pub Uuid);
 
 impl TemporaryPermissionId {
-    pub fn new(id: Uuid) -> Self { Self(id) }
-    pub fn generate() -> Self { Self(Uuid::new_v4()) }
-    pub fn into_inner(self) -> Uuid { self.0 }
+    #[must_use]
+    pub fn new(id: Uuid) -> Self {
+        Self(id)
+    }
+    #[must_use]
+    pub fn generate() -> Self {
+        Self(Uuid::new_v4())
+    }
+    #[must_use]
+    pub fn into_inner(self) -> Uuid {
+        self.0
+    }
 }
 
 impl std::fmt::Display for TemporaryPermissionId {
@@ -33,23 +43,31 @@ impl std::str::FromStr for TemporaryPermissionId {
 }
 
 impl From<Uuid> for TemporaryPermissionId {
-    fn from(id: Uuid) -> Self { Self(id) }
+    fn from(id: Uuid) -> Self {
+        Self(id)
+    }
 }
 
 impl From<TemporaryPermissionId> for Uuid {
-    fn from(id: TemporaryPermissionId) -> Self { id.0 }
+    fn from(id: TemporaryPermissionId) -> Self {
+        id.0
+    }
 }
 
 impl AsRef<Uuid> for TemporaryPermissionId {
-    fn as_ref(&self) -> &Uuid { &self.0 }
+    fn as_ref(&self) -> &Uuid {
+        &self.0
+    }
 }
 
 impl std::ops::Deref for TemporaryPermissionId {
     type Target = Uuid;
-    fn deref(&self) -> &Self::Target { &self.0 }
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TemporaryPermission {
     pub id: Uuid,
     pub user_id: Uuid,
@@ -63,18 +81,27 @@ pub struct TemporaryPermission {
     pub notified_before_expiry: bool,
     pub(crate) status: TemporaryPermissionStatus,
     #[serde(default)]
-    #[sqlx(json)]
     pub metadata: AuditMetadata,
 }
 
 impl TemporaryPermission {
-    /// Create a builder for TemporaryPermission
+    /// Create a builder for `TemporaryPermission`
+    #[must_use]
     pub fn builder() -> TemporaryPermissionBuilder {
         <TemporaryPermissionBuilder as Default>::default()
     }
 
-    /// Create a new TemporaryPermission with required fields
-    pub fn new(user_id: Uuid, permission_id: Uuid, granted_by: Uuid, granted_at: DateTime<Utc>, expires_at: DateTime<Utc>, notified_before_expiry: bool, status: TemporaryPermissionStatus) -> Self {
+    /// Create a new `TemporaryPermission` with required fields
+    #[must_use]
+    pub fn new(
+        user_id: Uuid,
+        permission_id: Uuid,
+        granted_by: Uuid,
+        granted_at: DateTime<Utc>,
+        expires_at: DateTime<Utc>,
+        notified_before_expiry: bool,
+        status: TemporaryPermissionStatus,
+    ) -> Self {
         Self {
             id: Uuid::new_v4(),
             user_id,
@@ -92,78 +119,91 @@ impl TemporaryPermission {
     }
 
     /// Get the entity's unique identifier
+    #[must_use]
     pub fn id(&self) -> &Uuid {
         &self.id
     }
 
     /// Get a strongly-typed ID for this entity
+    #[must_use]
     pub fn typed_id(&self) -> TemporaryPermissionId {
         TemporaryPermissionId(self.id)
     }
 
     /// Get when this entity was created
+    #[must_use]
     pub fn created_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.created_at.as_ref()
     }
 
     /// Get when this entity was last updated
+    #[must_use]
     pub fn updated_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.updated_at.as_ref()
     }
 
     /// Check if this entity is soft deleted
+    #[must_use]
     pub fn is_deleted(&self) -> bool {
         self.metadata.deleted_at.is_some()
     }
 
     /// Check if this entity is active (not deleted)
+    #[must_use]
     pub fn is_active(&self) -> bool {
         self.metadata.deleted_at.is_none()
     }
 
     /// Get when this entity was deleted
+    #[must_use]
     pub fn deleted_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.deleted_at.as_ref()
     }
 
     /// Get who created this entity
+    #[must_use]
     pub fn created_by(&self) -> Option<&Uuid> {
         self.metadata.created_by.as_ref()
     }
 
     /// Get who last updated this entity
+    #[must_use]
     pub fn updated_by(&self) -> Option<&Uuid> {
         self.metadata.updated_by.as_ref()
     }
 
     /// Get who deleted this entity
+    #[must_use]
     pub fn deleted_by(&self) -> Option<&Uuid> {
         self.metadata.deleted_by.as_ref()
     }
 
     /// Get the current status
+    #[must_use]
     pub fn status(&self) -> &TemporaryPermissionStatus {
         &self.status
     }
-
 
     // ==========================================================
     // Fluent Setters (with_* for optional fields)
     // ==========================================================
 
-    /// Set the revoked_at field (chainable)
+    /// Set the `revoked_at` field (chainable)
+    #[must_use]
     pub fn with_revoked_at(mut self, value: DateTime<Utc>) -> Self {
         self.revoked_at = Some(value);
         self
     }
 
-    /// Set the revoked_by field (chainable)
+    /// Set the `revoked_by` field (chainable)
+    #[must_use]
     pub fn with_revoked_by(mut self, value: Uuid) -> Self {
         self.revoked_by = Some(value);
         self
     }
 
-    /// Set the reason field (chainable)
+    /// Set the `reason` field (chainable)
+    #[must_use]
     pub fn with_reason(mut self, value: String) -> Self {
         self.reason = Some(value);
         self
@@ -173,16 +213,26 @@ impl TemporaryPermission {
     // State Machine
     // ==========================================================
 
-    /// Transition to a new state via the status state machine.
+    /// Transition to a new state via the `status` state machine.
+    ///
+    /// # Errors
     ///
     /// Returns `Err` if the transition is not permitted from the current state.
     /// Use this method instead of assigning `self.status` directly.
-    pub fn transition_to(&mut self, new_state: TemporaryPermissionState) -> Result<(), StateMachineError> {
-        let current = self.status.to_string().parse::<TemporaryPermissionState>()?;
+    pub fn transition_to(
+        &mut self,
+        new_state: TemporaryPermissionState,
+    ) -> Result<(), StateMachineError> {
+        let current = self
+            .status
+            .to_string()
+            .parse::<TemporaryPermissionState>()?;
         let mut sm = TemporaryPermissionStateMachine::from_state(current);
         sm.transition_to_state(new_state)?;
-        self.status = new_state.to_string().parse::<TemporaryPermissionStatus>()
-            .map_err(|e| StateMachineError::InvalidState(e.to_string()))?;
+        self.status = new_state
+            .to_string()
+            .parse::<TemporaryPermissionStatus>()
+            .map_err(StateMachineError::InvalidState)?;
         Ok(())
     }
 
@@ -195,37 +245,54 @@ impl TemporaryPermission {
         for (key, value) in fields {
             match key.as_str() {
                 "user_id" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.user_id = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.user_id = v;
+                    }
                 }
                 "permission_id" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.permission_id = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.permission_id = v;
+                    }
                 }
                 "granted_by" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.granted_by = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.granted_by = v;
+                    }
                 }
                 "granted_at" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.granted_at = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.granted_at = v;
+                    }
                 }
                 "expires_at" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.expires_at = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.expires_at = v;
+                    }
                 }
                 "revoked_at" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.revoked_at = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.revoked_at = v;
+                    }
                 }
                 "revoked_by" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.revoked_by = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.revoked_by = v;
+                    }
                 }
                 "reason" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.reason = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.reason = v;
+                    }
                 }
                 "notified_before_expiry" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.notified_before_expiry = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.notified_before_expiry = v;
+                    }
                 }
                 _ => {} // ignore unknown fields
             }
         }
     }
-
 }
 
 impl super::Entity for TemporaryPermission {
@@ -258,8 +325,8 @@ impl backbone_core::PersistentEntity for TemporaryPermission {
         self.id.to_string()
     }
     fn set_entity_id(&mut self, id: String) {
-        if let Ok(uuid) = uuid::Uuid::parse_str(&id) {
-            self.id = uuid;
+        if let Ok(key) = uuid::Uuid::parse_str(&id) {
+            self.id = key;
         }
     }
     fn created_at(&self) -> Option<chrono::DateTime<chrono::Utc>> {
@@ -288,7 +355,10 @@ impl backbone_orm::EntityRepoMeta for TemporaryPermission {
         m.insert("id".to_string(), "uuid".to_string());
         m.insert("user_id".to_string(), "uuid".to_string());
         m.insert("permission_id".to_string(), "uuid".to_string());
-        m.insert("status".to_string(), "temporary_permission_status".to_string());
+        m.insert(
+            "status".to_string(),
+            "temporary_permission_status".to_string(),
+        );
         m.insert("granted_at".to_string(), "timestamptz".to_string());
         m.insert("expires_at".to_string(), "timestamptz".to_string());
         m.insert("revoked_at".to_string(), "timestamptz".to_string());
@@ -299,22 +369,25 @@ impl backbone_orm::EntityRepoMeta for TemporaryPermission {
     }
     fn relation_secret_fields(relation: &str) -> &'static [&'static str] {
         match relation {
-            "user" => &["passwordHash"],
-            "granter" => &["passwordHash"],
-            "grantedByUser" => &["passwordHash"],
-            "revokedByUser" => &["passwordHash"],
+            "user" | "granter" | "grantedByUser" | "revokedByUser" => &["passwordHash"],
             _ => &[],
         }
     }
     fn relations() -> &'static [(&'static str, &'static str, &'static str)] {
-        &[("user", "users", "userId"), ("permission", "permissions", "permissionId"), ("granter", "users", "grantedBy"), ("grantedByUser", "users", "grantedBy"), ("revokedByUser", "users", "revokedBy")]
+        &[
+            ("user", "users", "userId"),
+            ("permission", "permissions", "permissionId"),
+            ("granter", "users", "grantedBy"),
+            ("grantedByUser", "users", "grantedBy"),
+            ("revokedByUser", "users", "revokedBy"),
+        ]
     }
 }
 
-/// Builder for TemporaryPermission entity
+/// Builder for the `TemporaryPermission` entity
 ///
-/// Provides a fluent API for constructing TemporaryPermission instances.
-/// System fields (id, metadata, timestamps) are auto-initialized.
+/// Provides a fluent API for constructing `TemporaryPermission` instances.
+/// System fields (`id`, `metadata`, timestamps) are auto-initialized.
 #[derive(Debug, Clone, Default)]
 pub struct TemporaryPermissionBuilder {
     user_id: Option<Uuid>,
@@ -330,81 +403,103 @@ pub struct TemporaryPermissionBuilder {
 }
 
 impl TemporaryPermissionBuilder {
-    /// Set the user_id field (required)
+    /// Set the `user_id` field (required)
+    #[must_use]
     pub fn user_id(mut self, value: Uuid) -> Self {
         self.user_id = Some(value);
         self
     }
 
-    /// Set the permission_id field (required)
+    /// Set the `permission_id` field (required)
+    #[must_use]
     pub fn permission_id(mut self, value: Uuid) -> Self {
         self.permission_id = Some(value);
         self
     }
 
-    /// Set the granted_by field (required)
+    /// Set the `granted_by` field (required)
+    #[must_use]
     pub fn granted_by(mut self, value: Uuid) -> Self {
         self.granted_by = Some(value);
         self
     }
 
-    /// Set the granted_at field (default: `Utc::now()`)
+    /// Set the `granted_at` field (default: the time `build_at` is given)
+    #[must_use]
     pub fn granted_at(mut self, value: DateTime<Utc>) -> Self {
         self.granted_at = Some(value);
         self
     }
 
-    /// Set the expires_at field (required)
+    /// Set the `expires_at` field (required)
+    #[must_use]
     pub fn expires_at(mut self, value: DateTime<Utc>) -> Self {
         self.expires_at = Some(value);
         self
     }
 
-    /// Set the revoked_at field (optional)
+    /// Set the `revoked_at` field (optional)
+    #[must_use]
     pub fn revoked_at(mut self, value: DateTime<Utc>) -> Self {
         self.revoked_at = Some(value);
         self
     }
 
-    /// Set the revoked_by field (optional)
+    /// Set the `revoked_by` field (optional)
+    #[must_use]
     pub fn revoked_by(mut self, value: Uuid) -> Self {
         self.revoked_by = Some(value);
         self
     }
 
-    /// Set the reason field (optional)
+    /// Set the `reason` field (optional)
+    #[must_use]
     pub fn reason(mut self, value: String) -> Self {
         self.reason = Some(value);
         self
     }
 
-    /// Set the notified_before_expiry field (default: `false`)
+    /// Set the `notified_before_expiry` field (default: `false`)
+    #[must_use]
     pub fn notified_before_expiry(mut self, value: bool) -> Self {
         self.notified_before_expiry = Some(value);
         self
     }
 
-    /// Set the status field (default: `TemporaryPermissionStatus::default()`)
+    /// Set the `status` field (default: `TemporaryPermissionStatus::default()`)
+    #[must_use]
     pub fn status(mut self, value: TemporaryPermissionStatus) -> Self {
         self.status = Some(value);
         self
     }
 
-    /// Build the TemporaryPermission entity
+    /// Build the `TemporaryPermission` entity
     ///
-    /// Returns Err if any required field without a default is missing.
-    pub fn build(self) -> Result<TemporaryPermission, String> {
-        let user_id = self.user_id.ok_or_else(|| "user_id is required".to_string())?;
-        let permission_id = self.permission_id.ok_or_else(|| "permission_id is required".to_string())?;
-        let granted_by = self.granted_by.ok_or_else(|| "granted_by is required".to_string())?;
-        let expires_at = self.expires_at.ok_or_else(|| "expires_at is required".to_string())?;
+    /// `now` fills the time defaults no setter gave.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if any required field without a default is missing.
+    pub fn build_at(self, now: DateTime<Utc>) -> Result<TemporaryPermission, String> {
+        let user_id = self
+            .user_id
+            .ok_or_else(|| "user_id is required".to_string())?;
+        let permission_id = self
+            .permission_id
+            .ok_or_else(|| "permission_id is required".to_string())?;
+        let granted_by = self
+            .granted_by
+            .ok_or_else(|| "granted_by is required".to_string())?;
+        let expires_at = self
+            .expires_at
+            .ok_or_else(|| "expires_at is required".to_string())?;
 
         Ok(TemporaryPermission {
             id: Uuid::new_v4(),
             user_id,
             permission_id,
             granted_by,
-            granted_at: self.granted_at.unwrap_or(Utc::now()),
+            granted_at: self.granted_at.unwrap_or(now),
             expires_at,
             revoked_at: self.revoked_at,
             revoked_by: self.revoked_by,

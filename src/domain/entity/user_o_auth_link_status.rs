@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "user_o_auth_link_status", rename_all = "snake_case")]
 pub enum UserOAuthLinkStatus {
+    #[default]
     PendingVerification,
     Active,
     Expired,
@@ -35,13 +34,7 @@ impl FromStr for UserOAuthLinkStatus {
             "active" => Ok(Self::Active),
             "expired" => Ok(Self::Expired),
             "revoked" => Ok(Self::Revoked),
-            _ => Err(format!("Unknown UserOAuthLinkStatus variant: {}", s)),
+            _ => Err(format!("Unknown UserOAuthLinkStatus variant: {s}")),
         }
-    }
-}
-
-impl Default for UserOAuthLinkStatus {
-    fn default() -> Self {
-        Self::PendingVerification
     }
 }

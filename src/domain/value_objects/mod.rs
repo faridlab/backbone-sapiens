@@ -4,20 +4,20 @@
 //!
 //! DDD Value Objects - immutable types defined by their attributes.
 
+mod actors;
 mod audit_fields;
+mod metadata;
 mod password_hash_params;
 mod timestamps;
-mod actors;
-mod metadata;
 
 // Re-exports
+pub use actors::Actors;
+pub use actors::ActorsBuilder;
 pub use audit_fields::AuditFields;
 pub use audit_fields::AuditFieldsBuilder;
+pub use metadata::Metadata;
+pub use metadata::MetadataBuilder;
 pub use password_hash_params::PasswordHashParams;
 pub use password_hash_params::PasswordHashParamsBuilder;
 pub use timestamps::Timestamps;
 pub use timestamps::TimestampsBuilder;
-pub use actors::Actors;
-pub use actors::ActorsBuilder;
-pub use metadata::Metadata;
-pub use metadata::MetadataBuilder;

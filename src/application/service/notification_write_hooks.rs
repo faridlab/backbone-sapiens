@@ -7,24 +7,35 @@
 //! and its lifecycle hooks have run, the `after_*` triggers in file order and then the declared events,
 //! all before the commit. A failure of any of them rolls the write back, so a committed write always has
 //! its events and the effects of its triggers. Delivery to subscribers is the outbox relay's, at least once.
-#[allow(unused_imports)]
-use backbone_core::write_hooks::{payload_from_row, Change, DeclaredEvent, NotificationRequested, WriteCtx, WriteHooks};
-#[allow(unused_imports)]
+#[allow(
+    unused_imports,
+    reason = "a hook uses only the items its triggers and events need"
+)]
+use backbone_core::write_hooks::{
+    payload_from_row, Change, DeclaredEvent, NotificationRequested, WriteCtx, WriteHooks,
+};
+#[allow(unused_imports, reason = "only some hooks name these items")]
 use backbone_core::{PersistentEntity, ServiceError, ServiceResult};
 
-use crate::domain::entity::Notification;
-#[allow(unused_imports)]
-use crate::domain::event::declared;
 use crate::application::triggers::NotificationTriggers;
+use crate::domain::entity::Notification;
+#[allow(
+    unused_imports,
+    reason = "only a model that declares events names this module"
+)]
+use crate::domain::event::declared;
 
 /// What a condition that reads the writer or the time of the write evaluates against.
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "a condition reads only the fields of the context it names"
+)]
 struct EvalCtx {
     actor: Option<String>,
     at: chrono::DateTime<chrono::Utc>,
 }
 
-/// Runs the triggers of Notification and stages its declared events. `triggers` is the hand-written half (`NotificationTriggersImpl`).
+/// Runs the triggers of `Notification` and stages its declared events. `triggers` is the hand-written half (`NotificationTriggersImpl`).
 pub struct NotificationWriteHooks {
     triggers: std::sync::Arc<dyn NotificationTriggers>,
 }
@@ -35,20 +46,26 @@ impl NotificationWriteHooks {
         Self { triggers }
     }
 
-    /// Run `after_send` (notification.hook.yaml:145): called by the hand verb that is its moment, inside the verb's transaction,
+    /// Run `after_send` (`notification.hook.yaml:145`): called by the hand verb that is its moment, inside the verb's transaction,
     /// with the row as it now stands.
-    #[allow(unused_variables, unused_assignments)]
-    pub async fn fire_after_send(&self, write: &WriteCtx, subject: &Notification) -> ServiceResult<()> {
+    #[allow(
+        unused_variables,
+        unused_assignments,
+        reason = "a fire method binds the write and the subject even when its actions read neither"
+    )]
+    pub async fn fire_after_send(
+        &self,
+        write: &WriteCtx,
+        subject: &Notification,
+    ) -> ServiceResult<()> {
         use backbone_core::row_rule as r;
         backbone_core::write_hooks::in_trigger(async {
             let row = serde_json::to_value(subject)
                 .map_err(|e| ServiceError::Internal(format!("a row could not be read for its triggers: {e}")))?;
             let row = &row;
             let ctx = EvalCtx { actor: write.actor.clone(), at: chrono::Utc::now() };
-            let _ = &ctx;
             let aggregate_id = subject.entity_id();
             let company = write.company_of(row);
-            let _ = (&aggregate_id, company);
             // `after_send`: hand-fired (notification.hook.yaml:145)
             if true {
                 self.triggers.after_send__set_sent_at(write, subject).await?;
@@ -62,20 +79,26 @@ impl NotificationWriteHooks {
         .await
     }
 
-    /// Run `after_read` (notification.hook.yaml:153): called by the hand verb that is its moment, inside the verb's transaction,
+    /// Run `after_read` (`notification.hook.yaml:153`): called by the hand verb that is its moment, inside the verb's transaction,
     /// with the row as it now stands.
-    #[allow(unused_variables, unused_assignments)]
-    pub async fn fire_after_read(&self, write: &WriteCtx, subject: &Notification) -> ServiceResult<()> {
+    #[allow(
+        unused_variables,
+        unused_assignments,
+        reason = "a fire method binds the write and the subject even when its actions read neither"
+    )]
+    pub async fn fire_after_read(
+        &self,
+        write: &WriteCtx,
+        subject: &Notification,
+    ) -> ServiceResult<()> {
         use backbone_core::row_rule as r;
         backbone_core::write_hooks::in_trigger(async {
             let row = serde_json::to_value(subject)
                 .map_err(|e| ServiceError::Internal(format!("a row could not be read for its triggers: {e}")))?;
             let row = &row;
             let ctx = EvalCtx { actor: write.actor.clone(), at: chrono::Utc::now() };
-            let _ = &ctx;
             let aggregate_id = subject.entity_id();
             let company = write.company_of(row);
-            let _ = (&aggregate_id, company);
             // `after_read`: hand-fired (notification.hook.yaml:153)
             if true {
                 self.triggers.after_read__set_read_at(write, subject).await?;
@@ -88,20 +111,26 @@ impl NotificationWriteHooks {
         .await
     }
 
-    /// Run `after_fail` (notification.hook.yaml:160): called by the hand verb that is its moment, inside the verb's transaction,
+    /// Run `after_fail` (`notification.hook.yaml:160`): called by the hand verb that is its moment, inside the verb's transaction,
     /// with the row as it now stands.
-    #[allow(unused_variables, unused_assignments)]
-    pub async fn fire_after_fail(&self, write: &WriteCtx, subject: &Notification) -> ServiceResult<()> {
+    #[allow(
+        unused_variables,
+        unused_assignments,
+        reason = "a fire method binds the write and the subject even when its actions read neither"
+    )]
+    pub async fn fire_after_fail(
+        &self,
+        write: &WriteCtx,
+        subject: &Notification,
+    ) -> ServiceResult<()> {
         use backbone_core::row_rule as r;
         backbone_core::write_hooks::in_trigger(async {
             let row = serde_json::to_value(subject)
                 .map_err(|e| ServiceError::Internal(format!("a row could not be read for its triggers: {e}")))?;
             let row = &row;
             let ctx = EvalCtx { actor: write.actor.clone(), at: chrono::Utc::now() };
-            let _ = &ctx;
             let aggregate_id = subject.entity_id();
             let company = write.company_of(row);
-            let _ = (&aggregate_id, company);
             // `after_fail`: hand-fired (notification.hook.yaml:160)
             if true {
                 self.triggers.after_fail__set_failed_at(write, subject).await?;
@@ -123,18 +152,28 @@ impl WriteHooks<Notification> for NotificationWriteHooks {
         Some("sapiens")
     }
 
-    #[allow(unused_variables, unused_assignments)]
-    async fn before(&self, write: &WriteCtx, change: &mut Change<'_, Notification>) -> ServiceResult<()> {
+    #[allow(
+        unused_variables,
+        unused_assignments,
+        reason = "a hook binds the write and the change even when no trigger reads them"
+    )]
+    async fn before(
+        &self,
+        write: &WriteCtx,
+        change: &mut Change<'_, Notification>,
+    ) -> ServiceResult<()> {
         use backbone_core::row_rule as r;
         backbone_core::write_hooks::in_trigger(async {
-            let old_json = change.before().and_then(|b| serde_json::to_value(b).ok());
+            let old_json = change.before().map(serde_json::to_value).transpose()
+                .map_err(|e| ServiceError::Internal(format!("a row could not be read for its triggers: {e}")))?;
             let old_row = old_json.as_ref().unwrap_or(&serde_json::Value::Null);
             let ctx = EvalCtx { actor: write.actor.clone(), at: chrono::Utc::now() };
             let aggregate_id = change.subject().entity_id();
-            let company = write.company_of(&serde_json::to_value(change.subject()).unwrap_or(serde_json::Value::Null));
-            let _ = (&ctx, &old_row, &aggregate_id, company);
+            let subject_row = serde_json::to_value(change.subject())
+                .map_err(|e| ServiceError::Internal(format!("a row could not be read for its triggers: {e}")))?;
+            let company = write.company_of(&subject_row);
             {
-                let row = &serde_json::to_value(change.subject()).unwrap_or(serde_json::Value::Null);
+                let row = &serde_json::to_value(change.subject()).map_err(|e| ServiceError::Internal(format!("a row could not be read for its triggers: {e}")))?;
                 // `before_delete`: before_delete (notification.hook.yaml:169)
                 if matches!(change, Change::Deleted { hard: false, .. }) {
                     tracing::info!(target: "backbone::trigger", trigger = "Notification.before_delete", correlation_id = %write.correlation_id, log_event = "notification.deleting", notification_id = %r::to_json(&r::field(row, "id")));
@@ -145,18 +184,28 @@ impl WriteHooks<Notification> for NotificationWriteHooks {
         .await
     }
 
-    #[allow(unused_variables, unused_assignments)]
-    async fn after(&self, write: &WriteCtx, change: &Change<'_, Notification>) -> ServiceResult<()> {
+    #[allow(
+        unused_variables,
+        unused_assignments,
+        reason = "a hook binds the write and the change even when no trigger reads them"
+    )]
+    async fn after(
+        &self,
+        write: &WriteCtx,
+        change: &Change<'_, Notification>,
+    ) -> ServiceResult<()> {
         use backbone_core::row_rule as r;
         let subject = change.subject();
-        let row = serde_json::to_value(subject)
-            .map_err(|e| ServiceError::Internal(format!("a row could not be read for its events: {e}")))?;
+        let row = serde_json::to_value(subject).map_err(|e| {
+            ServiceError::Internal(format!("a row could not be read for its events: {e}"))
+        })?;
         let row = &row;
-        let ctx = EvalCtx { actor: write.actor.clone(), at: chrono::Utc::now() };
+        let ctx = EvalCtx {
+            actor: write.actor.clone(),
+            at: chrono::Utc::now(),
+        };
         let aggregate_id = subject.entity_id();
         let company = write.company_of(row);
-        let _ = (&aggregate_id, company);
-        let _ = &ctx;
 
         backbone_core::write_hooks::in_trigger(async {
             // `after_create`: after_create (notification.hook.yaml:138)

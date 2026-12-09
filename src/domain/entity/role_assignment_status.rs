@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "role_assignment_status", rename_all = "snake_case")]
 pub enum RoleAssignmentStatus {
+    #[default]
     Active,
     Inactive,
     Expired,
@@ -38,13 +37,7 @@ impl FromStr for RoleAssignmentStatus {
             "expired" => Ok(Self::Expired),
             "suspended" => Ok(Self::Suspended),
             "pending_approval" => Ok(Self::PendingApproval),
-            _ => Err(format!("Unknown RoleAssignmentStatus variant: {}", s)),
+            _ => Err(format!("Unknown RoleAssignmentStatus variant: {s}")),
         }
-    }
-}
-
-impl Default for RoleAssignmentStatus {
-    fn default() -> Self {
-        Self::Active
     }
 }

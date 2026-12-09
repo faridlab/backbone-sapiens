@@ -1,15 +1,14 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "aggregation_level", rename_all = "snake_case")]
 pub enum AggregationLevel {
     Minute,
+    #[default]
     Hour,
     Day,
     Week,
@@ -44,13 +43,7 @@ impl FromStr for AggregationLevel {
             "month" => Ok(Self::Month),
             "quarter" => Ok(Self::Quarter),
             "year" => Ok(Self::Year),
-            _ => Err(format!("Unknown AggregationLevel variant: {}", s)),
+            _ => Err(format!("Unknown AggregationLevel variant: {s}")),
         }
-    }
-}
-
-impl Default for AggregationLevel {
-    fn default() -> Self {
-        Self::Hour
     }
 }

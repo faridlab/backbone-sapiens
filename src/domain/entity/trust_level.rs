@@ -1,15 +1,14 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "trust_level", rename_all = "snake_case")]
 pub enum TrustLevel {
     Temporary,
+    #[default]
     Standard,
     Trusted,
     Permanent,
@@ -35,13 +34,7 @@ impl FromStr for TrustLevel {
             "standard" => Ok(Self::Standard),
             "trusted" => Ok(Self::Trusted),
             "permanent" => Ok(Self::Permanent),
-            _ => Err(format!("Unknown TrustLevel variant: {}", s)),
+            _ => Err(format!("Unknown TrustLevel variant: {s}")),
         }
-    }
-}
-
-impl Default for TrustLevel {
-    fn default() -> Self {
-        Self::Standard
     }
 }

@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "password_creation_method", rename_all = "snake_case")]
 pub enum PasswordCreationMethod {
+    #[default]
     Registration,
     PasswordChange,
     ResetByAdmin,
@@ -38,13 +37,7 @@ impl FromStr for PasswordCreationMethod {
             "reset_by_admin" => Ok(Self::ResetByAdmin),
             "self_reset" => Ok(Self::SelfReset),
             "forced_change" => Ok(Self::ForcedChange),
-            _ => Err(format!("Unknown PasswordCreationMethod variant: {}", s)),
+            _ => Err(format!("Unknown PasswordCreationMethod variant: {s}")),
         }
-    }
-}
-
-impl Default for PasswordCreationMethod {
-    fn default() -> Self {
-        Self::Registration
     }
 }

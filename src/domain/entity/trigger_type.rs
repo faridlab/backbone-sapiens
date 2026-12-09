@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "trigger_type", rename_all = "snake_case")]
 pub enum TriggerType {
+    #[default]
     Manual,
     Scheduled,
     EventBased,
@@ -38,13 +37,7 @@ impl FromStr for TriggerType {
             "event_based" => Ok(Self::EventBased),
             "webhook" => Ok(Self::Webhook),
             "api_call" => Ok(Self::ApiCall),
-            _ => Err(format!("Unknown TriggerType variant: {}", s)),
+            _ => Err(format!("Unknown TriggerType variant: {s}")),
         }
-    }
-}
-
-impl Default for TriggerType {
-    fn default() -> Self {
-        Self::Manual
     }
 }

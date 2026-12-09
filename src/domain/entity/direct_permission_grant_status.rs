@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "direct_permission_grant_status", rename_all = "snake_case")]
 pub enum DirectPermissionGrantStatus {
+    #[default]
     Active,
     Expired,
     Revoked,
@@ -35,13 +34,7 @@ impl FromStr for DirectPermissionGrantStatus {
             "expired" => Ok(Self::Expired),
             "revoked" => Ok(Self::Revoked),
             "suspended" => Ok(Self::Suspended),
-            _ => Err(format!("Unknown DirectPermissionGrantStatus variant: {}", s)),
+            _ => Err(format!("Unknown DirectPermissionGrantStatus variant: {s}")),
         }
-    }
-}
-
-impl Default for DirectPermissionGrantStatus {
-    fn default() -> Self {
-        Self::Active
     }
 }

@@ -1,23 +1,33 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
 use uuid::Uuid;
 
-use super::SecurityEventType;
-use super::SecurityEventSeverity;
 use super::AuditMetadata;
+use super::SecurityEventSeverity;
+use super::SecurityEventType;
 
-use crate::domain::state_machine::{SecurityEventStateMachine, SecurityEventState, StateMachineError};
+use crate::domain::state_machine::{
+    SecurityEventState, SecurityEventStateMachine, StateMachineError,
+};
 
-/// Strongly-typed ID for SecurityEvent
+/// Strongly-typed ID for `SecurityEvent`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct SecurityEventId(pub Uuid);
 
 impl SecurityEventId {
-    pub fn new(id: Uuid) -> Self { Self(id) }
-    pub fn generate() -> Self { Self(Uuid::new_v4()) }
-    pub fn into_inner(self) -> Uuid { self.0 }
+    #[must_use]
+    pub fn new(id: Uuid) -> Self {
+        Self(id)
+    }
+    #[must_use]
+    pub fn generate() -> Self {
+        Self(Uuid::new_v4())
+    }
+    #[must_use]
+    pub fn into_inner(self) -> Uuid {
+        self.0
+    }
 }
 
 impl std::fmt::Display for SecurityEventId {
@@ -34,23 +44,31 @@ impl std::str::FromStr for SecurityEventId {
 }
 
 impl From<Uuid> for SecurityEventId {
-    fn from(id: Uuid) -> Self { Self(id) }
+    fn from(id: Uuid) -> Self {
+        Self(id)
+    }
 }
 
 impl From<SecurityEventId> for Uuid {
-    fn from(id: SecurityEventId) -> Self { id.0 }
+    fn from(id: SecurityEventId) -> Self {
+        id.0
+    }
 }
 
 impl AsRef<Uuid> for SecurityEventId {
-    fn as_ref(&self) -> &Uuid { &self.0 }
+    fn as_ref(&self) -> &Uuid {
+        &self.0
+    }
 }
 
 impl std::ops::Deref for SecurityEventId {
     type Target = Uuid;
-    fn deref(&self) -> &Self::Target { &self.0 }
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SecurityEvent {
     pub id: Uuid,
     pub user_id: Option<Uuid>,
@@ -66,18 +84,23 @@ pub struct SecurityEvent {
     pub resolved_by_user_id: Option<Uuid>,
     pub resolution_notes: Option<String>,
     #[serde(default)]
-    #[sqlx(json)]
     pub metadata: AuditMetadata,
 }
 
 impl SecurityEvent {
-    /// Create a builder for SecurityEvent
+    /// Create a builder for `SecurityEvent`
+    #[must_use]
     pub fn builder() -> SecurityEventBuilder {
         <SecurityEventBuilder as Default>::default()
     }
 
-    /// Create a new SecurityEvent with required fields
-    pub fn new(event_type: SecurityEventType, severity: SecurityEventSeverity, resolved: bool) -> Self {
+    /// Create a new `SecurityEvent` with required fields
+    #[must_use]
+    pub fn new(
+        event_type: SecurityEventType,
+        severity: SecurityEventSeverity,
+        resolved: bool,
+    ) -> Self {
         Self {
             id: Uuid::new_v4(),
             user_id: None,
@@ -97,109 +120,127 @@ impl SecurityEvent {
     }
 
     /// Get the entity's unique identifier
+    #[must_use]
     pub fn id(&self) -> &Uuid {
         &self.id
     }
 
     /// Get a strongly-typed ID for this entity
+    #[must_use]
     pub fn typed_id(&self) -> SecurityEventId {
         SecurityEventId(self.id)
     }
 
     /// Get when this entity was created
+    #[must_use]
     pub fn created_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.created_at.as_ref()
     }
 
     /// Get when this entity was last updated
+    #[must_use]
     pub fn updated_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.updated_at.as_ref()
     }
 
     /// Check if this entity is soft deleted
+    #[must_use]
     pub fn is_deleted(&self) -> bool {
         self.metadata.deleted_at.is_some()
     }
 
     /// Check if this entity is active (not deleted)
+    #[must_use]
     pub fn is_active(&self) -> bool {
         self.metadata.deleted_at.is_none()
     }
 
     /// Get when this entity was deleted
+    #[must_use]
     pub fn deleted_at(&self) -> Option<&DateTime<Utc>> {
         self.metadata.deleted_at.as_ref()
     }
 
     /// Get who created this entity
+    #[must_use]
     pub fn created_by(&self) -> Option<&Uuid> {
         self.metadata.created_by.as_ref()
     }
 
     /// Get who last updated this entity
+    #[must_use]
     pub fn updated_by(&self) -> Option<&Uuid> {
         self.metadata.updated_by.as_ref()
     }
 
     /// Get who deleted this entity
+    #[must_use]
     pub fn deleted_by(&self) -> Option<&Uuid> {
         self.metadata.deleted_by.as_ref()
     }
-
 
     // ==========================================================
     // Fluent Setters (with_* for optional fields)
     // ==========================================================
 
-    /// Set the user_id field (chainable)
+    /// Set the `user_id` field (chainable)
+    #[must_use]
     pub fn with_user_id(mut self, value: Uuid) -> Self {
         self.user_id = Some(value);
         self
     }
 
-    /// Set the session_id field (chainable)
+    /// Set the `session_id` field (chainable)
+    #[must_use]
     pub fn with_session_id(mut self, value: Uuid) -> Self {
         self.session_id = Some(value);
         self
     }
 
-    /// Set the ip_address field (chainable)
+    /// Set the `ip_address` field (chainable)
+    #[must_use]
     pub fn with_ip_address(mut self, value: String) -> Self {
         self.ip_address = Some(value);
         self
     }
 
-    /// Set the user_agent field (chainable)
+    /// Set the `user_agent` field (chainable)
+    #[must_use]
     pub fn with_user_agent(mut self, value: String) -> Self {
         self.user_agent = Some(value);
         self
     }
 
-    /// Set the description field (chainable)
+    /// Set the `description` field (chainable)
+    #[must_use]
     pub fn with_description(mut self, value: String) -> Self {
         self.description = Some(value);
         self
     }
 
-    /// Set the details field (chainable)
+    /// Set the `details` field (chainable)
+    #[must_use]
     pub fn with_details(mut self, value: serde_json::Value) -> Self {
         self.details = Some(value);
         self
     }
 
-    /// Set the resolved_at field (chainable)
+    /// Set the `resolved_at` field (chainable)
+    #[must_use]
     pub fn with_resolved_at(mut self, value: DateTime<Utc>) -> Self {
         self.resolved_at = Some(value);
         self
     }
 
-    /// Set the resolved_by_user_id field (chainable)
+    /// Set the `resolved_by_user_id` field (chainable)
+    #[must_use]
     pub fn with_resolved_by_user_id(mut self, value: Uuid) -> Self {
         self.resolved_by_user_id = Some(value);
         self
     }
 
-    /// Set the resolution_notes field (chainable)
+    /// Set the `resolution_notes` field (chainable)
+    #[must_use]
     pub fn with_resolution_notes(mut self, value: String) -> Self {
         self.resolution_notes = Some(value);
         self
@@ -209,15 +250,22 @@ impl SecurityEvent {
     // State Machine
     // ==========================================================
 
-    /// Transition to a new state via the resolved state machine.
+    /// Transition to a new state via the `resolved` state machine.
+    ///
+    /// # Errors
     ///
     /// Returns `Err` if the transition is not permitted from the current state.
     /// Use this method instead of assigning `self.resolved` directly.
-    pub fn transition_to(&mut self, new_state: SecurityEventState) -> Result<(), StateMachineError> {
+    pub fn transition_to(
+        &mut self,
+        new_state: SecurityEventState,
+    ) -> Result<(), StateMachineError> {
         let current = self.resolved.to_string().parse::<SecurityEventState>()?;
         let mut sm = SecurityEventStateMachine::from_state(current);
         sm.transition_to_state(new_state)?;
-        self.resolved = new_state.to_string().parse::<bool>()
+        self.resolved = new_state
+            .to_string()
+            .parse::<bool>()
             .map_err(|e| StateMachineError::InvalidState(e.to_string()))?;
         Ok(())
     }
@@ -231,43 +279,64 @@ impl SecurityEvent {
         for (key, value) in fields {
             match key.as_str() {
                 "user_id" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.user_id = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.user_id = v;
+                    }
                 }
                 "session_id" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.session_id = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.session_id = v;
+                    }
                 }
                 "event_type" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.event_type = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.event_type = v;
+                    }
                 }
                 "severity" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.severity = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.severity = v;
+                    }
                 }
                 "ip_address" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.ip_address = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.ip_address = v;
+                    }
                 }
                 "user_agent" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.user_agent = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.user_agent = v;
+                    }
                 }
                 "description" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.description = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.description = v;
+                    }
                 }
                 "details" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.details = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.details = v;
+                    }
                 }
                 "resolved_at" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.resolved_at = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.resolved_at = v;
+                    }
                 }
                 "resolved_by_user_id" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.resolved_by_user_id = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.resolved_by_user_id = v;
+                    }
                 }
                 "resolution_notes" => {
-                    if let Ok(v) = serde_json::from_value(value) { self.resolution_notes = v; }
+                    if let Ok(v) = serde_json::from_value(value) {
+                        self.resolution_notes = v;
+                    }
                 }
                 _ => {} // ignore unknown fields
             }
         }
     }
-
 }
 
 impl super::Entity for SecurityEvent {
@@ -299,8 +368,8 @@ impl backbone_core::PersistentEntity for SecurityEvent {
         self.id.to_string()
     }
     fn set_entity_id(&mut self, id: String) {
-        if let Ok(uuid) = uuid::Uuid::parse_str(&id) {
-            self.id = uuid;
+        if let Ok(key) = uuid::Uuid::parse_str(&id) {
+            self.id = key;
         }
     }
     fn created_at(&self) -> Option<chrono::DateTime<chrono::Utc>> {
@@ -331,7 +400,10 @@ impl backbone_orm::EntityRepoMeta for SecurityEvent {
         m.insert("session_id".to_string(), "uuid".to_string());
         m.insert("resolved_by_user_id".to_string(), "uuid".to_string());
         m.insert("event_type".to_string(), "security_event_type".to_string());
-        m.insert("severity".to_string(), "security_event_severity".to_string());
+        m.insert(
+            "severity".to_string(),
+            "security_event_severity".to_string(),
+        );
         m.insert("resolved_at".to_string(), "timestamptz".to_string());
         m
     }
@@ -340,22 +412,25 @@ impl backbone_orm::EntityRepoMeta for SecurityEvent {
     }
     fn relation_secret_fields(relation: &str) -> &'static [&'static str] {
         match relation {
-            "user" => &["passwordHash"],
+            "user" | "resolver" | "resolvedByUser" => &["passwordHash"],
             "session" => &["tokenHash"],
-            "resolver" => &["passwordHash"],
-            "resolvedByUser" => &["passwordHash"],
             _ => &[],
         }
     }
     fn relations() -> &'static [(&'static str, &'static str, &'static str)] {
-        &[("user", "users", "userId"), ("session", "sessions", "sessionId"), ("resolver", "users", "resolvedByUserId"), ("resolvedByUser", "users", "resolvedByUserId")]
+        &[
+            ("user", "users", "userId"),
+            ("session", "sessions", "sessionId"),
+            ("resolver", "users", "resolvedByUserId"),
+            ("resolvedByUser", "users", "resolvedByUserId"),
+        ]
     }
 }
 
-/// Builder for SecurityEvent entity
+/// Builder for the `SecurityEvent` entity
 ///
-/// Provides a fluent API for constructing SecurityEvent instances.
-/// System fields (id, metadata, timestamps) are auto-initialized.
+/// Provides a fluent API for constructing `SecurityEvent` instances.
+/// System fields (`id`, `metadata`, timestamps) are auto-initialized.
 #[derive(Debug, Clone, Default)]
 pub struct SecurityEventBuilder {
     user_id: Option<Uuid>,
@@ -373,84 +448,102 @@ pub struct SecurityEventBuilder {
 }
 
 impl SecurityEventBuilder {
-    /// Set the user_id field (optional)
+    /// Set the `user_id` field (optional)
+    #[must_use]
     pub fn user_id(mut self, value: Uuid) -> Self {
         self.user_id = Some(value);
         self
     }
 
-    /// Set the session_id field (optional)
+    /// Set the `session_id` field (optional)
+    #[must_use]
     pub fn session_id(mut self, value: Uuid) -> Self {
         self.session_id = Some(value);
         self
     }
 
-    /// Set the event_type field (required)
+    /// Set the `event_type` field (required)
+    #[must_use]
     pub fn event_type(mut self, value: SecurityEventType) -> Self {
         self.event_type = Some(value);
         self
     }
 
-    /// Set the severity field (required)
+    /// Set the `severity` field (required)
+    #[must_use]
     pub fn severity(mut self, value: SecurityEventSeverity) -> Self {
         self.severity = Some(value);
         self
     }
 
-    /// Set the ip_address field (optional)
+    /// Set the `ip_address` field (optional)
+    #[must_use]
     pub fn ip_address(mut self, value: String) -> Self {
         self.ip_address = Some(value);
         self
     }
 
-    /// Set the user_agent field (optional)
+    /// Set the `user_agent` field (optional)
+    #[must_use]
     pub fn user_agent(mut self, value: String) -> Self {
         self.user_agent = Some(value);
         self
     }
 
-    /// Set the description field (optional)
+    /// Set the `description` field (optional)
+    #[must_use]
     pub fn description(mut self, value: String) -> Self {
         self.description = Some(value);
         self
     }
 
-    /// Set the details field (optional)
+    /// Set the `details` field (optional)
+    #[must_use]
     pub fn details(mut self, value: serde_json::Value) -> Self {
         self.details = Some(value);
         self
     }
 
-    /// Set the resolved field (default: `false`)
+    /// Set the `resolved` field (default: `false`)
+    #[must_use]
     pub fn resolved(mut self, value: bool) -> Self {
         self.resolved = Some(value);
         self
     }
 
-    /// Set the resolved_at field (optional)
+    /// Set the `resolved_at` field (optional)
+    #[must_use]
     pub fn resolved_at(mut self, value: DateTime<Utc>) -> Self {
         self.resolved_at = Some(value);
         self
     }
 
-    /// Set the resolved_by_user_id field (optional)
+    /// Set the `resolved_by_user_id` field (optional)
+    #[must_use]
     pub fn resolved_by_user_id(mut self, value: Uuid) -> Self {
         self.resolved_by_user_id = Some(value);
         self
     }
 
-    /// Set the resolution_notes field (optional)
+    /// Set the `resolution_notes` field (optional)
+    #[must_use]
     pub fn resolution_notes(mut self, value: String) -> Self {
         self.resolution_notes = Some(value);
         self
     }
 
-    /// Build the SecurityEvent entity
+    /// Build the `SecurityEvent` entity
     ///
-    /// Returns Err if any required field without a default is missing.
+    /// # Errors
+    ///
+    /// Returns `Err` if any required field without a default is missing.
     pub fn build(self) -> Result<SecurityEvent, String> {
-        let event_type = self.event_type.ok_or_else(|| "event_type is required".to_string())?;
-        let severity = self.severity.ok_or_else(|| "severity is required".to_string())?;
+        let event_type = self
+            .event_type
+            .ok_or_else(|| "event_type is required".to_string())?;
+        let severity = self
+            .severity
+            .ok_or_else(|| "severity is required".to_string())?;
 
         Ok(SecurityEvent {
             id: Uuid::new_v4(),

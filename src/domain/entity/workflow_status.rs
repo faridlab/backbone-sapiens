@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "workflow_status", rename_all = "snake_case")]
 pub enum WorkflowStatus {
+    #[default]
     Pending,
     Running,
     Paused,
@@ -44,13 +43,7 @@ impl FromStr for WorkflowStatus {
             "failed" => Ok(Self::Failed),
             "cancelled" => Ok(Self::Cancelled),
             "expired" => Ok(Self::Expired),
-            _ => Err(format!("Unknown WorkflowStatus variant: {}", s)),
+            _ => Err(format!("Unknown WorkflowStatus variant: {s}")),
         }
-    }
-}
-
-impl Default for WorkflowStatus {
-    fn default() -> Self {
-        Self::Pending
     }
 }

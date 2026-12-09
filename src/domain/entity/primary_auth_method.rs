@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "primary_auth_method", rename_all = "snake_case")]
 pub enum PrimaryAuthMethod {
+    #[default]
     Password,
     Sso,
     Oauth,
@@ -38,13 +37,7 @@ impl FromStr for PrimaryAuthMethod {
             "oauth" => Ok(Self::Oauth),
             "certificate" => Ok(Self::Certificate),
             "biometric" => Ok(Self::Biometric),
-            _ => Err(format!("Unknown PrimaryAuthMethod variant: {}", s)),
+            _ => Err(format!("Unknown PrimaryAuthMethod variant: {s}")),
         }
-    }
-}
-
-impl Default for PrimaryAuthMethod {
-    fn default() -> Self {
-        Self::Password
     }
 }

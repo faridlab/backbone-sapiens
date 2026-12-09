@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "generation_method", rename_all = "snake_case")]
 pub enum GenerationMethod {
+    #[default]
     UserInitiated,
     AdminEnforced,
     Automatic,
@@ -38,13 +37,7 @@ impl FromStr for GenerationMethod {
             "automatic" => Ok(Self::Automatic),
             "device_enrollment" => Ok(Self::DeviceEnrollment),
             "emergency" => Ok(Self::Emergency),
-            _ => Err(format!("Unknown GenerationMethod variant: {}", s)),
+            _ => Err(format!("Unknown GenerationMethod variant: {s}")),
         }
-    }
-}
-
-impl Default for GenerationMethod {
-    fn default() -> Self {
-        Self::UserInitiated
     }
 }

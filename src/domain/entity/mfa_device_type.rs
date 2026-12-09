@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "mfa_device_type", rename_all = "snake_case")]
 pub enum MFADeviceType {
+    #[default]
     Totp,
     Sms,
     Email,
@@ -41,13 +40,7 @@ impl FromStr for MFADeviceType {
             "hardware_key" => Ok(Self::HardwareKey),
             "biometric" => Ok(Self::Biometric),
             "push_notification" => Ok(Self::PushNotification),
-            _ => Err(format!("Unknown MFADeviceType variant: {}", s)),
+            _ => Err(format!("Unknown MFADeviceType variant: {s}")),
         }
-    }
-}
-
-impl Default for MFADeviceType {
-    fn default() -> Self {
-        Self::Totp
     }
 }

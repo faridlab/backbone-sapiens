@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "impersonation_session_status", rename_all = "snake_case")]
 pub enum ImpersonationSessionStatus {
+    #[default]
     Active,
     Ended,
     Expired,
@@ -35,13 +34,7 @@ impl FromStr for ImpersonationSessionStatus {
             "ended" => Ok(Self::Ended),
             "expired" => Ok(Self::Expired),
             "terminated" => Ok(Self::Terminated),
-            _ => Err(format!("Unknown ImpersonationSessionStatus variant: {}", s)),
+            _ => Err(format!("Unknown ImpersonationSessionStatus variant: {s}")),
         }
-    }
-}
-
-impl Default for ImpersonationSessionStatus {
-    fn default() -> Self {
-        Self::Active
     }
 }

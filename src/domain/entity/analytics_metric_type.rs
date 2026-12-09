@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
-use sqlx::Type;
 use std::str::FromStr;
 #[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "analytics_metric_type", rename_all = "snake_case")]
 pub enum AnalyticsMetricType {
+    #[default]
     Counter,
     Gauge,
     Histogram,
@@ -35,13 +34,7 @@ impl FromStr for AnalyticsMetricType {
             "gauge" => Ok(Self::Gauge),
             "histogram" => Ok(Self::Histogram),
             "timer" => Ok(Self::Timer),
-            _ => Err(format!("Unknown AnalyticsMetricType variant: {}", s)),
+            _ => Err(format!("Unknown AnalyticsMetricType variant: {s}")),
         }
-    }
-}
-
-impl Default for AnalyticsMetricType {
-    fn default() -> Self {
-        Self::Counter
     }
 }
