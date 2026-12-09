@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.2] - 2026-12-09
+
+### Security
+
+- `POST /reset-password` could be brute-forced. It had no throttle, and the six-digit code was
+  looked up by its hash alone, so while any reset was pending (15 minutes) anyone could try
+  codes and take over whichever account the code belonged to. Now:
+  - **Breaking: the request must name the address the code was mailed to.** The body is
+    `{email, token, new_password, confirm_password}`; a body without `email` answers
+    `400 {"error": "email is required: send the address the reset code was mailed to"}`.
+    Clients that send only `{token, new_password, confirm_password}` must add `email`.
+  - The code is looked up for that account only, by (user, code hash): a code named under
+    another address redeems nothing.
+  - The route is throttled before any code is looked up: 10 requests an hour per submitted
+    address and 30 an hour per client address, in buckets of its own; past either it answers the
+    forms' one `429`.
+  - Five refused codes for an address within an hour burn that account's pending reset codes,
+    so even the right code is refused until a new one is requested.
+  - An unknown address and a wrong, expired, used or burned code all answer the same
+    `400 {"error": "Invalid or expired reset code"}`; the separate "Reset code has expired"
+    sentence is gone.
+  - **Breaking (Rust API):** `AuthService::reset_password` takes the address first:
+    `reset_password(email, token, new_password, confirm_password)`.
+    `PasswordResetTokenRepository::find_valid_by_hash` is replaced by `find_valid_for_user`
+    (and `invalidate_unused` is added).
+  - Rules `RESET-1` to `RESET-3` in `schema/hooks/password_reset.hook.yaml`, proved by
+    `tests/password_reset_bruteforce_live.rs`.
+
+### Added
+
+- `AuthThrottleService::record`: count one event in a limit's window and answer the count,
+  without deciding or failing open.
+
 ## [0.19.1] - 2026-12-08
 
 ### Fixed

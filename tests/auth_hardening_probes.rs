@@ -524,7 +524,7 @@ async fn password_reset_revokes_device_keys() {
     .await
     .expect("seed reset token");
 
-    auth.reset_password(code, "ResetPassw0rd-3", "ResetPassw0rd-3")
+    auth.reset_password(&email, code, "ResetPassw0rd-3", "ResetPassw0rd-3")
         .await
         .expect("reset password");
 
