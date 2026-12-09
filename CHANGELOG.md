@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.2] - 2026-12-09
+
 ### Security
 
 - `POST /reset-password` could be brute-forced. It had no throttle, and the six-digit code was
