@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-09
+
+### Changed
+
+- The refresh-cookie builders no longer panic when the host's cookie path holds a byte a header
+  cannot carry. New fallible builders, `try_refresh_cookie_header` and
+  `try_clear_refresh_cookie_header`, are used by the auth routes: a bad path answers 500 with a
+  logged cause instead of a panic. `refresh_cookie_header` and `clear_refresh_cookie_header` stay,
+  deprecated, so existing callers still compile.
+- Results that were discarded are now propagated (a grant row that fails to serialise) or logged
+  before the existing fallback (event publishing, rollbacks after an earlier error, throttle pruning,
+  the job scheduler join, and the auth-context, session, device-trust and signup-policy lookups).
+  Fail-closed behaviour and the no-enumeration answers are unchanged.
+- The crate forbids unsafe code.
+
+### Removed
+
+- Source files left by the retired backbone-schema generator (application commands and queries,
+  projections, per-entity HTTP guards, the subscription registry, the integration stub). No module
+  declared them, so they were never compiled; the public API is unchanged.
+
 ## [0.19.2] - 2026-12-09
 
 ### Security
