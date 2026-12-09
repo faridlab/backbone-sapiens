@@ -37,18 +37,40 @@ impl PasswordResetTokenRepository {
         .await?;
         Ok(result)
     }
-    /// Find a valid (unused and not expired) password-reset token by its hash.
-    pub async fn find_valid_by_hash(&self, token_hash: &str) -> Result<Option<PasswordResetToken>> {
+    /// Find a valid (unused and not expired) password-reset token of `user_id`
+    /// by its hash.
+    ///
+    /// The lookup is always scoped to one account: a reset code is six digits,
+    /// so a lookup by hash alone would let a guessed code redeem whichever
+    /// account happens to have it pending.
+    ///
+    /// # Errors
+    /// A database error.
+    pub async fn find_valid_for_user(
+        &self,
+        user_id: Uuid,
+        token_hash: &str,
+    ) -> Result<Option<PasswordResetToken>> {
         let sql = format!(
             "SELECT * FROM {TABLE_NAME} \
-             WHERE token_hash = $1 AND is_used = false AND expires_at > NOW() \
+             WHERE user_id = $1 AND token_hash = $2 AND is_used = false AND expires_at > NOW() \
              LIMIT 1"
         );
         let result = sqlx::query_as::<_, PasswordResetToken>(&sql)
-        .bind(token_hash)
-        .fetch_optional(self.pool())
-        .await?;
+            .bind(user_id)
+            .bind(token_hash)
+            .fetch_optional(self.pool())
+            .await?;
         Ok(result)
+    }
+
+    /// Mark every unused token of `user_id` used; answers how many it marked.
+    ///
+    /// # Errors
+    /// A database error.
+    pub async fn invalidate_unused(&self, user_id: Uuid) -> Result<u64> {
+        let mut conn = self.pool().acquire().await?;
+        Ok(Self::invalidate_unused_on_tx(&mut conn, user_id).await?)
     }
 }
 

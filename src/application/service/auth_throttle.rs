@@ -101,6 +101,22 @@ impl AuthThrottleService {
         limit: ThrottleLimit,
         subject: &str,
     ) -> ThrottleDecision {
+        match self.record(limit, subject).await {
+            Ok(counted) if counted > limit.max => ThrottleDecision::Refused,
+            Ok(_) | Err(_) => ThrottleDecision::Allowed,
+        }
+    }
+
+    /// Count one event against `limit`'s current window for `subject` and
+    /// answer how many that window now holds, this one included.
+    ///
+    /// Unlike [`Self::check_and_increment`] this does not decide anything and
+    /// does not fail open: a caller that acts on the count (burning a reset
+    /// code after repeated failures) needs to know when it could not count.
+    ///
+    /// # Errors
+    /// The database error of the upsert.
+    pub async fn record(&self, limit: ThrottleLimit, subject: &str) -> Result<i64, sqlx::Error> {
         // Fixed windows aligned to the epoch: for a 1-hour window every bucket
         // starts on the hour, for a 1-minute window on the minute. Cheap,
         // deterministic, and shared by every replica. The start is TRUNCATED
@@ -114,7 +130,7 @@ impl AuthThrottleService {
         let key = limit.bucket_key(subject);
         let scope = limit.scope.as_str();
 
-        let counted: i64 = match sqlx::query_scalar(
+        sqlx::query_scalar(
             "INSERT INTO sapiens.auth_throttle_buckets (scope, bucket_key, window_start, count) \
              VALUES ($1, $2, $3, 1) \
              ON CONFLICT (scope, bucket_key, window_start) \
@@ -126,15 +142,6 @@ impl AuthThrottleService {
         .bind(window_start)
         .fetch_one(&self.pool)
         .await
-        {
-            Ok(n) => n,
-            Err(_) => return ThrottleDecision::Allowed,
-        };
-
-        if counted > limit.max {
-            return ThrottleDecision::Refused;
-        }
-        ThrottleDecision::Allowed
     }
 
     /// Best-effort cleanup of long-dead windows. Called opportunistically by

@@ -14,6 +14,7 @@ use sqlx::PgPool;
 use tracing::{error, info, warn};
 use uuid::Uuid;
 
+use crate::application::service::auth_throttle::{AuthThrottleService, ThrottleLimit};
 use crate::application::service::mfa_policy::{MfaPolicy, MfaSubject, OptionalMfa};
 use crate::application::service::mfa_service::{ClientInfo, EnrolmentStart, IssuedChallenge, MfaError, MfaProof, MfaService};
 use crate::domain::entity::{UserDomainEvent, UserStatus};
@@ -238,6 +239,23 @@ fn validate_email(email: &str) -> Result<(), AuthError> {
 
 /// Validate new password (both new_password and confirm_password match).
 /// Enforces minimum 8 characters with at least one letter and one number.
+/// The one answer for a reset code that does not redeem: unknown address,
+/// wrong, expired, used or burned code alike.
+pub const RESET_CODE_REFUSED: &str = "Invalid or expired reset code";
+
+/// Refused reset codes for one address, within [`RESET_FAILURE_WINDOW`], that
+/// burn the account's pending codes.
+pub const RESET_FAILURES_BEFORE_BURN: i64 = 5;
+
+/// The window the refused reset codes of an address are counted in. Its
+/// `max` is not used: the count is compared with [`RESET_FAILURES_BEFORE_BURN`].
+const RESET_FAILURE_WINDOW: ThrottleLimit =
+    ThrottleLimit::identity_const(RESET_FAILURES_BEFORE_BURN, chrono::TimeDelta::hours(1));
+
+/// Prefix of the refused-code counters, so they never share a bucket with a
+/// form's throttle on the same address.
+const RESET_FAILURE_BUCKET: &str = "reset-password-refused";
+
 fn validate_new_password(password: &str, confirm: &str) -> Result<(), AuthError> {
     // Length requirement
     if password.len() < 8 {
@@ -359,6 +377,10 @@ pub struct AuthService {
     mfa: Arc<MfaService>,
     /// Who must enrol; [`OptionalMfa`] unless the host sets one.
     mfa_policy: Arc<dyn MfaPolicy>,
+    /// Durable counters over the same pool: the refused reset codes per
+    /// address, which burn the account's pending code (see
+    /// [`AuthService::reset_password`]).
+    counters: AuthThrottleService,
 }
 
 impl AuthService {
@@ -372,6 +394,7 @@ impl AuthService {
         db_pool: PgPool,
     ) -> Self {
         let mfa = Arc::new(MfaService::new(db_pool.clone()));
+        let counters = AuthThrottleService::new(db_pool.clone());
         Self {
             user_repo,
             session_repo,
@@ -383,6 +406,7 @@ impl AuthService {
             domain_event_bus: None,
             mfa,
             mfa_policy: Arc::new(OptionalMfa),
+            counters,
         }
     }
 
@@ -1187,28 +1211,57 @@ impl AuthService {
 
     // ── Reset Password ──────────────────────────────────────────────────────
 
+    /// Set a new password with the code [`AuthService::forgot_password`]
+    /// mailed to `email`.
+    ///
+    /// The code is looked up for the account `email` names, never by its hash
+    /// alone: a code is six digits, so an unscoped lookup would let a guessed
+    /// code take over whichever account has one pending. Every refused code
+    /// for an address counts; at [`RESET_FAILURES_BEFORE_BURN`] refusals in a
+    /// window the account's pending codes are burned, so even the right code
+    /// is refused until a new one is requested.
+    ///
+    /// An unknown address, a wrong code, an expired code and a burned code all
+    /// answer the same [`RESET_CODE_REFUSED`], and the unknown address does
+    /// the same work, so the answer reveals nothing about which accounts exist.
+    ///
+    /// On success every session and every trusted-device key of the account
+    /// is revoked.
+    ///
+    /// # Errors
+    /// [`AuthError::Validation`] for a password the rules refuse or a refused
+    /// code; [`AuthError::Internal`] for a database failure.
     pub async fn reset_password(
         &self,
+        email: &str,
         token: &str,
         new_password: &str,
         confirm_password: &str,
     ) -> Result<(), AuthError> {
         validate_new_password(new_password, confirm_password)?;
 
+        let email = email.trim();
         let token_hash = crypto::hash_token(token.trim());
+
+        // An unknown address looks a code up for the nil account, which owns
+        // none: the same queries run either way.
+        let user_id = self
+            .user_repo
+            .find_by_email_for_auth(email)
+            .await
+            .map_err(AuthError::Internal)?
+            .map_or(Uuid::nil(), |user| user.id);
 
         let token_row = self
             .password_token_repo
-            .find_valid_by_hash(&token_hash)
+            .find_valid_for_user(user_id, &token_hash)
             .await
-            .map_err(|e| AuthError::Internal(e))?
-            .ok_or_else(|| AuthError::Validation("Invalid or expired reset code".into()))?;
+            .map_err(AuthError::Internal)?;
 
-        if token_row.expires_at < Utc::now() {
-            return Err(AuthError::Validation(
-                "Reset code has expired. Please request a new one.".into(),
-            ));
-        }
+        let Some(token_row) = token_row else {
+            self.count_refused_reset(email, user_id).await?;
+            return Err(AuthError::Validation(RESET_CODE_REFUSED.into()));
+        };
 
         let password_hash =
             crypto::hash_password(new_password).map_err(|e| {
@@ -1267,6 +1320,31 @@ impl AuthService {
             self.email.send_password_changed_email(&user.email).await;
         }
 
+        Ok(())
+    }
+
+    /// Count one refused reset code for `email`; at
+    /// [`RESET_FAILURES_BEFORE_BURN`] refusals burn the pending codes of
+    /// `user_id` (the nil id for an unknown address, which owns none).
+    async fn count_refused_reset(&self, email: &str, user_id: Uuid) -> Result<(), AuthError> {
+        let refusals = self
+            .counters
+            .record(RESET_FAILURE_WINDOW, &format!("{RESET_FAILURE_BUCKET}:{email}"))
+            .await
+            .map_err(|e| AuthError::Internal(e.into()))?;
+        if refusals >= RESET_FAILURES_BEFORE_BURN {
+            let burned = self
+                .password_token_repo
+                .invalidate_unused(user_id)
+                .await
+                .map_err(AuthError::Internal)?;
+            if burned > 0 {
+                warn!(
+                    "Burned {} pending password reset code(s) for user {} after {} refused codes",
+                    burned, user_id, refusals
+                );
+            }
+        }
         Ok(())
     }
 

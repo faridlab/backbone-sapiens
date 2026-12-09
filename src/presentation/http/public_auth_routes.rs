@@ -68,6 +68,15 @@ const LOGIN_IP_LIMIT: ThrottleLimit = ThrottleLimit::ip_const(30, TimeDelta::min
 const FORGOT_IDENTITY_LIMIT: ThrottleLimit =
     ThrottleLimit::identity_const(3, TimeDelta::hours(1));
 const FORGOT_IP_LIMIT: ThrottleLimit = ThrottleLimit::ip_const(20, TimeDelta::hours(1));
+/// Reset-code submission: a six-digit code lives 15 minutes, so the address
+/// and the client get a handful of tries each (the service also burns the
+/// pending code after five refusals for an address).
+const RESET_IDENTITY_LIMIT: ThrottleLimit =
+    ThrottleLimit::identity_const(10, TimeDelta::hours(1));
+const RESET_IP_LIMIT: ThrottleLimit = ThrottleLimit::ip_const(30, TimeDelta::hours(1));
+/// Prefix of the reset form's bucket subjects, so its counts never share a
+/// bucket with the other forms' (which key on the bare address or client).
+const RESET_BUCKET: &str = "reset-password";
 /// Verification-code submission.
 const VERIFY_IDENTITY_LIMIT: ThrottleLimit =
     ThrottleLimit::identity_const(10, TimeDelta::hours(1));
@@ -237,18 +246,26 @@ fn client_ip(headers: &HeaderMap) -> String {
 }
 
 /// Run both throttle dimensions for a form submission. Every refusal is the
-/// same 429 body regardless of which dimension tripped.
+/// same 429 body regardless of which dimension tripped. A `bucket` prefixes
+/// both subjects, so that form's counts are its own; `None` keys on the bare
+/// identity and client address.
 async fn throttle_gate(
     svc: &AuthThrottleService,
     headers: &HeaderMap,
+    bucket: Option<&str>,
     identity: &str,
     identity_limit: ThrottleLimit,
     ip_limit: ThrottleLimit,
 ) -> Option<axum::response::Response> {
-    if svc.check_and_increment(identity_limit, identity).await == ThrottleDecision::Refused {
+    let ip = client_ip(headers);
+    let (identity, ip) = match bucket {
+        Some(bucket) => (format!("{bucket}:{identity}"), format!("{bucket}:{ip}")),
+        None => (identity.to_string(), ip),
+    };
+    if svc.check_and_increment(identity_limit, &identity).await == ThrottleDecision::Refused {
         return Some(throttled());
     }
-    if svc.check_and_increment(ip_limit, &client_ip(headers)).await == ThrottleDecision::Refused {
+    if svc.check_and_increment(ip_limit, &ip).await == ThrottleDecision::Refused {
         return Some(throttled());
     }
     None
@@ -320,6 +337,11 @@ struct ForgotPasswordRequest {
 
 #[derive(Deserialize)]
 struct ResetPasswordRequest {
+    /// The address the code was mailed to. Optional only so its absence is a
+    /// named 400 rather than a deserialization error: the code is redeemed
+    /// for this account only.
+    #[serde(default)]
+    email: Option<String>,
     token: String,
     new_password: String,
     confirm_password: String,
@@ -352,6 +374,7 @@ async fn register(
     if let Some(response) = throttle_gate(
         &state.throttle,
         &headers,
+        None,
         &req.email,
         REGISTER_IDENTITY_LIMIT,
         REGISTER_IP_LIMIT,
@@ -427,6 +450,7 @@ async fn login(
     if let Some(response) = throttle_gate(
         &state.throttle,
         &headers,
+        None,
         &req.email,
         LOGIN_IDENTITY_LIMIT,
         LOGIN_IP_LIMIT,
@@ -544,6 +568,7 @@ async fn challenge_throttle(
     throttle_gate(
         &state.throttle,
         headers,
+        None,
         &crypto::hash_token(mfa_token),
         MFA_CHALLENGE_IDENTITY_LIMIT,
         MFA_CHALLENGE_IP_LIMIT,
@@ -743,6 +768,7 @@ async fn verify_email(
     if let Some(response) = throttle_gate(
         &state.throttle,
         &headers,
+        None,
         &req.email,
         VERIFY_IDENTITY_LIMIT,
         VERIFY_IP_LIMIT,
@@ -770,6 +796,7 @@ async fn forgot_password(
     if let Some(response) = throttle_gate(
         &state.throttle,
         &headers,
+        None,
         &req.email,
         FORGOT_IDENTITY_LIMIT,
         FORGOT_IP_LIMIT,
@@ -791,18 +818,38 @@ async fn forgot_password(
     }
 }
 
-/// POST /reset-password — consume a reset code. Resets revoke every session
-/// and every trusted-device key for the account (service-side).
+/// POST /reset-password — consume a reset code for the address it was mailed
+/// to. Throttled per address and per client before any code is checked; an
+/// unknown address and a wrong, expired or burned code are the SAME 400.
+/// Resets revoke every session and every trusted-device key for the account
+/// (service-side).
 async fn reset_password(
     State(state): State<PublicAuthState>,
+    headers: HeaderMap,
     Json(req): Json<ResetPasswordRequest>,
 ) -> axum::response::Response {
+    let Some(email) = req.email.as_deref().map(str::trim).filter(|e| !e.is_empty()) else {
+        return bad_request("email is required: send the address the reset code was mailed to");
+    };
+    if let Some(response) = throttle_gate(
+        &state.throttle,
+        &headers,
+        Some(RESET_BUCKET),
+        email,
+        RESET_IDENTITY_LIMIT,
+        RESET_IP_LIMIT,
+    )
+    .await
+    {
+        return response;
+    }
+
     match state
         .auth
-        .reset_password(&req.token, &req.new_password, &req.confirm_password)
+        .reset_password(email, &req.token, &req.new_password, &req.confirm_password)
         .await
     {
-        Ok(_) => accepted("Password has been reset"),
+        Ok(()) => accepted("Password has been reset"),
         Err(AuthError::Validation(msg)) => bad_request(&msg),
         Err(_) => axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
