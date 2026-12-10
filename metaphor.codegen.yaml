@@ -11,7 +11,8 @@
 # beside the hand-written files the generator does not produce. Every other file
 # under src/ is generated again.
 #
-# A file stays listed until its hand edits move into CUSTOM markers; check a
+# A file stays listed until its hand edits move into a `<name>.ext.rs` extension
+# file beside the generated one (ADR-0031; CUSTOM markers are retired); check a
 # regeneration loses nothing before you remove an entry.
 
 user_owned:
