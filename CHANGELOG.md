@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.1] - 2026-12-17
+
+### Fixed
+
+- `AuthService::forgot_password` no longer mails a reset code it could not store. When the
+  database refuses the reset token, the failure is logged and no mail is sent; before, the error
+  was logged and the mail went out anyway, so the user held a code that could never work. The
+  request still answers like one for an unknown address (the route's 200 with its neutral
+  message), so a failed store reveals nothing about which accounts exist. The user can ask for a
+  new code.
+
 ## [0.21.0] - 2026-12-10
 
 Regenerated with metaphor-schema 0.45.1.

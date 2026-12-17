@@ -1191,6 +1191,9 @@ impl AuthService {
     // ── Forgot Password ─────────────────────────────────────────────────────
 
     /// Send a password reset OTP. Always returns Ok to prevent email enumeration.
+    /// The code is mailed only once it is stored: when the database refuses it,
+    /// nothing is mailed and the failure is logged, with the same `Ok` an
+    /// unknown address gets.
     /// Uses constant-time processing to prevent timing attacks on email enumeration.
     pub async fn forgot_password(&self, email: &str) -> Result<(), AuthError> {
         // Always perform the same cryptographic operations to prevent timing attacks
@@ -1214,16 +1217,21 @@ impl AuthService {
             return Ok(());
         };
 
-        // User exists — create the reset token
+        // User exists — store the reset token. A code that was never stored can
+        // never be redeemed, so it is not mailed. The answer stays the one an
+        // unknown address gets: an error only for a known address would tell a
+        // caller which accounts exist, so the failure is logged and the user
+        // asks again.
         if let Err(e) = self
             .password_token_repo
             .create_reset_token(user.id, &otp_hash, expires, &metadata)
             .await
         {
             error!(
-                "Failed to create password reset token for user {}: {}",
+                "Failed to store password reset token for user {}: {}; no reset mail sent",
                 user.id, e
             );
+            return Ok(());
         }
 
         // Email service logs its own success/failure, no need for additional logging here
