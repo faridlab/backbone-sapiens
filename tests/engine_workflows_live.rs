@@ -147,6 +147,14 @@ async fn a_staged_export_event_runs_data_export_once() {
     // database's now(), and the two clocks may differ by a few milliseconds.
     let started_at: chrono::DateTime<chrono::Utc> =
         sqlx::query_scalar("SELECT now()").fetch_one(&pool).await.unwrap();
+    // The staged event names the org-unit node its instance is stamped with; the
+    // workflow tables' kind guard refuses an id that is no node of the tree.
+    let event_unit = uuid::Uuid::parse_str("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee").unwrap();
+    sqlx::query("INSERT INTO organization.org_units (id, kind) VALUES ($1, 'company') ON CONFLICT (id) DO NOTHING")
+        .bind(event_unit)
+        .execute(&pool)
+        .await
+        .unwrap();
     let services = services(&pool);
     let rt = runtime_of(&pool, services.clone());
     let user = seed_user(&pool, &services).await;
@@ -179,7 +187,7 @@ async fn a_staged_export_event_runs_data_export_once() {
             aggregate_type: "DataExport".into(),
             aggregate_id: export_id.clone(),
             company_id: uuid::Uuid::nil(),
-            org_unit_id: Some(uuid::Uuid::parse_str("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee").unwrap()),
+            org_unit_id: Some(event_unit),
             payload: json!({
                 "user_id": user.to_string(), "requested_by": user.to_string(),
                 "format": "json", "includes": [],

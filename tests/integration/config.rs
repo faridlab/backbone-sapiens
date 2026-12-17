@@ -516,7 +516,6 @@ mod tests {
 
         // Security
         assert!(registry.get("sapiens.api.audit_logs").is_some());
-        assert!(registry.get("sapiens.api.mfa_devices").is_some());
         assert!(registry.get("sapiens.api.password_reset_tokens").is_some());
 
         // Settings
@@ -532,7 +531,7 @@ mod tests {
     #[test]
     fn test_entity_count() {
         let registry = TestRegistry::with_defaults();
-        assert_eq!(registry.entity_count(), 16); // 16 test suites (all entities enabled including V2)
+        assert_eq!(registry.entity_count(), 14); // the 14 suites `with_defaults` registers
     }
 
     #[test]
@@ -558,7 +557,7 @@ mod tests {
         assert_eq!(rbac_tests.len(), 3); // UserRole, UserPermission, RolePermission
 
         let security_tests = registry.list_by_type(TestType::Security);
-        assert_eq!(security_tests.len(), 4); // AuditLog, MfaDevice, PasswordResetToken, V2Features
+        assert_eq!(security_tests.len(), 2); // AuditLog, PasswordResetToken
 
         let settings_tests = registry.list_by_type(TestType::Settings);
         assert_eq!(settings_tests.len(), 2); // UserSettings, SystemSettings

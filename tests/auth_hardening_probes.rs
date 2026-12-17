@@ -408,7 +408,14 @@ async fn known_code(pool: &PgPool, email: &str, code: &str) {
 async fn verifying_an_email_never_lifts_a_suspension() {
     let pool = pool().await;
     let auth = auth_service(&pool).await;
-    for (prefix, before, after) in [("pending", None, "active"), ("suspended", Some("suspended"), "suspended")] {
+    // The user's state machine declares `suspend` from `active` and `inactive` only, so a
+    // fresh account (pending verification) reaches suspension through activation, exactly
+    // as the spec has it; the database refuses the undeclared direct step.
+    let suspended_path: &[&str] = &["active", "suspended"];
+    for (prefix, before, after) in [
+        ("pending", &[][..], "active"),
+        ("suspended", suspended_path, "suspended"),
+    ] {
         let t = tag();
         let email = format!("verify-{prefix}-{t}@probe.example");
         auth.register(RegisterInput {
@@ -422,13 +429,13 @@ async fn verifying_an_email_never_lifts_a_suspension() {
         })
         .await
         .expect("register probe user");
-        if let Some(status) = before {
+        for status in before {
             sqlx::query("UPDATE users SET status = $1::text::user_status WHERE email = $2")
                 .bind(status)
                 .bind(&email)
                 .execute(&pool)
                 .await
-                .expect("suspend probe user");
+                .expect("walk the probe user through its declared transitions");
         }
         known_code(&pool, &email, "424242").await;
         auth.verify_email(&email, "424242").await.expect("the code verifies");
@@ -510,8 +517,10 @@ async fn password_reset_revokes_device_keys() {
     // carry straight from the probe path instead: the service accepts the token
     // argument to reset_password, so mint one through the repo contract by
     // hashing a known code the same way the service does.
-    let code = "1234567890abcdef";
-    let hash = backbone_sapiens::infrastructure::auth::crypto::hash_token(code);
+    // Unique per run: the token hash is unique in the table, and a probe database outlives
+    // the run, so a fixed code would collide with the row an earlier run left.
+    let code = format!("1234567890abcdef{}", tag());
+    let hash = backbone_sapiens::infrastructure::auth::crypto::hash_token(&code);
     sqlx::query(
         "INSERT INTO sapiens.password_reset_tokens \
          (id, user_id, token_hash, expires_at, used_at, ip_address, metadata) \
@@ -524,7 +533,7 @@ async fn password_reset_revokes_device_keys() {
     .await
     .expect("seed reset token");
 
-    auth.reset_password(&email, code, "ResetPassw0rd-3", "ResetPassw0rd-3")
+    auth.reset_password(&email, &code, "ResetPassw0rd-3", "ResetPassw0rd-3")
         .await
         .expect("reset password");
 
