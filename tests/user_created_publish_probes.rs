@@ -59,42 +59,18 @@ async fn pool() -> PgPool {
     PgPool::connect(&url).await.expect("connect DB")
 }
 
-/// Seed the org spine nodes a membership row must name (the kind guard rejects
-/// ids that are not organization.org_units nodes): one root plus a company
-/// node under it. Fixed ids + ON CONFLICT keep the fixture re-runnable across
-/// suite runs against the same database.
+/// Seed the org-unit node a membership row must name (the kind guard rejects
+/// ids that are not organization.org_units nodes). Only `id` and `kind` are
+/// written: they are the whole of the table the organization test stub carries,
+/// and all the kind guard reads. A fixed id + ON CONFLICT keep the fixture
+/// re-runnable across suite runs against the same database.
 async fn seed_org_nodes(pool: &PgPool) -> Uuid {
-    let fixed_root: Uuid = "00000000-0000-4000-8000-000000000101".parse().unwrap();
     let company: Uuid = "00000000-0000-4000-8000-000000000102".parse().unwrap();
-    // Exactly one root may exist per database (partial unique on kind); adopt
-    // whichever root is already there instead of inserting a second one.
-    let root: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM organization.org_units WHERE kind = 'root' LIMIT 1",
-    )
-    .fetch_optional(pool)
-    .await
-    .expect("find root org node");
-    let root = match root {
-        Some(r) => r,
-        None => {
-            sqlx::query(
-                "INSERT INTO organization.org_units (id, kind, parent_id, name, metadata) \
-                 VALUES ($1, 'root', NULL, 'user-created probe root', '{}'::jsonb)",
-            )
-            .bind(fixed_root)
-            .execute(pool)
-            .await
-            .expect("seed root org node");
-            fixed_root
-        }
-    };
     sqlx::query(
-        "INSERT INTO organization.org_units (id, kind, parent_id, name, metadata) \
-         VALUES ($1, 'company', $2, 'user-created probe company', '{}'::jsonb) \
+        "INSERT INTO organization.org_units (id, kind) VALUES ($1, 'company') \
          ON CONFLICT (id) DO NOTHING",
     )
     .bind(company)
-    .bind(root)
     .execute(pool)
     .await
     .expect("seed company org node");
