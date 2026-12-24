@@ -58,7 +58,9 @@ impl EmailVerificationTokenRepository {
     }
     /// Update the status of a specific token.
     pub async fn update_token_status(&self, token_id: Uuid, status: &str) -> Result<()> {
-        let sql = format!("UPDATE {TABLE_NAME} SET status = $2 WHERE id = $1");
+        let sql = format!(
+            "UPDATE {TABLE_NAME} SET status = $2::text::email_verification_token_status WHERE id = $1"
+        );
         sqlx::query(&sql)
         .bind(token_id)
         .bind(status)
