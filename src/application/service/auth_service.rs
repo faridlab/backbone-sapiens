@@ -1123,6 +1123,44 @@ impl AuthService {
             .unwrap_or(false)
     }
 
+    /// End the one sign-in a refresh token belongs to: its whole rotation
+    /// family, so no older or newer token of that sign-in keeps working, while
+    /// the account's other sign-ins stay alive.
+    ///
+    /// A token already rotated away still names its family, so a client that
+    /// lost a rotation answer does not leave the successor alive. An unknown
+    /// token ends nothing and is not an error.
+    ///
+    /// # Errors
+    ///
+    /// [`AuthError::Internal`] when the session cannot be read or revoked.
+    pub async fn logout_session(&self, token: &str) -> Result<u64, AuthError> {
+        let Some(session) = self
+            .session_repo
+            .find_by_token_hash(&crypto::hash_token(token))
+            .await
+            .map_err(AuthError::Internal)?
+        else {
+            return Ok(0);
+        };
+        let count = self
+            .session_repo
+            .revoke_family(session.family_id)
+            .await
+            .map_err(AuthError::Internal)?;
+
+        info!(
+            "User {} logged out of one sign-in, {} sessions revoked",
+            session.user_id, count
+        );
+        Ok(count)
+    }
+
+    /// End every sign-in of an account.
+    ///
+    /// # Errors
+    ///
+    /// [`AuthError::Internal`] when the sessions cannot be revoked.
     pub async fn logout(&self, user_id: Uuid) -> Result<u64, AuthError> {
         let count = self
             .session_repo
