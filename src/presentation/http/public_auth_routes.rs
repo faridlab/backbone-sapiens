@@ -734,29 +734,62 @@ async fn refresh(
     }
 }
 
-/// POST /logout — revoke every session of the token's owner. The token is
-/// read from the body or the cookie, whichever is present. Idempotent and
-/// never an oracle; in cookie mode the answer always clears the cookie.
+/// Which sign-ins `POST /logout` ends, from the body's optional `scope`.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum LogoutScope {
+    /// Only the sign-in the presented refresh token belongs to.
+    Session,
+    /// Every sign-in of the account; what a request without `scope` asks for.
+    All,
+}
+
+/// Read `scope` from a logout body. A body without one, including an empty or
+/// unreadable body, means [`LogoutScope::All`]; a `scope` that is present and
+/// is neither `"session"` nor `"all"` is an error.
+fn logout_scope(bytes: &axum::body::Bytes) -> Result<LogoutScope, serde_json::Error> {
+    let Ok(body) = serde_json::from_slice::<serde_json::Value>(bytes) else {
+        return Ok(LogoutScope::All);
+    };
+    body.get("scope")
+        .map_or(Ok(LogoutScope::All), LogoutScope::deserialize)
+}
+
+/// POST /logout — revoke sign-ins of the token's owner: all of them, or with
+/// `"scope": "session"` only the one the token belongs to. The token is read
+/// from the body or the cookie, whichever is present. Idempotent and never an
+/// oracle; in cookie mode an accepted request always clears the cookie, and a
+/// refused `scope` changes nothing.
 async fn logout(
     State(state): State<PublicAuthState>,
     headers: HeaderMap,
     bytes: axum::body::Bytes,
 ) -> axum::response::Response {
+    let Ok(scope) = logout_scope(&bytes) else {
+        return bad_request("scope must be \"session\" or \"all\"");
+    };
     let token = body_refresh_token(&bytes)
         .ok()
         .flatten()
         .or_else(|| refresh_cookie::cookie_value(&headers, refresh_cookie::REFRESH_COOKIE_NAME));
-    let mut response = match token.as_deref() {
-        Some(token) => match state.auth.resolve_refresh_token_owner(token).await {
-            Some(owner) => match state.auth.logout(owner.user_id).await {
-                Ok(_) => accepted("Logged out"),
-                Err(_) => axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response(),
-            },
-            // An unknown token logs "out" successfully — logout is idempotent
-            // and must not confirm which tokens exist.
-            None => accepted("Logged out"),
-        },
-        None => accepted("Logged out"),
+    let revoked = match (token.as_deref(), scope) {
+        (Some(token), LogoutScope::Session) => state.auth.logout_session(token).await.map(drop),
+        (Some(token), LogoutScope::All) => {
+            match state.auth.resolve_refresh_token_owner(token).await {
+                Some(owner) => state.auth.logout(owner.user_id).await.map(drop),
+                None => Ok(()),
+            }
+        }
+        (None, _) => Ok(()),
+    };
+    // An unknown token logs "out" successfully — logout is idempotent and must
+    // not confirm which tokens exist.
+    let mut response = match revoked {
+        Ok(()) => accepted("Logged out"),
+        Err(err) => {
+            tracing::error!(error = %err, "logout could not revoke");
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
     };
     if let Some(path) = state.cookie_path() {
         match refresh_cookie::try_clear_refresh_cookie_header(path) {

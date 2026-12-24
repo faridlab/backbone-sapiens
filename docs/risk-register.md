@@ -1,0 +1,8 @@
+# Risk register
+
+One line per change that touches money, auth or permissions, order or payment state, data erasure or
+privacy, or a contract other modules use. The weekly run checks the open lines first and clears them.
+
+| Date | What changed | What proves it | Cleared |
+|---|---|---|---|
+| 2026-12-24 | `POST /logout` accepts `"scope": "session"` to end one sign-in; without it every sign-in still ends | `tests/logout_scope_live.rs`, `cookie_mode_journey` in `tests/auth_hardening_probes.rs` | |

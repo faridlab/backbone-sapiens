@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `POST /logout` takes an optional `"scope"`. `"session"` ends only the sign-in the presented
+  refresh token belongs to (its whole rotation family) and leaves the account's other sign-ins
+  alive. `"all"`, or no `scope`, ends every sign-in as before. Any other value, `null` included,
+  is answered 400 and ends nothing. Cookie mode sends `{"scope": "session"}` with the cookie.
+- `AuthService::logout_session`, the service call behind it.
+
 ## [0.21.1] - 2026-12-17
 
 ### Fixed

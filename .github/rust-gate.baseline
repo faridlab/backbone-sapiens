@@ -3,7 +3,7 @@
 fmt_files=165
 clippy_errors=0
 clippy_warnings=290
-clippy_pedantic=2766
+clippy_pedantic=2764
 unwrap_expect=0
 deny_errors=0
 schema_doctor=30
