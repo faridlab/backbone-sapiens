@@ -14,6 +14,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   alive. `"all"`, or no `scope`, ends every sign-in as before. Any other value, `null` included,
   is answered 400 and ends nothing. Cookie mode sends `{"scope": "session"}` with the cookie.
 - `AuthService::logout_session`, the service call behind it.
+- `POST /resend-verification` mails a new verification code, which replaces the old one. Every
+  address gets the same 200. An address may ask three times an hour, and nothing is sent within two
+  minutes of the last code.
+
+### Changed
+
+- `POST /login` answers an unverified account 403 with the code `EMAIL_NOT_VERIFIED`, and only after
+  the right password. Before, it answered 401 "Invalid email or password". A wrong password still
+  gets that answer.
+- `POST /register` answers 409 with the code `USERNAME_ALREADY_EXISTS` when the chosen username is
+  taken, whether or not the address is known, and 400 when the username breaks the naming rules.
+  Before, it answered 202 and created no account.
+
+### Fixed
+
+- Registering without a username always leads to an account. It is still derived from the email, but
+  a taken one gets a random suffix, and an address that is no valid username (`jo@`, `ayu+shop@`) is
+  made into one. Before, the form answered 202 and created no account. Derived usernames are now in
+  lower case.
+- A verification code that expired or was tried too often is now marked so in the database. The
+  update always failed, so the code stayed pending.
+- `POST /register` answers 400 to an email with a space in it. Before, it answered 202 and created no
+  account.
 
 ## [0.21.1] - 2026-12-17
 

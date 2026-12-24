@@ -46,6 +46,19 @@ impl UserRepository {
         .await?;
         Ok(row.0)
     }
+    /// Whether a live user has this username.
+    ///
+    /// # Errors
+    /// The database error.
+    pub async fn username_exists(&self, username: &str) -> Result<bool> {
+        let row: (bool,) = sqlx::query_as(
+            "SELECT EXISTS(SELECT 1 FROM users WHERE username = $1 AND metadata->>'deleted_at' IS NULL)",
+        )
+        .bind(username)
+        .fetch_one(self.pool())
+        .await?;
+        Ok(row.0)
+    }
     /// Increment the failed login counter and optionally set a lock expiry.
     pub async fn increment_failed_attempts(
         &self,

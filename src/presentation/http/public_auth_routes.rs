@@ -81,6 +81,14 @@ const RESET_BUCKET: &str = "reset-password";
 const VERIFY_IDENTITY_LIMIT: ThrottleLimit =
     ThrottleLimit::identity_const(10, TimeDelta::hours(1));
 const VERIFY_IP_LIMIT: ThrottleLimit = ThrottleLimit::ip_const(60, TimeDelta::hours(1));
+/// Asking for a new verification code: an email-sending form, as tight as the
+/// password-reset one.
+const RESEND_IDENTITY_LIMIT: ThrottleLimit =
+    ThrottleLimit::identity_const(3, TimeDelta::hours(1));
+const RESEND_IP_LIMIT: ThrottleLimit = ThrottleLimit::ip_const(20, TimeDelta::hours(1));
+/// Prefix of that form's bucket subjects, so that signing up does not use up
+/// its counts.
+const RESEND_BUCKET: &str = "resend-verification";
 /// The second sign-in step. Each challenge allows five codes on its own; these
 /// buckets bound how many challenges one address can burn through.
 const MFA_CHALLENGE_IDENTITY_LIMIT: ThrottleLimit =
@@ -172,6 +180,8 @@ pub fn create_public_auth_routes(state: PublicAuthState) -> Router {
         .route("/refresh", post(refresh))
         .route("/logout", post(logout))
         .route("/verify-email", post(verify_email))
+        // unguarded: whoever asks has no account they can sign in to yet; every address gets one answer
+        .route("/resend-verification", post(resend_verification))
         .route("/forgot-password", post(forgot_password))
         .route("/reset-password", post(reset_password))
         .route("/change-password", post(change_password))
@@ -331,6 +341,11 @@ struct VerifyEmailRequest {
 }
 
 #[derive(Deserialize)]
+struct ResendVerificationRequest {
+    email: String,
+}
+
+#[derive(Deserialize)]
 struct ForgotPasswordRequest {
     email: String,
 }
@@ -430,6 +445,12 @@ async fn register(
         )
             .into_response(),
         Err(AuthError::Validation(msg)) => bad_request(&msg),
+        // Only a chosen username is ever refused as taken, never an address.
+        Err(AuthError::Conflict(msg)) => (
+            StatusCode::CONFLICT,
+            Json(serde_json::json!({ "error": msg, "code": "USERNAME_ALREADY_EXISTS" })),
+        )
+            .into_response(),
         Err(_) => {
             // Internal failures get the generic 500 — never a detail leak.
             axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response()
@@ -440,6 +461,8 @@ async fn register(
 /// POST /login — throttled both dimensions; unknown identity, wrong password,
 /// locked and inactive accounts all answer the SAME 401 body (the service
 /// equalizes verification cost so they are timing-indistinguishable too).
+/// An unverified address is named, but only after the right password: 403 with
+/// the code `EMAIL_NOT_VERIFIED`.
 /// In cookie mode (an `Origin` matching the armed allowlist) the refresh
 /// token rides `Set-Cookie` and the body omits it entirely.
 async fn login(
@@ -496,12 +519,15 @@ async fn login(
         )
             .into_response(),
         Err(AuthError::InvalidCredentials) => unauthorized("Invalid email or password"),
-        // A locked or unverified account is still an authentication refusal;
-        // the distinct message helps the legitimate owner without revealing
-        // anything to a stranger (the stranger already submitted the right
-        // password to reach these states).
+        // A locked or inactive account answers like a wrong password.
         Err(AuthError::AccountLocked) => unauthorized("Invalid email or password"),
-        Err(AuthError::EmailNotVerified) => unauthorized("Invalid email or password"),
+        // Whoever gets here gave the right password, so this tells a stranger
+        // nothing, and the owner what to do next.
+        Err(AuthError::EmailNotVerified) => (
+            StatusCode::FORBIDDEN,
+            Json(serde_json::json!({ "error": "Email not verified", "code": "EMAIL_NOT_VERIFIED" })),
+        )
+            .into_response(),
         Err(AuthError::AccountInactive(_)) => unauthorized("Invalid email or password"),
         Err(_) => axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
@@ -827,6 +853,33 @@ async fn verify_email(
         Ok(_) => accepted("Email verified"),
         Err(AuthError::Validation(msg)) => bad_request(&msg),
         Err(_) => axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+/// POST /resend-verification — mail a new verification code, which replaces the
+/// old one. Always the same 200: for an unknown or verified address, and within
+/// two minutes of the last code, nothing is sent.
+async fn resend_verification(
+    State(state): State<PublicAuthState>,
+    headers: HeaderMap,
+    Json(req): Json<ResendVerificationRequest>,
+) -> axum::response::Response {
+    if let Some(response) = throttle_gate(
+        &state.throttle,
+        &headers,
+        Some(RESEND_BUCKET),
+        &req.email,
+        RESEND_IDENTITY_LIMIT,
+        RESEND_IP_LIMIT,
+    )
+    .await
+    {
+        return response;
+    }
+
+    match state.auth.resend_verification(&req.email).await {
+        Ok(()) => accepted("If the address is waiting for verification, a new code has been sent."),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
 }
 

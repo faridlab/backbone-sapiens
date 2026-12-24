@@ -265,7 +265,7 @@ async fn gated_router_wire_probes() {
     assert_eq!(b_other, b_new);
 
     // ── ENUM-2: login — every refusal is the same 401 body.
-    // (the `fresh` account exists but is unverified: same refusal as unknown)
+    // (the `fresh` account is unverified: said so, but only to who has its password)
     let (s_unv, b_unv) = send(
         app.clone(),
         "10.7.2.1",
@@ -280,6 +280,9 @@ async fn gated_router_wire_probes() {
         json!({"email": format!("nobody-{}@probe.example", tag()), "password": "Passw0rd-long"}),
     )
     .await;
+    let unverified = format!("enum-unv-{}@probe.example", tag());
+    let (s_reg, _) = send(app.clone(), "10.7.1.9", "/register", register_body(&unverified)).await;
+    assert_eq!(s_reg, StatusCode::ACCEPTED);
     // wrong password for a REAL verified account
     sqlx::query("UPDATE users SET email_verified = true, status = 'active' WHERE email = $1")
         .bind(&fresh)
@@ -293,10 +296,19 @@ async fn gated_router_wire_probes() {
         json!({"email": fresh, "password": "WrongPassw0rd"}),
     )
     .await;
-    assert_eq!(s_unv, StatusCode::UNAUTHORIZED);
+    let (s_unv_wrong, b_unv_wrong) = send(
+        app.clone(),
+        "10.7.2.5",
+        "/login",
+        json!({"email": unverified, "password": "WrongPassw0rd"}),
+    )
+    .await;
+    assert_eq!(s_unv, StatusCode::FORBIDDEN);
+    assert!(b_unv.contains("EMAIL_NOT_VERIFIED"), "{b_unv}");
+    assert_eq!(s_unv_wrong, StatusCode::UNAUTHORIZED);
     assert_eq!(s_unk, StatusCode::UNAUTHORIZED);
     assert_eq!(s_wrong, StatusCode::UNAUTHORIZED);
-    assert_eq!(b_unv, b_unk, "unverified and unknown are the same body");
+    assert_eq!(b_unv_wrong, b_unk, "without the password, unverified and unknown are the same body");
     assert_eq!(b_unk, b_wrong, "unknown and wrong-password are the same body");
     assert_eq!(
         b_unk,
