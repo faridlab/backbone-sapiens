@@ -6,3 +6,4 @@ privacy, or a contract other modules use. The weekly run checks the open lines f
 | Date | What changed | What proves it | Cleared |
 |---|---|---|---|
 | 2026-12-24 | `POST /logout` accepts `"scope": "session"` to end one sign-in; without it every sign-in still ends | `tests/logout_scope_live.rs`, `cookie_mode_journey` in `tests/auth_hardening_probes.rs` | |
+| 2026-12-24 | Public sign-up: a derived username is made free and valid, a chosen one that is taken is refused, `POST /resend-verification` is new, and sign-in names an unverified account after the right password | `tests/public_sign_up_live.rs`, `gated_router_wire_probes` in `tests/auth_hardening_probes.rs` | |

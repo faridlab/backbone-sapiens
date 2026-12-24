@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use chrono::{Duration, Utc};
-use sqlx::PgPool;
+use sqlx::{Acquire, PgPool};
 use tracing::{error, info, warn};
 use uuid::Uuid;
 
@@ -196,8 +196,8 @@ pub enum AuthError {
 
 /// Validate email format using basic RFC 5322 compliant checks.
 /// Ensures email has valid structure: local@domain.tld
-fn validate_email(email: &str) -> Result<(), AuthError> {
-    let email = email.trim();
+fn validate_email(raw: &str) -> Result<(), AuthError> {
+    let email = raw.trim();
 
     // Basic structure checks
     if email.is_empty() {
@@ -226,6 +226,11 @@ fn validate_email(email: &str) -> Result<(), AuthError> {
 
     // Domain parts must not be empty
     if domain_part.split('.').any(|part| part.is_empty()) {
+        return Err(AuthError::Validation("Invalid email format".into()));
+    }
+
+    // The users table refuses any whitespace, around the address too
+    if raw.contains(char::is_whitespace) {
         return Err(AuthError::Validation("Invalid email format".into()));
     }
 
@@ -286,9 +291,58 @@ fn validate_new_password(password: &str, confirm: &str) -> Result<(), AuthError>
     Ok(())
 }
 
+/// The longest and shortest username the users table takes.
+const USERNAME_LENGTH: std::ops::RangeInclusive<usize> = 3..=50;
+
+/// Random characters that set a derived username apart from a taken one.
+const USERNAME_SUFFIX_LENGTH: usize = 6;
+
+/// How many derived usernames are tried before a registration gives up.
+const USERNAME_ATTEMPTS: usize = 5;
+
+/// The refusal of a username somebody has.
+const USERNAME_TAKEN: &str = "Username already taken";
+
+fn is_username_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')
+}
+
+fn validate_username(username: &str) -> Result<(), AuthError> {
+    if USERNAME_LENGTH.contains(&username.len()) && username.chars().all(is_username_char) {
+        return Ok(());
+    }
+    Err(AuthError::Validation(
+        "Username must be 3-50 characters: letters, digits, dot, underscore or hyphen".into(),
+    ))
+}
+
+/// A username for somebody who chose none, from their email's local part: in
+/// lower case, a hyphen for every character a username cannot have, and short
+/// enough to take a suffix. `None` when too little is left to be a username.
+fn username_from_email(email: &str) -> Option<String> {
+    let local_part = email.split('@').next().unwrap_or(email).to_lowercase();
+    let name: String = local_part
+        .chars()
+        .map(|c| if is_username_char(c) { c } else { '-' })
+        .take(USERNAME_LENGTH.end() - USERNAME_SUFFIX_LENGTH - 1)
+        .collect();
+    let name = name.trim_matches('-');
+    (!name.is_empty()).then(|| name.to_string())
+}
+
+/// `name` with a random suffix, or `user` with one when there is no name.
+fn with_random_suffix(name: Option<&str>) -> String {
+    let random = Uuid::new_v4().simple().to_string();
+    let suffix: String = random.chars().take(USERNAME_SUFFIX_LENGTH).collect();
+    format!("{}-{suffix}", name.unwrap_or("user"))
+}
+
 /// Validate registration input
 fn validate_registration_input(input: &RegisterInput) -> Result<(), AuthError> {
     validate_email(&input.email)?;
+    if let Some(username) = &input.username {
+        validate_username(username)?;
+    }
     validate_new_password(&input.password, &input.confirm_password)?;
     if !input.accept_terms {
         return Err(AuthError::Validation(
@@ -665,21 +719,6 @@ impl AuthService {
         let password_hash =
             crypto::hash_password(&input.password).map_err(|e| AuthError::Internal(e))?;
 
-        // Derive the username from the email's local part when the caller
-        // did not choose one: the declared username pattern admits letters,
-        // digits, dot, underscore and hyphen only, so a full email is refused
-        // by the format check. A local part that does not fit, or one already
-        // taken, refuses with the username's own violations and the caller
-        // registers again with an explicit username.
-        let username = input.username.unwrap_or_else(|| {
-            input
-                .email
-                .split('@')
-                .next()
-                .unwrap_or(&input.email)
-                .to_string()
-        });
-
         // Build metadata WITHOUT first_name and last_name
         let metadata = now_metadata();
         let registered_at = Utc::now();
@@ -691,25 +730,16 @@ impl AuthService {
             .await
             .map_err(|e| AuthError::Internal(e.into()))?;
 
-        // Create user using repository method (via transaction)
-        let user_id = create_user_in_transaction(
-            &mut *tx,
-            &username,
-            &input.email,
-            &password_hash,
-            &metadata,
-        )
-        .await
-        .map_err(|e| {
-            if e.to_string().contains("Username already taken") {
-                AuthError::Conflict("Username already taken".into())
-            } else if e.to_string().contains("Email already registered") {
-                AuthError::Conflict("Email already registered".into())
-            } else {
-                error!("Registration DB error: {}", e);
-                AuthError::Internal(e)
+        let user_id = match &input.username {
+            Some(chosen) => {
+                create_user_in_transaction(&mut tx, chosen, &input.email, &password_hash, &metadata)
+                    .await?
             }
-        })?;
+            None => {
+                create_user_with_derived_username(&mut tx, &input.email, &password_hash, &metadata)
+                    .await?
+            }
+        };
 
         // Generate OTP
         let otp = crypto::generate_otp();
@@ -780,6 +810,9 @@ impl AuthService {
     /// on the submission, not on whether an identity exists, so they reveal
     /// nothing about the account table.
     ///
+    /// A chosen username that is taken is refused, whether or not the address
+    /// is known, so that refusal reveals the username and never the address.
+    ///
     /// Email delivery follows the same posture as `forgot_password` /
     /// `resend_verification`: an already-registered address gets no second
     /// email from this path, but the caller cannot tell.
@@ -788,6 +821,9 @@ impl AuthService {
         input: RegisterInput,
     ) -> Result<PublicFormAccepted, AuthError> {
         validate_registration_input(&input)?;
+
+        // Before the address is looked at: the refusal must not depend on it.
+        self.refuse_taken_username(input.username.as_deref()).await?;
 
         if self
             .user_repo
@@ -802,14 +838,26 @@ impl AuthService {
             return Ok(PublicFormAccepted);
         }
 
+        let chosen = input.username.clone();
         match self.register(input).await {
             Ok(_) => Ok(PublicFormAccepted),
-            // The race window between the pre-check and the insert lands here:
-            // a duplicate constraint violation is indistinguishable from
-            // success on this surface, on purpose.
-            Err(AuthError::Conflict(_)) => Ok(PublicFormAccepted),
+            // The race window between the pre-checks and the insert lands here:
+            // a username taken meanwhile is refused as above, and a duplicate
+            // address is indistinguishable from success, on purpose.
+            Err(AuthError::Conflict(_)) => {
+                self.refuse_taken_username(chosen.as_deref()).await?;
+                Ok(PublicFormAccepted)
+            }
             Err(e) => Err(e),
         }
+    }
+
+    async fn refuse_taken_username(&self, chosen: Option<&str>) -> Result<(), AuthError> {
+        let Some(username) = chosen else { return Ok(()) };
+        if self.user_repo.username_exists(username).await.map_err(AuthError::Internal)? {
+            return Err(AuthError::Conflict(USERNAME_TAKEN.into()));
+        }
+        Ok(())
     }
 
 
@@ -966,11 +1014,13 @@ impl AuthService {
             .create_verification_token(user.id, &otp_hash, email, token_expires, &metadata)
             .await
         {
+            // Answered like an unknown address: an error only for a known one
+            // would tell a caller which accounts exist.
             error!(
-                "Failed to create verification token for user {}: {}",
+                "Failed to store verification token for user {}: {}; no mail sent",
                 user.id, e
             );
-            return Err(AuthError::Internal(e));
+            return Ok(());
         }
 
         self.email.send_verification_email(email, &otp).await;
@@ -1575,6 +1625,36 @@ impl AuthService {
 
 // ── Private Helpers ───────────────────────────────────────────────────────────
 
+/// Create a user under a username derived from their address. Each try runs in
+/// a savepoint, so a taken username leaves the transaction usable for the next.
+async fn create_user_with_derived_username(
+    tx: &mut sqlx::PgConnection,
+    email: &str,
+    password_hash: &str,
+    metadata: &serde_json::Value,
+) -> Result<Uuid, AuthError> {
+    let name = username_from_email(email);
+    let mut username = match &name {
+        Some(name) if USERNAME_LENGTH.contains(&name.len()) => name.clone(),
+        short => with_random_suffix(short.as_deref()),
+    };
+    for _ in 1..USERNAME_ATTEMPTS {
+        let mut savepoint = tx.begin().await.map_err(|e| AuthError::Internal(e.into()))?;
+        match create_user_in_transaction(&mut savepoint, &username, email, password_hash, metadata).await {
+            Err(AuthError::Conflict(reason)) if reason == USERNAME_TAKEN => {
+                savepoint.rollback().await.map_err(|e| AuthError::Internal(e.into()))?;
+                username = with_random_suffix(name.as_deref());
+            }
+            Ok(user_id) => {
+                savepoint.commit().await.map_err(|e| AuthError::Internal(e.into()))?;
+                return Ok(user_id);
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    create_user_in_transaction(tx, &username, email, password_hash, metadata).await
+}
+
 /// Create user within a transaction for atomicity with verification token.
 /// This private helper encapsulates the user creation SQL while allowing
 /// the caller to manage the transaction lifecycle.
@@ -1584,7 +1664,7 @@ async fn create_user_in_transaction(
     email: &str,
     password_hash: &str,
     metadata: &serde_json::Value,
-) -> Result<Uuid> {
+) -> Result<Uuid, AuthError> {
     let query = sqlx::query_scalar::<_, Uuid>(
         "INSERT INTO users (username, email, password_hash, status, email_verified, metadata) \
          VALUES ($1, $2, $3, 'pending_verification', false, $4) \
@@ -1596,14 +1676,21 @@ async fn create_user_in_transaction(
     .bind(metadata);
 
     query.fetch_one(&mut *tx).await.map_err(|e| {
-        if let Some(db_err) = e.as_database_error() {
-            if db_err.constraint().map_or(false, |c| c.contains("username")) {
-                return anyhow::anyhow!("Username already taken");
+        let taken = e
+            .as_database_error()
+            .filter(|db_err| db_err.is_unique_violation())
+            .and_then(|db_err| db_err.constraint());
+        match taken {
+            Some(constraint) if constraint.contains("username") => {
+                AuthError::Conflict(USERNAME_TAKEN.into())
             }
-            if db_err.constraint().map_or(false, |c| c.contains("email")) {
-                return anyhow::anyhow!("Email already registered");
+            Some(constraint) if constraint.contains("email") => {
+                AuthError::Conflict("Email already registered".into())
+            }
+            _ => {
+                error!("Registration DB error: {}", e);
+                AuthError::Internal(anyhow::anyhow!("Failed to create user: {e}"))
             }
         }
-        anyhow::anyhow!("Failed to create user: {}", e)
     })
 }
