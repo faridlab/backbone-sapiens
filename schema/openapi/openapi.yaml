@@ -32309,6 +32309,9 @@ components:
           nullable: true
           type: string
           format: date-time
+        end_reason:
+          nullable: true
+          type: string
         metadata:
           type: object
 
@@ -32367,6 +32370,9 @@ components:
           nullable: true
           type: string
           format: date-time
+        end_reason:
+          nullable: true
+          type: string
 
     UpdateSessionRequest:
       type: object
@@ -32412,6 +32418,9 @@ components:
           nullable: true
           type: string
           format: date-time
+        end_reason:
+          nullable: true
+          type: string
 
     PatchSessionRequest:
       type: object
@@ -32451,6 +32460,9 @@ components:
           nullable: true
           type: string
           format: date-time
+        end_reason:
+          nullable: true
+          type: string
 
     SessionList:
       type: object

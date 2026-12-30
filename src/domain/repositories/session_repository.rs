@@ -9,7 +9,7 @@ use anyhow::Result;
 use async_trait::async_trait;
 use uuid::Uuid;
 
-use crate::domain::entity::{DeviceType, Session, SessionStatus};
+use crate::domain::entity::{DeviceType, Session, SessionEndReason, SessionStatus};
 
 /// Pagination parameters for list queries
 #[derive(Debug, Clone, Default)]
@@ -57,6 +57,7 @@ pub struct SessionFilter {
     pub device_type: Option<DeviceType>,
     pub device_fingerprint: Option<String>,
     pub status: Option<SessionStatus>,
+    pub end_reason: Option<SessionEndReason>,
 }
 
 impl SessionFilter {
@@ -70,6 +71,7 @@ impl SessionFilter {
             || self.device_type.is_some()
             || self.device_fingerprint.is_some()
             || self.status.is_some()
+            || self.end_reason.is_some()
     }
 }
 

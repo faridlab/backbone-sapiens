@@ -19,6 +19,7 @@ use validator::Validate;
 use crate::domain::entity::Session;
 use crate::domain::entity::AuditMetadata;
 use crate::domain::entity::DeviceType;
+use crate::domain::entity::SessionEndReason;
 use crate::domain::entity::SessionStatus;
 
 // =============================================================================
@@ -185,6 +186,7 @@ pub struct SessionResponseDto {
     pub device_fingerprint: Option<String>,
     pub status: SessionStatus,
     pub revoked_at: Option<DateTime<Utc>>,
+    pub end_reason: Option<SessionEndReason>,
     pub metadata: AuditMetadata,
 }
 
@@ -268,6 +270,7 @@ impl From<Session> for SessionResponseDto {
             device_fingerprint: entity.device_fingerprint,
             status: entity.status,
             revoked_at: entity.revoked_at,
+            end_reason: entity.end_reason,
             metadata: entity.metadata,
         }
     }
@@ -304,6 +307,7 @@ impl From<CreateSessionDto> for Session {
             revoked_at: dto.revoked_at,
             family_id: Uuid::new_v4(),
             replaced_by: None,
+            end_reason: None,
             metadata: AuditMetadata::default(),
         };
         entity.normalize_revocation_state();
@@ -327,6 +331,7 @@ impl From<&Session> for SessionResponseDto {
             device_fingerprint: entity.device_fingerprint.clone(),
             status: entity.status.clone(),
             revoked_at: entity.revoked_at.clone(),
+            end_reason: entity.end_reason,
             metadata: entity.metadata.clone(),
         }
     }

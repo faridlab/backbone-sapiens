@@ -4,6 +4,7 @@ use sqlx::FromRow;
 use uuid::Uuid;
 
 use super::DeviceType;
+use super::SessionEndReason;
 use super::SessionStatus;
 use super::AuditMetadata;
 
@@ -71,6 +72,9 @@ pub struct Session {
     pub family_id: Uuid,
     /// The successor row that superseded this one at rotation.
     pub replaced_by: Option<Uuid>,
+    /// Why the row is no longer live. `None` for a live row, and for one ended
+    /// before reasons were recorded or by a writer that gave none.
+    pub end_reason: Option<SessionEndReason>,
     #[serde(default)]
     #[sqlx(json)]
     pub metadata: AuditMetadata,
@@ -100,6 +104,7 @@ impl Session {
             revoked_at: None,
             family_id: Uuid::new_v4(),
             replaced_by: None,
+            end_reason: None,
             metadata: AuditMetadata::default(),
         }
     }
@@ -338,6 +343,7 @@ impl backbone_orm::EntityRepoMeta for Session {
         m.insert("user_id".to_string(), "uuid".to_string());
         m.insert("device_type".to_string(), "device_type".to_string());
         m.insert("status".to_string(), "session_status".to_string());
+        m.insert("end_reason".to_string(), "session_end_reason".to_string());
         m
     }
     fn search_fields() -> &'static [&'static str] {
@@ -478,6 +484,7 @@ impl SessionBuilder {
             revoked_at: self.revoked_at,
             family_id: Uuid::new_v4(),
             replaced_by: None,
+            end_reason: None,
             metadata: AuditMetadata::default(),
         })
     }

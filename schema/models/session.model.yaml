@@ -68,6 +68,10 @@ models:
         type: datetime?
         description: "When session was revoked"
 
+      end_reason:
+        type: SessionEndReason?
+        description: "Why the row is no longer live; empty for a live row, and for one ended before reasons were recorded or by a writer that gave none"
+
       metadata:
         type: Metadata
         attributes: ["@audit_metadata"]
@@ -112,3 +116,26 @@ enums:
         description: "Session is live until it expires or is revoked"
       - name: revoked
         description: "Session was revoked; revoked_at is always set"
+
+  - name: SessionEndReason
+    description: "Why a session row stopped being live"
+    variants:
+      - name: rotated
+        description: "Superseded by the next refresh token of the same sign-in, which goes on"
+      - name: expired
+        description: "Reached its absolute expiry"
+      - name: idle_timeout
+        description: "Unused for longer than the idle limit"
+      - name: signed_out
+        description: "The person signed out of this sign-in"
+      - name: signed_out_everywhere
+        description: "The person signed out of every sign-in"
+      - name: credentials_changed
+        description: "The password or the sign-in e-mail address changed"
+      - name: account_disabled
+        description: "The account was deactivated, suspended, anonymized or deleted"
+      - name: replayed
+        description: "A spent refresh token was presented again, so the sign-in was taken for stolen"
+      - name: ended_by_operator
+        default: true
+        description: "An operator of the host ended it"
