@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-The next version is 0.22.0: `Session`, `Claims` and the session response have new public fields.
+## [0.22.0] - 2026-12-31
+
+`Session`, `Claims` and the session response have new public fields, so this is not a patch release.
 
 **Read this first.** A spent refresh token may now be retried for **30 seconds by default**, so that
 a client which lost the answer stays signed in. A thief who holds a token spent less than 30 seconds
