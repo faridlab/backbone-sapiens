@@ -4,7 +4,8 @@
 //! most one is live. A spent token presented again is either a client that never
 //! got its answer or somebody holding a stolen token. Nothing in the request
 //! tells the two apart, so the decision rests on two facts: how long ago the
-//! token was spent, and whether its successor has been used.
+//! token was spent, and whether its successor has been refreshed with. (That a
+//! successor's access token was used is not known here.)
 
 use chrono::{DateTime, Duration, Utc};
 use uuid::Uuid;
@@ -46,7 +47,7 @@ pub struct RotationLimits {
 pub enum RotationStep {
     /// The token is live: replace its row with a successor.
     Rotate,
-    /// The token was spent moments ago and nobody has used its successor yet:
+    /// The token was spent moments ago and its successor has not been refreshed with:
     /// replace that successor, so the chain still has one live row.
     ReplaceUnseen {
         /// The live row to supersede.
@@ -68,8 +69,9 @@ pub fn next_rotation(
 ) -> RotationStep {
     if let Some(spent_at) = presented.revoked_at {
         let superseded = matches!(presented.end_reason, None | Some(SessionEndReason::Rotated));
+        // Either way: a clock set back must not stretch the grace.
         let in_grace = limits.retry_grace > Duration::zero()
-            && now.signed_duration_since(spent_at) <= limits.retry_grace;
+            && now.signed_duration_since(spent_at).abs() <= limits.retry_grace;
         return match successor {
             Some(next)
                 if superseded
@@ -77,12 +79,17 @@ pub fn next_rotation(
                     && presented.replaced_by == Some(next.id)
                     && next.family_id == presented.family_id
                     && next.revoked_at.is_none()
+                    && next.metadata.deleted_at.is_none()
                     && next.expires_at > now =>
             {
                 RotationStep::ReplaceUnseen { successor: next.id }
             }
             _ => RotationStep::Replay,
         };
+    }
+    // A deleted row is over, though nothing stamped its end.
+    if presented.metadata.deleted_at.is_some() {
+        return RotationStep::Replay;
     }
     if presented.expires_at <= now {
         return RotationStep::RanOut(SessionEndReason::Expired);

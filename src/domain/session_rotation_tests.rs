@@ -132,3 +132,20 @@ fn a_token_ended_for_any_other_reason_gets_no_grace() {
         assert_eq!(step(&old, Some(&next)), RotationStep::Replay, "{reason}");
     }
 }
+
+#[test]
+fn a_clock_set_back_does_not_stretch_the_grace() {
+    let (old, next) = spent(-Duration::seconds(31));
+    assert_eq!(step(&old, Some(&next)), RotationStep::Replay);
+}
+
+#[test]
+fn a_deleted_row_counts_as_ended() {
+    let mut deleted = live();
+    deleted.metadata.deleted_at = Some(now());
+    assert_eq!(step(&deleted, None), RotationStep::Replay);
+
+    let (old, mut next) = spent(Duration::seconds(1));
+    next.metadata.deleted_at = Some(now());
+    assert_eq!(step(&old, Some(&next)), RotationStep::Replay);
+}

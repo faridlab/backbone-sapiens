@@ -17,6 +17,7 @@ use backbone_sapiens::domain::entity::SessionEndReason;
 use backbone_sapiens::infrastructure::auth::crypto;
 use backbone_sapiens::infrastructure::auth::jwt::{JwtConfig, JwtService};
 use backbone_sapiens::infrastructure::persistence::SessionRepository;
+use backbone_sapiens::presentation::http::session_handler::create_session_transition_routes;
 use backbone_sapiens::presentation::http::{create_public_auth_routes, PublicAuthState};
 use backbone_sapiens::SapiensModule;
 use backbone_testing::{TestDatabase, TestDb};
@@ -290,6 +291,88 @@ async fn session_4_a_replay_that_cannot_end_the_sign_in_is_an_error() -> TestRes
         .await?;
     assert!(refused(&f.refresh(&first).await), "the next replay");
     assert_eq!(f.live_rows().await?, 0);
+    Ok(())
+}
+
+// ── SESSION-2: rows and accounts that are gone ──────────────────────────────
+
+/// The generic delete of a session row, and its generic revocation, end the
+/// whole sign-in, also when the row was rotated away in the meantime.
+#[tokio::test]
+async fn session_2_deleting_or_revoking_a_session_row_ends_its_sign_in() -> TestResult {
+    let f = fixture().await?;
+    for act in ["delete", "revoke"] {
+        let first = f.sign_in().await?.refresh_token;
+        let id = f.row(&first).await?.id.to_string();
+        let sessions = &f.module.session_service;
+        if act == "delete" {
+            sessions.soft_delete(&id).await?;
+        } else {
+            let router = create_session_transition_routes(sessions.clone());
+            let request = Request::builder()
+                .method("POST")
+                .uri(format!("/sessions/{id}/transitions/revoke"))
+                .body(Body::empty())?;
+            assert_eq!(router.oneshot(request).await?.status(), StatusCode::OK);
+        }
+
+        let row = f.row(&first).await?;
+        assert_eq!(
+            (row.live, row.end_reason.as_deref()),
+            (false, Some("ended_by_operator")),
+            "{act}"
+        );
+        assert!(refused(&f.refresh(&first).await), "{act}");
+        assert_eq!(f.live_rows().await?, 0, "{act}");
+    }
+    let spent = f.sign_in().await?.refresh_token;
+    f.refresh(&spent).await?;
+    let id = f.row(&spent).await?.id.to_string();
+    f.module.session_service.soft_delete(&id).await?;
+    assert_eq!(f.live_rows().await?, 0, "the successor outlived the delete");
+    Ok(())
+}
+
+/// Rows deleted before a delete ended the sign-in, or in SQL.
+#[tokio::test]
+async fn session_2_a_deleted_row_refreshes_nothing_and_can_still_be_signed_out() -> TestResult {
+    const DELETED: &str = "metadata = jsonb_set(metadata, '{deleted_at}', to_jsonb(now()))";
+    let f = fixture().await?;
+    let token = f.sign_in().await?.refresh_token;
+    f.set(&token, DELETED).await?;
+    assert!(refused(&f.refresh(&token).await));
+    assert_eq!(f.live_rows().await?, 0);
+
+    // Nor does a retry within the grace bring a deleted successor back.
+    let spent = f.sign_in().await?.refresh_token;
+    let successor = f.refresh(&spent).await?.refresh_token;
+    f.set(&successor, DELETED).await?;
+    assert!(refused(&f.refresh(&spent).await));
+    assert_eq!(f.live_rows().await?, 0);
+
+    let token = f.sign_in().await?.refresh_token;
+    f.set(&token, DELETED).await?;
+    f.auth().logout_session(&token).await?;
+    assert_eq!(f.live_rows().await?, 0, "the sign-out ended nothing");
+    Ok(())
+}
+
+/// An account closed by a writer that ended no session.
+#[tokio::test]
+async fn session_2_a_closed_account_refreshes_nothing() -> TestResult {
+    for closed in [
+        "status = 'suspended'",
+        "status = 'inactive'",
+        "metadata = jsonb_set(metadata, '{deleted_at}', to_jsonb(now()))",
+    ] {
+        let f = fixture().await?;
+        let token = f.sign_in().await?.refresh_token;
+        sqlx::query(&format!("UPDATE users SET {closed} WHERE id = $1"))
+            .bind(f.user)
+            .execute(f.pool())
+            .await?;
+        assert!(refused(&f.refresh(&token).await), "{closed}");
+    }
     Ok(())
 }
 

@@ -109,6 +109,19 @@ impl SessionRepository {
             .await?)
     }
 
+    /// The account and the sign-in a token hash belongs to, whatever became of
+    /// the token or its row.
+    ///
+    /// # Errors
+    /// The database error.
+    pub async fn sign_in_of_token_hash(&self, token_hash: &str) -> Result<Option<(Uuid, Uuid)>> {
+        let sql = format!("SELECT user_id, family_id FROM {TABLE_NAME} WHERE token_hash = $1");
+        Ok(sqlx::query_as(&sql)
+            .bind(token_hash)
+            .fetch_optional(self.pool())
+            .await?)
+    }
+
     /// The account whose sign-in a token hash belongs to, while that sign-in is
     /// live. The token itself may have been rotated away already.
     ///

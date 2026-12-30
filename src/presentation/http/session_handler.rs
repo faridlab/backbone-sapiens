@@ -248,7 +248,7 @@ pub async fn revoke_transition(
     }
 
     // Create state machine from entity's actual status and validate transition
-    let current_state: SessionState = entity.device_type.to_string().parse()
+    let current_state: SessionState = entity.status.to_string().parse()
         .unwrap_or(SessionState::default());
     let sm = SessionStateMachine::from_state(current_state);
     if !sm.can_transition(SessionTransition::Revoke) {
@@ -257,9 +257,14 @@ pub async fn revoke_transition(
 
     // Apply transition via partial update
     let mut fields: HashMap<String, serde_json::Value> = HashMap::new();
-    fields.insert("device_type".to_string(), serde_json::Value::String("Revoked".to_string()));
+    fields.insert("status".to_string(), serde_json::Value::String("revoked".to_string()));
 
-    match service.partial_update(&id, fields).await {
+    match Box::pin(backbone_core::write_guard::as_transition(
+        "revoke",
+        service.partial_update(&id, fields),
+    ))
+    .await
+    {
         Ok(Some(updated)) => {
             let response: SessionResponseDto = updated.into();
             (StatusCode::OK, Json(ApiResponse::ok(backbone_core::http::without_secrets::<Session, _>(response))))
@@ -299,7 +304,7 @@ pub async fn expire_transition(
     }
 
     // Create state machine from entity's actual status and validate transition
-    let current_state: SessionState = entity.device_type.to_string().parse()
+    let current_state: SessionState = entity.status.to_string().parse()
         .unwrap_or(SessionState::default());
     let sm = SessionStateMachine::from_state(current_state);
     if !sm.can_transition(SessionTransition::Expire) {
@@ -308,9 +313,14 @@ pub async fn expire_transition(
 
     // Apply transition via partial update
     let mut fields: HashMap<String, serde_json::Value> = HashMap::new();
-    fields.insert("device_type".to_string(), serde_json::Value::String("Revoked".to_string()));
+    fields.insert("status".to_string(), serde_json::Value::String("revoked".to_string()));
 
-    match service.partial_update(&id, fields).await {
+    match Box::pin(backbone_core::write_guard::as_transition(
+        "expire",
+        service.partial_update(&id, fields),
+    ))
+    .await
+    {
         Ok(Some(updated)) => {
             let response: SessionResponseDto = updated.into();
             (StatusCode::OK, Json(ApiResponse::ok(backbone_core::http::without_secrets::<Session, _>(response))))

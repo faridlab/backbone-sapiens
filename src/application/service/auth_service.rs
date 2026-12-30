@@ -489,10 +489,10 @@ impl AuthService {
     /// taken for stolen, from zero (never) to [`MAX_REFRESH_RETRY_GRACE`]; a
     /// time outside that range is moved to its nearer end.
     ///
-    /// The retry is answered with a new token that replaces the one nobody has
-    /// used yet, so the sign-in keeps one live token. What it costs: somebody
+    /// The retry is answered with a new token that replaces the one that has not
+    /// been refreshed with yet, so the sign-in keeps one live token. What it costs: somebody
     /// who stole a token gets the same retry until this time has passed or its
-    /// successor is used. They then hold the sign-in's only live token until
+    /// successor is refreshed with. They then hold the sign-in's only live token until
     /// the person's client refreshes with the replaced one, which ends it.
     #[must_use]
     pub fn with_refresh_retry_grace(mut self, grace: Duration) -> Self {
@@ -1154,11 +1154,11 @@ impl AuthService {
     /// The exchange and every ending of a session run under the same lock, the
     /// account row, so one of them always sees the other's result: a token
     /// leaves at most one live successor, and none at all once an ending has
-    /// committed.
+    /// committed. An account that is not active refreshes nothing.
     ///
     /// A spent token presented again ends the whole sign-in, as the mark of a
-    /// stolen one, unless it comes within the retry grace and nobody has used
-    /// its successor ([`AuthService::with_refresh_retry_grace`]).
+    /// stolen one, unless it comes within the retry grace and its successor has
+    /// not been refreshed with ([`AuthService::with_refresh_retry_grace`]).
     ///
     /// # Errors
     /// [`AuthError::Validation`] for a token that does not refresh, whatever the
@@ -1184,8 +1184,8 @@ impl AuthService {
         let user = UserRepository::lock_for_sessions(&mut tx, user_id)
             .await
             .map_err(AuthError::Internal)?
-            .filter(|user| !user.is_deleted())
-            .ok_or_else(|| AuthError::NotFound("User not found".into()))?;
+            .filter(|user| !user.is_deleted() && user.status == UserStatus::Active)
+            .ok_or_else(refresh_refused)?;
         let (presented, successor, now) =
             SessionRepository::read_for_rotation(&mut tx, &token_hash)
                 .await
@@ -1198,7 +1198,13 @@ impl AuthService {
         };
         let spend = match next_rotation(&presented, successor.as_ref(), limits, now) {
             RotationStep::Rotate => presented.id,
-            RotationStep::ReplaceUnseen { successor } => successor,
+            RotationStep::ReplaceUnseen { successor } => {
+                warn!(
+                    "A spent refresh token of user {user_id} was retried within the grace; sign-in {} got another token",
+                    presented.family_id
+                );
+                successor
+            }
             RotationStep::RanOut(reason) => {
                 Self::end_refused_sign_in(tx, &presented, reason).await?;
                 return Err(match reason {
@@ -1303,9 +1309,9 @@ impl AuthService {
     ///
     /// [`AuthError::Internal`] when the session cannot be read or revoked.
     pub async fn logout_session(&self, token: &str) -> Result<u64, AuthError> {
-        let Some(session) = self
+        let Some((user_id, family_id)) = self
             .session_repo
-            .find_by_token_hash(&crypto::hash_token(token))
+            .sign_in_of_token_hash(&crypto::hash_token(token))
             .await
             .map_err(AuthError::Internal)?
         else {
@@ -1313,13 +1319,13 @@ impl AuthService {
         };
         let count = self
             .session_repo
-            .end_family(session.family_id, SessionEndReason::SignedOut)
+            .end_family(family_id, SessionEndReason::SignedOut)
             .await
             .map_err(AuthError::Internal)?;
 
         info!(
             "User {} logged out of one sign-in, {} sessions revoked",
-            session.user_id, count
+            user_id, count
         );
         Ok(count)
     }

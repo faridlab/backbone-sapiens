@@ -21,8 +21,11 @@
 //!
 //! #[async_trait]
 //! impl SessionTriggers for SessionTriggersImpl {
+//!     async fn before_update_status__lock_account(&self, ctx: &WriteCtx, old: &Session, e: &mut Session) -> ServiceResult<()> { todo!() }
+//!     async fn after_update_status__end_sign_in(&self, ctx: &WriteCtx, old: &Session, e: &Session) -> ServiceResult<()> { todo!() }
+//!     async fn before_delete__lock_account(&self, ctx: &WriteCtx, e: &Session) -> ServiceResult<()> { todo!() }
+//!     async fn after_delete__end_sign_in(&self, ctx: &WriteCtx, e: &Session) -> ServiceResult<()> { todo!() }
 //!     async fn scheduled__scheduled_expire(&self, ctx: &WriteCtx) -> ServiceResult<()> { todo!() }
-//!     async fn on_enter_revoked__set_revoked_at(&self, ctx: &WriteCtx, old: &Session, e: &Session) -> ServiceResult<()> { todo!() }
 //! }
 //! ```
 
@@ -51,16 +54,30 @@ use crate::domain::entity::Session;
 )]
 #[async_trait]
 pub trait SessionTriggers: Send + Sync {
-    /// `scheduled_expire` (`session.hook.yaml:141`): `trigger: expire_sessions_batch`
-    async fn scheduled__scheduled_expire(&self, ctx: &WriteCtx) -> ServiceResult<()>;
+    /// `before_update_status` (`session.hook.yaml:135`): `trigger: lock_account`
+    async fn before_update_status__lock_account(
+        &self,
+        ctx: &WriteCtx,
+        old: &Session,
+        e: &mut Session,
+    ) -> ServiceResult<()>;
 
-    /// `on_enter revoked` (`session.hook.yaml:20`): `set: revoked_at = now()`
-    async fn on_enter_revoked__set_revoked_at(
+    /// `after_update_status` (`session.hook.yaml:139`): `trigger: end_sign_in`
+    async fn after_update_status__end_sign_in(
         &self,
         ctx: &WriteCtx,
         old: &Session,
         e: &Session,
     ) -> ServiceResult<()>;
+
+    /// `before_delete` (`session.hook.yaml:146`): `trigger: lock_account`
+    async fn before_delete__lock_account(&self, ctx: &WriteCtx, e: &Session) -> ServiceResult<()>;
+
+    /// `after_delete` (`session.hook.yaml:150`): `trigger: end_sign_in`
+    async fn after_delete__end_sign_in(&self, ctx: &WriteCtx, e: &Session) -> ServiceResult<()>;
+
+    /// `scheduled_expire` (`session.hook.yaml:154`): `trigger: expire_sessions_batch`
+    async fn scheduled__scheduled_expire(&self, ctx: &WriteCtx) -> ServiceResult<()>;
 }
 
 /// The scheduled entries of `Session`'s triggers. The composing service's scheduler runs each with
