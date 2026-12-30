@@ -97,3 +97,37 @@ async fn a_live_session_takes_no_reason() -> TestResult {
     assert!(refused.is_err());
     Ok(())
 }
+
+/// A host may own a schema named like its database user, which then comes first
+/// in the search path of the migration, and not in that of the application.
+#[tokio::test]
+async fn the_type_stands_beside_the_other_enums_whatever_the_search_path() -> TestResult {
+    let db = DB.fresh().await?;
+    let mut conn = db.pool().acquire().await?;
+    sqlx::raw_sql("CREATE SCHEMA first_in_path; SET search_path = first_in_path, public")
+        .execute(&mut *conn)
+        .await?;
+    sqlx::raw_sql(DOWN).execute(&mut *conn).await?;
+    let left: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM pg_type WHERE typname = 'session_end_reason'")
+            .fetch_one(&mut *conn)
+            .await?;
+    assert_eq!(left, 0);
+
+    sqlx::raw_sql(UP).execute(&mut *conn).await?;
+
+    let beside: bool = sqlx::query_scalar(
+        "SELECT (SELECT typnamespace FROM pg_type WHERE typname = 'session_end_reason') \
+              = (SELECT typnamespace FROM pg_type WHERE typname = 'session_status')",
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    assert!(beside);
+
+    // Down finds it there too.
+    sqlx::raw_sql(DOWN).execute(&mut *conn).await?;
+    sqlx::raw_sql("DROP SCHEMA first_in_path")
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
