@@ -17,9 +17,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `POST /resend-verification` mails a new verification code, which replaces the old one. Every
   address gets the same 200. An address may ask three times an hour, and nothing is sent within two
   minutes of the last code.
+- `sapiens.sessions.end_reason` (enum `session_end_reason`) records why a row is no longer live:
+  `rotated`, `expired`, `idle_timeout`, `signed_out`, `signed_out_everywhere`,
+  `credentials_changed`, `account_disabled`, `replayed` or `ended_by_operator`. Rows ended earlier,
+  or by a writer that gives no reason, hold NULL. It is on `Session` and in the session response.
+  Run migration `20261230193801_session_end_reason` before the new code starts.
+- Access tokens carry `sid`, the `family_id` of their session: the same across refreshes, different
+  for every sign-in. `Claims::sid` exposes it. A token without it stays valid; one whose `sid` is no
+  UUID is refused. A host that opens session rows itself signs with
+  `JwtService::generate_session_access_token`; `generate_access_token` still writes no `sid`.
+- `SapiensModuleBuilder::with_refresh_retry_grace` and `AuthService::with_refresh_retry_grace` set
+  how long a spent refresh token may be retried: 0 (never) to 60 seconds, 30 by default.
+- `SessionRepository::end_family`, `end_all_for_user` and their `_on_tx` forms end sessions with a
+  reason, and `UserRepository::lock_for_sessions` takes the lock they share.
+  `AuthService::logout_everywhere` ends every sign-in of a token's owner.
+
+### Security
+
+- A refresh that ran at the same time as a sign-out, a password change or reset, or a suspension
+  could undo it and leave a live session. Two refreshes with one token could also both succeed and
+  leave two live sessions. Refreshes, sign-ins and endings now run one after another under a lock on
+  the account row, and a session that has ended stays ended. A host that writes `sapiens.sessions`
+  itself must take the same lock first; `schema/hooks/session_refresh.hook.yaml` gives the order.
+- A sign-in that checked the old password, or an account still active, opens no session once a
+  password reset or a suspension has committed. A password change that checked the old password no
+  longer overwrites the password a reset has just set.
 
 ### Changed
 
+- A refresh token presented again within 30 seconds, when nobody has used its successor, is answered
+  with a new token that replaces that successor. Before, it ended the sign-in, so a client that lost
+  the answer was signed out. After that time, or once the successor was used, it still ends the
+  sign-in. Whoever stole a token gets the same retry; the person's next refresh then ends the
+  sign-in. Set the grace to zero for the earlier behaviour.
+- A refresh that fails to end the sign-in of a replayed or run-out token answers 500. Before, it
+  logged the failure and answered 400.
+- An expired refresh token now marks its session ended, with `revoked_at` and the reason `expired`.
+  Before, the row stayed open. A host that reads `revoked_at` as "somebody ended this" must leave out
+  the reasons `rotated`, `expired` and `idle_timeout`.
+- `POST /logout` without a scope also works with a refresh token that was just rotated away, while
+  its sign-in is live. Before, it answered 200 and ended nothing.
+- `SessionRepository::revoke_session` ends the sign-in the row belongs to, not only that row.
+- `Session`, `SessionResponseDto`, `SessionFilter` and `Claims` have a new public field, so code that
+  builds one of them field by field must name it.
 - `POST /login` answers an unverified account 403 with the code `EMAIL_NOT_VERIFIED`, and only after
   the right password. Before, it answered 401 "Invalid email or password". A wrong password still
   gets that answer.
@@ -29,6 +69,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A password reset no longer moves `revoked_at` of sessions that had ended before it.
 - Registering without a username always leads to an account. It is still derived from the email, but
   a taken one gets a random suffix, and an address that is no valid username (`jo@`, `ayu+shop@`) is
   made into one. Before, the form answered 202 and created no account. Derived usernames are now in
