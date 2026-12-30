@@ -24,7 +24,7 @@ models:
 
       expires_at:
         type: datetime
-        attributes: ["@required", "@future"]
+        attributes: ["@required", "@future", "@immutable"]
         description: "JWT expiry time (24h default)"
 
       extended_at:
@@ -66,10 +66,12 @@ models:
 
       revoked_at:
         type: datetime?
+        attributes: ["@immutable"]
         description: "When session was revoked"
 
       end_reason:
         type: SessionEndReason?
+        attributes: ["@immutable"]
         description: "Why the row is no longer live; empty for a live row, and for one ended before reasons were recorded or by a writer that gave none"
 
       metadata:
