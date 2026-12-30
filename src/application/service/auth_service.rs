@@ -1541,13 +1541,19 @@ impl AuthService {
             .await
             .map_err(|e| AuthError::Internal(e.into()))?;
 
-        sqlx::query(
-            "UPDATE sapiens.password_reset_tokens SET is_used = true, used_at = NOW() WHERE id = $1",
+        // Under the account lock the update above took: of two requests with one
+        // code, the second finds it used.
+        let spent = sqlx::query(
+            "UPDATE sapiens.password_reset_tokens SET is_used = true, used_at = NOW() \
+             WHERE id = $1 AND is_used = false",
         )
         .bind(token_row.id)
         .execute(&mut *tx)
         .await
         .map_err(|e| AuthError::Internal(e.into()))?;
+        if spent.rows_affected() == 0 {
+            return Err(AuthError::Validation(RESET_CODE_REFUSED.into()));
+        }
 
         SessionRepository::end_all_for_user_on_tx(
             &mut tx,

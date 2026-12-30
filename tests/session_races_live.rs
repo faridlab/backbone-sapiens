@@ -434,3 +434,25 @@ async fn keep_refreshing(
     }
     Ok(())
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn one_reset_code_resets_the_password_once() -> TestResult {
+    let f = fixture().await?;
+    let hold = f.hold_account().await?;
+    let reset = |password: &'static str| {
+        let (auth, email) = (f.auth(), f.email.clone());
+        tokio::spawn(async move {
+            auth.reset_password(&email, RESET_CODE, password, password)
+                .await
+        })
+    };
+    let (one, two) = (reset("FirstPassw0rd-1"), reset("SecondPassw0rd-2"));
+    f.until_blocked(2).await?;
+    hold.commit().await?;
+
+    let answers = [one.await?, two.await?];
+
+    let accepted = answers.iter().filter(|a| a.is_ok()).count();
+    assert_eq!(accepted, 1, "{answers:?}");
+    Ok(())
+}
