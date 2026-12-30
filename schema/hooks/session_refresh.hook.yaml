@@ -30,8 +30,8 @@ rules:
     name: an_ending_is_final
     entity: Session
     when: update
-    enforced_by: "src/infrastructure/persistence/session_repository.ext.rs::end_live, src/infrastructure/persistence/user_repository.ext.rs::lock_for_sessions, src/application/service/auth_service.rs::issue_tokens, src/application/service/auth_service.rs::change_password"
-    assert: "sign-out, sign-out everywhere, a password or e-mail change, a password reset, suspension, deactivation, deletion and a replay end sessions under the same account lock as a refresh; once one has committed no live row of its scope exists, and a sign-in that checked the account before it opens no session unless the password is the same and the account is active"
+    enforced_by: "src/application/triggers/session_triggers.ext.rs::end_sign_in, src/infrastructure/persistence/session_repository.ext.rs::end_live, src/infrastructure/persistence/user_repository.ext.rs::lock_for_sessions, src/application/service/auth_service.rs::issue_tokens, src/application/service/auth_service.rs::change_password"
+    assert: "sign-out, sign-out everywhere, a password or e-mail change, a password reset, suspension, deactivation, deletion, a replay, and the deletion or revocation of a session row end sessions under the same account lock as a refresh; once one has committed no live row of its scope exists, and a sign-in that checked the account before it opens no session unless the password is the same and the account is active; an account that is not active, and a deleted row, refresh nothing"
     message: "Invalid or expired refresh token"
     error_code: REFRESH_TOKEN_INVALID
 
@@ -40,7 +40,7 @@ rules:
     entity: Session
     when: use
     enforced_by: "src/domain/session_rotation.rs::next_rotation, src/infrastructure/persistence/session_repository.ext.rs::repoint_on_tx, src/infrastructure/persistence/session_repository.ext.rs::end_others_on_tx, src/application/service/auth_service.rs::with_refresh_retry_grace"
-    assert: "a token spent by a rotation no longer ago than the retry grace (30 seconds unless the host sets 0 to 60), whose successor is live and was never used, is answered with a new token that replaces that successor; a password change takes the grace away from the sign-in it keeps"
+    assert: "a token spent by a rotation no longer ago than the retry grace (30 seconds unless the host sets 0 to 60), in either direction of the clock, whose successor is live, not deleted and has not been refreshed with, is answered with a new token that replaces that successor, and is logged with the user and the sign-in; a password change takes the grace away from the sign-in it keeps"
     message: "Invalid or expired refresh token"
     error_code: REFRESH_TOKEN_INVALID
 

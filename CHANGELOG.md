@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+The next version is 0.22.0: `Session`, `Claims` and the session response have new public fields.
+
+**Read this first.** A spent refresh token may now be retried for **30 seconds by default**, so that
+a client which lost the answer stays signed in. A thief who holds a token spent less than 30 seconds
+ago gets a working session from it, until the person's next refresh ends the sign-in or, if the
+person never comes back, until it runs out. A host with accounts of high privilege, or with access
+tokens that live for many hours, should set the grace to 0
+(`SapiensModuleBuilder::with_refresh_retry_grace`), or to the few seconds its clients need.
+
+**Deploying.** Stop every old instance, run migration `20261230193801_session_end_reason`, then start
+the new code. Next to a running old instance, a refresh it has not committed yet can escape an
+ending, and its prepared `SELECT *` statements on sessions fail with "cached plan must not change
+result type" until its connections are recycled. To go back, stop the new instances, start the old
+code, then run the down migration, and recycle the old code's connections after it.
+
 ### Added
 
 - `POST /logout` takes an optional `"scope"`. `"session"` ends only the sign-in the presented
@@ -42,12 +57,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A sign-in that checked the old password, or an account still active, opens no session once a
   password reset or a suspension has committed. A password change that checked the old password no
   longer overwrites the password a reset has just set.
+- A sign-in held for its second step ends with the account's sessions. Before, a challenge opened
+  with the old password could still be completed after a password reset or change, a suspension or a
+  sign-out everywhere, and could even confirm a new authenticator. Those endings now close the open
+  challenges and delete an authenticator that was not confirmed yet. One that was confirmed stays.
+- A refresh for an account that is not active, or is deleted, is refused as an unknown token is.
+- A soft-deleted session row refreshes nothing, and signing out with its token ends its sign-in.
+- Deleting a session row, or setting its status to `revoked`, through the generic routes ends the
+  whole sign-in. Before, its refresh token kept working. `POST /sessions/:id/transitions/revoke` and
+  `/expire` wrote the device type; they write the status now.
+- Two password resets sent at once with one code no longer both succeed.
+- Every retry of a spent token within the grace is logged as a warning, with the user and the sign-in.
 
 ### Changed
 
-- A refresh token presented again within 30 seconds, when nobody has used its successor, is answered
+- A transaction waits at most 10 seconds for the account lock, unless it has set its own
+  `lock_timeout`; then the request fails.
+- A refresh token presented again within 30 seconds, when its successor has not been refreshed with, is answered
   with a new token that replaces that successor. Before, it ended the sign-in, so a client that lost
-  the answer was signed out. After that time, or once the successor was used, it still ends the
+  the answer was signed out. After that time, or once the successor was refreshed with, it still ends the
   sign-in. Whoever stole a token gets the same retry; the person's next refresh then ends the
   sign-in. Set the grace to zero for the earlier behaviour.
 - A refresh that fails to end the sign-in of a replayed or run-out token answers 500. Before, it
