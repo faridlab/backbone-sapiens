@@ -111,13 +111,20 @@ impl UserRepository {
         .await?;
         Ok(())
     }
-    /// Reset the failed-login counter and record the login timestamp.
-    pub async fn record_successful_login(&self, user_id: Uuid) -> Result<()> {
+    /// Reset the failed-login counter and record the login timestamp, after
+    /// [`Self::lock_for_sessions`] on the same transaction.
+    ///
+    /// # Errors
+    /// The database error.
+    pub async fn record_successful_login_on_tx(
+        conn: &mut sqlx::PgConnection,
+        user_id: Uuid,
+    ) -> Result<()> {
         sqlx::query(
             "UPDATE users SET failed_login_attempts = 0, last_login = NOW(), locked_until = NULL WHERE id = $1",
         )
         .bind(user_id)
-        .execute(self.pool())
+        .execute(conn)
         .await?;
         Ok(())
     }

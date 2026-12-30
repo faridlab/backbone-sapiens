@@ -753,11 +753,6 @@ impl AuthService {
         remember_me: bool,
         challenge: Option<&ProvenChallenge>,
     ) -> Result<LoginResult, AuthError> {
-        // Record successful login
-        if let Err(e) = self.user_repo.record_successful_login(user.id).await {
-            warn!("Failed to record successful login for user {}: {}", user.id, e);
-        }
-
         let roles = self.user_repo.lookup_user_roles(user.id).await;
         let refresh_token = crypto::generate_refresh_token();
         let mut tx = self
@@ -766,6 +761,9 @@ impl AuthService {
             .await
             .map_err(|e| AuthError::Internal(e.into()))?;
         let current = Self::lock_signable(&mut tx, user).await?;
+        UserRepository::record_successful_login_on_tx(&mut tx, user.id)
+            .await
+            .map_err(AuthError::Internal)?;
         if let Some(challenge) = challenge {
             MfaService::complete_on_tx(&mut tx, challenge).await?;
         }
@@ -1539,6 +1537,9 @@ impl AuthService {
             .begin()
             .await
             .map_err(|e| AuthError::Internal(e.into()))?;
+        UserRepository::lock_for_sessions(&mut tx, token_row.user_id)
+            .await
+            .map_err(AuthError::Internal)?;
 
         sqlx::query("UPDATE users SET password_hash = $1 WHERE id = $2")
             .bind(&password_hash)
@@ -1547,8 +1548,8 @@ impl AuthService {
             .await
             .map_err(|e| AuthError::Internal(e.into()))?;
 
-        // Under the account lock the update above took: of two requests with one
-        // code, the second finds it used.
+        // Under the account lock: of two requests with one code, the second finds
+        // it used.
         let spent = sqlx::query(
             "UPDATE sapiens.password_reset_tokens SET is_used = true, used_at = NOW() \
              WHERE id = $1 AND is_used = false",
@@ -1664,6 +1665,9 @@ impl AuthService {
             .begin()
             .await
             .map_err(|e| AuthError::Internal(e.into()))?;
+        UserRepository::lock_for_sessions(&mut tx, user_id)
+            .await
+            .map_err(AuthError::Internal)?;
 
         // Only while the password is still the one that was proven: a reset that
         // committed meanwhile must not be undone by somebody who knew the old one.

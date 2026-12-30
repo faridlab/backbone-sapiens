@@ -117,6 +117,16 @@ impl Fixture {
         Ok(tx)
     }
 
+    /// Whether the blocked connection is at the statement that follows the limit.
+    async fn waits_for_the_locking_statement(&self) -> Result<bool, sqlx::Error> {
+        sqlx::query_scalar(
+            "SELECT bool_and(query LIKE '%FROM users WHERE id = $1 FOR NO KEY UPDATE%') \
+             FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
+        )
+        .fetch_one(&self.pool)
+        .await
+    }
+
     /// Wait until `count` connections of this database are blocked on a lock.
     async fn until_blocked(&self, count: i64) -> TestResult {
         for _ in 0..2_000 {
@@ -489,5 +499,52 @@ async fn one_reset_code_resets_the_password_once() -> TestResult {
 
     let accepted = answers.iter().filter(|a| a.is_ok()).count();
     assert_eq!(accepted, 1, "{answers:?}");
+    Ok(())
+}
+
+/// The wait for the account has a limit only when the first statement that
+/// needs the account is the one that follows the limit.
+#[tokio::test]
+async fn session_2_whoever_waits_for_the_account_waits_with_a_limit() -> TestResult {
+    let mut unlimited = Vec::new();
+    // A suspension writes the account row itself, like any other generic write.
+    let own_endings = ENDINGS
+        .into_iter()
+        .filter(|e| !matches!(e, Ending::Suspension));
+    for ending in own_endings {
+        let f = fixture().await?;
+        let token = f.sign_in().await?;
+        let held = f.hold_account().await?;
+        let ended = f.end(ending, &token);
+        f.until_blocked(1).await?;
+        if !f.waits_for_the_locking_statement().await? {
+            unlimited.push(format!("{ending:?}"));
+        }
+        held.rollback().await?;
+        ended.await??;
+    }
+
+    let f = fixture().await?;
+    let held = f.hold_account().await?;
+    let (auth, email) = (f.auth(), f.email.clone());
+    let sign_in = tokio::spawn(async move {
+        auth.login(&email, PASSWORD, false, &ClientInfo::unknown())
+            .await
+            .map(drop)
+    });
+    f.until_blocked(1).await?;
+    if !f.waits_for_the_locking_statement().await? {
+        unlimited.push("SignIn".into());
+    }
+    held.rollback().await?;
+    sign_in.await??;
+    let recorded: bool =
+        sqlx::query_scalar("SELECT last_login IS NOT NULL FROM users WHERE id = $1")
+            .bind(f.user)
+            .fetch_one(&f.pool)
+            .await?;
+
+    assert!(recorded, "the sign-in is not on record");
+    assert!(unlimited.is_empty(), "wait without a limit: {unlimited:?}");
     Ok(())
 }
