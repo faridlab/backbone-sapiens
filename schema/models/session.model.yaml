@@ -14,7 +14,7 @@ models:
 
       user_id:
         type: uuid
-        attributes: ["@required", "@foreign_key(User.id)"]
+        attributes: ["@required", "@foreign_key(User.id)", "@immutable"]
         description: "User who owns this session"
 
       token_hash:

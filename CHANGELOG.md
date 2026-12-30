@@ -79,6 +79,7 @@ they must be mounted only behind authentication.
   `end_reason`, `family_id` or `replaced_by`. Before, a `PATCH` could end a row without ending its
   sign-in, bring an ended one back to life or prolong it. A `PATCH` answers `field_not_writable`;
   `UpdateSessionDto` and `PatchSessionDto` lost `expires_at` and `revoked_at`, so a `PUT` ignores them.
+- The same holds for `user_id`. Before, a generic update could move a live session to another account.
 - Two password resets sent at once with one code no longer both succeed.
 - Every retry of a spent token within the grace is logged as a warning, with the user and the sign-in.
 

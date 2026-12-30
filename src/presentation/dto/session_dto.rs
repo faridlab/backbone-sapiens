@@ -79,9 +79,6 @@ pub struct CreateSessionDto {
 #[cfg_attr(feature = "validation", derive(Validate))]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateSessionDto {
-    #[cfg_attr(feature = "openapi", schema(example = "550e8400-e29b-41d4-a716-446655440000"))]
-    #[serde(alias = "user_id")]
-    pub user_id: Uuid,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "extended_at")]
     pub extended_at: Option<DateTime<Utc>>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
@@ -115,9 +112,6 @@ pub struct UpdateSessionDto {
 #[cfg_attr(feature = "validation", derive(Validate))]
 #[serde(rename_all = "camelCase")]
 pub struct PatchSessionDto {
-    #[cfg_attr(feature = "openapi", schema(example = "550e8400-e29b-41d4-a716-446655440000"))]
-    #[serde(skip_serializing_if = "Option::is_none", alias = "user_id")]
-    pub user_id: Option<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none", alias = "extended_at")]
     pub extended_at: Option<DateTime<Utc>>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
@@ -142,7 +136,7 @@ pub struct PatchSessionDto {
 impl PatchSessionDto {
     /// Check if any field is set
     pub fn has_changes(&self) -> bool {
-        self.user_id.is_some() || self.extended_at.is_some() || self.remember_me.is_some() || self.last_activity.is_some() || self.ip_address.is_some() || self.user_agent.is_some() || self.device_type.is_some() || self.device_fingerprint.is_some() || self.status.is_some()
+        self.extended_at.is_some() || self.remember_me.is_some() || self.last_activity.is_some() || self.ip_address.is_some() || self.user_agent.is_some() || self.device_type.is_some() || self.device_fingerprint.is_some() || self.status.is_some()
     }
 }
 
@@ -335,7 +329,6 @@ impl backbone_core::FromCreateDto<CreateSessionDto> for Session {
 
 impl backbone_core::ApplyUpdateDto<UpdateSessionDto> for Session {
     fn apply_update(mut self, dto: UpdateSessionDto) -> backbone_core::ServiceResult<Self> {
-        self.user_id = dto.user_id;
         self.extended_at = dto.extended_at;
         self.remember_me = dto.remember_me;
         self.last_activity = dto.last_activity;

@@ -83,6 +83,6 @@ rules:
     entity: Session
     when: update
     enforced_by: "src/domain/entity/session.rs::write_protected_fields"
-    assert: "a generic PUT or PATCH changes none of token_hash, expires_at, revoked_at, end_reason, family_id and replaced_by, so no write ends, revives or prolongs a session without the account lock; the revoke and expire transitions and the delete end it"
+    assert: "a generic PUT or PATCH changes none of user_id, token_hash, expires_at, revoked_at, end_reason, family_id and replaced_by, so no write ends, revives, prolongs or hands over a session without the account lock; the revoke and expire transitions and the delete end it"
     message: "cannot be changed by a generic write"
     error_code: field_not_writable

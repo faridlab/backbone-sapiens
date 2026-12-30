@@ -32377,14 +32377,10 @@ components:
     UpdateSessionRequest:
       type: object
       required:
-        - user_id
         - remember_me
         - device_type
         - status
       properties:
-        user_id:
-          type: string
-          format: uuid
         extended_at:
           nullable: true
           type: string
@@ -32414,9 +32410,6 @@ components:
     PatchSessionRequest:
       type: object
       properties:
-        user_id:
-          type: string
-          format: uuid
         extended_at:
           nullable: true
           type: string

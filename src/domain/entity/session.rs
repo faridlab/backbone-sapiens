@@ -311,7 +311,15 @@ impl backbone_core::PersistentEntity for Session {
     /// The schema's `@immutable` fields, and the rotation chain, which the
     /// schema does not declare.
     fn write_protected_fields() -> &'static [&'static str] {
-        &["token_hash", "expires_at", "revoked_at", "end_reason", "family_id", "replaced_by"]
+        &[
+            "user_id",
+            "token_hash",
+            "expires_at",
+            "revoked_at",
+            "end_reason",
+            "family_id",
+            "replaced_by",
+        ]
     }
     fn entity_id(&self) -> String {
         self.id.to_string()

@@ -347,6 +347,13 @@ async fn session_8_a_generic_update_neither_ends_nor_revives_a_session() -> Test
     // What an earlier writer left: ended, without a reason.
     f.set(&ended, "end_reason = NULL").await?;
 
+    let other: Uuid = sqlx::query_scalar(
+        "INSERT INTO users (username, email, password_hash, status) \
+         VALUES ('another', 'another@example.org', 'x', 'active') RETURNING id",
+    )
+    .fetch_one(f.pool())
+    .await?;
+
     let now = chrono::Utc::now();
     let mut accepted = Vec::new();
     for (token, field, value) in [
@@ -357,6 +364,7 @@ async fn session_8_a_generic_update_neither_ends_nor_revives_a_session() -> Test
             json!(now + chrono::Duration::days(365)),
         ),
         (&live, "family_id", json!(Uuid::new_v4())),
+        (&live, "user_id", json!(other)),
         (&live, "replaced_by", json!(Uuid::new_v4())),
         (&live, "token_hash", json!("0".repeat(64))),
         (&ended, "revoked_at", serde_json::Value::Null),
