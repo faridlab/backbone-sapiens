@@ -157,3 +157,6 @@ computed:
     is_active == false ? 'Revoked' :
     is_expired ? 'Expired' :
     is_recently_active ? 'Active' : 'Idle'
+
+# How a refresh rotates the row, how sign-ins end, the lock they share and the
+# recorded reason: session_refresh.hook.yaml.

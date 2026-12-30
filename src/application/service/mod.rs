@@ -222,6 +222,7 @@ pub use auth_service::{
     AuthService, AuthError, RegisterInput, LoginResult, RegisterResult,
     VerifyEmailResult, UserProfile, PublicFormAccepted, RefreshTokenOwner,
     SessionTimeoutPolicy, SESSION_TIMEOUT_POLICY, LoginOutcome, MfaLoginResult,
+    DEFAULT_REFRESH_RETRY_GRACE, MAX_REFRESH_RETRY_GRACE,
 };
 pub use mfa_policy::{MfaPolicy, MfaPolicyError, MfaRequirement, MfaSubject, OptionalMfa};
 pub use mfa_service::{

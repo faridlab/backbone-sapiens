@@ -36,6 +36,30 @@ impl UserRepository {
         .await?;
         Ok(result)
     }
+    /// Lock the account row and read it: the one lock under which a user's
+    /// sessions are opened, rotated and ended. It is taken before any
+    /// `sapiens.sessions` row, by everybody, so two of them never wait for each
+    /// other. Rows that only reference the user can still be written meanwhile.
+    ///
+    /// A statement that reads or ends sessions must come after this one: in
+    /// READ COMMITTED it then sees what the last holder of the lock committed.
+    /// Folding both into a single statement would read the older state.
+    ///
+    /// `None` when there is no such row. A soft-deleted account is answered.
+    ///
+    /// # Errors
+    /// The database error.
+    pub async fn lock_for_sessions(
+        conn: &mut sqlx::PgConnection,
+        user_id: Uuid,
+    ) -> Result<Option<User>> {
+        let user =
+            sqlx::query_as::<_, User>("SELECT * FROM users WHERE id = $1 FOR NO KEY UPDATE")
+                .bind(user_id)
+                .fetch_optional(conn)
+                .await?;
+        Ok(user)
+    }
     /// Check whether an email address is already registered.
     pub async fn email_exists(&self, email: &str) -> Result<bool> {
         let row: (bool,) = sqlx::query_as(

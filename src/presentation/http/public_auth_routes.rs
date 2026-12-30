@@ -800,12 +800,7 @@ async fn logout(
         .or_else(|| refresh_cookie::cookie_value(&headers, refresh_cookie::REFRESH_COOKIE_NAME));
     let revoked = match (token.as_deref(), scope) {
         (Some(token), LogoutScope::Session) => state.auth.logout_session(token).await.map(drop),
-        (Some(token), LogoutScope::All) => {
-            match state.auth.resolve_refresh_token_owner(token).await {
-                Some(owner) => state.auth.logout(owner.user_id).await.map(drop),
-                None => Ok(()),
-            }
-        }
+        (Some(token), LogoutScope::All) => state.auth.logout_everywhere(token).await.map(drop),
         (None, _) => Ok(()),
     };
     // An unknown token logs "out" successfully — logout is idempotent and must

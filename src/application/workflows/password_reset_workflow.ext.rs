@@ -77,7 +77,11 @@ impl PasswordResetActions for PasswordResetActionsImpl {
         if let Some(tx) = backbone_orm::current_write_tx() {
             let mut conn = tx.conn().await;
             let revoked =
-                crate::infrastructure::persistence::SessionRepository::revoke_all_user_sessions_on_tx(&mut conn, user)
+                crate::infrastructure::persistence::SessionRepository::end_all_for_user_on_tx(
+                    &mut conn,
+                    user,
+                    crate::domain::entity::SessionEndReason::CredentialsChanged,
+                )
                     .await
                     .map_err(|e| ServiceError::Internal(format!("revoke the sessions: {e}")))?;
             Ok(json!({ "revoked": revoked }))
