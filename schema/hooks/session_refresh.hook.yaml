@@ -1,0 +1,88 @@
+# Refreshing and ending sign-ins: the rules the hand-written verbs hold.
+#
+# A sign-in is a chain of session rows with one family_id, one row per refresh
+# token, at most one of them live. The pure decision lives in
+# src/domain/session_rotation.rs, the orchestration in
+# src/application/service/auth_service.rs, the writes in
+# src/infrastructure/persistence/session_repository.ext.rs. The row's own state
+# machine stays in session.hook.yaml.
+#
+# Lock order, for this module and for a host that writes sapiens.sessions
+# itself: the account row first (SELECT ... FROM users ... FOR NO KEY UPDATE, or
+# stronger), then session rows, then anything else. The statement that ends or
+# inserts sessions is a separate one after the lock; in one statement it would
+# read the state from before the wait.
+
+module: sapiens
+version: 1
+
+rules:
+  - id: SESSION-1
+    name: one_live_row_per_sign_in
+    entity: Session
+    when: update
+    enforced_by: "src/infrastructure/persistence/user_repository.ext.rs::lock_for_sessions, src/infrastructure/persistence/session_repository.ext.rs::supersede_on_tx, src/application/service/auth_service.rs::refresh_token"
+    assert: "a refresh locks the account row, reads the presented row after it, and spends the live row only while revoked_at is empty; a refresh that spends no row is refused, so one token never leaves two live successors"
+    message: "Invalid or expired refresh token"
+    error_code: REFRESH_TOKEN_INVALID
+
+  - id: SESSION-2
+    name: an_ending_is_final
+    entity: Session
+    when: update
+    enforced_by: "src/application/triggers/session_triggers.ext.rs::end_sign_in, src/infrastructure/persistence/session_repository.ext.rs::end_live, src/infrastructure/persistence/user_repository.ext.rs::lock_for_sessions, src/application/service/auth_service.rs::issue_tokens, src/application/service/auth_service.rs::change_password"
+    assert: "sign-out, sign-out everywhere, a password or e-mail change, a password reset, suspension, deactivation, deletion, a replay, and the deletion or revocation of a session row end sessions under the same account lock as a refresh; once one has committed no live row of its scope exists, and a sign-in that checked the account before it opens no session unless the password is the same and the account is active; an account that is not active, and a deleted row, refresh nothing"
+    message: "Invalid or expired refresh token"
+    error_code: REFRESH_TOKEN_INVALID
+
+  - id: SESSION-3
+    name: a_lost_answer_may_be_retried
+    entity: Session
+    when: use
+    enforced_by: "src/domain/session_rotation.rs::next_rotation, src/infrastructure/persistence/session_repository.ext.rs::repoint_on_tx, src/infrastructure/persistence/session_repository.ext.rs::end_others_on_tx, src/application/service/auth_service.rs::with_refresh_retry_grace"
+    assert: "a token spent by a rotation no longer ago than the retry grace (30 seconds unless the host sets 0 to 60), in either direction of the clock, whose successor is live, not deleted and has not been refreshed with, is answered with a new token that replaces that successor, and is logged with the user and the sign-in; a password change takes the grace away from the sign-in it keeps"
+    message: "Invalid or expired refresh token"
+    error_code: REFRESH_TOKEN_INVALID
+
+  - id: SESSION-4
+    name: a_replayed_token_ends_its_sign_in
+    entity: Session
+    when: use
+    enforced_by: "src/domain/session_rotation.rs::next_rotation, src/application/service/auth_service.rs::end_refused_sign_in"
+    assert: "any other spent or ended token ends every live row of its family and gets the refusal of an unknown token; when the family cannot be ended the request fails as an internal error"
+    message: "Invalid or expired refresh token"
+    error_code: REFRESH_TOKEN_INVALID
+
+  - id: SESSION-5
+    name: an_ended_row_says_why
+    entity: Session
+    when: update
+    enforced_by: "migrations/20261230193801_session_end_reason.up.sql::ck_sessions_end_reason_only_when_ended, src/infrastructure/persistence/session_repository.ext.rs::end_live, src/infrastructure/persistence/session_repository.ext.rs::supersede_on_tx"
+    assert: "every row this module ends carries a SessionEndReason; a live row carries none; a row ended before reasons were recorded, or by a writer that gave none, keeps NULL"
+    message: "Only an ended session has an end reason"
+    error_code: SESSION_END_REASON_WITHOUT_END
+
+  - id: SESSION-6
+    name: an_access_token_names_its_sign_in
+    entity: Session
+    when: create
+    enforced_by: "src/infrastructure/auth/jwt.rs::generate_session_access_token, src/application/service/auth_service.rs::sign_and_commit"
+    assert: "every access token this module issues carries sid, the family_id of its session row, the same across refreshes; a token without sid stays valid, and one whose sid is no UUID is refused"
+    message: "Invalid token"
+    error_code: ACCESS_TOKEN_INVALID
+
+  - id: SESSION-7
+    name: an_old_token_speaks_for_one_sign_in
+    entity: Session
+    when: use
+    enforced_by: "src/domain/session_rotation.rs::in_grace, src/application/service/auth_service.rs::logout_everywhere"
+    assert: "a sign-out everywhere ends every sign-in of the account only for the live token of a live sign-in, or one of it spent no longer ago than the retry grace; a token spent earlier ends its own sign-in, and any other token ends nothing; every one of them gets the same answer"
+
+  - id: SESSION-8
+    name: generic_writes_keep_a_session_as_it_ended
+    entity: Session
+    when: update
+    enforced_by: "src/domain/entity/session.rs::write_protected_fields"
+    assert: "a generic PUT or PATCH changes none of user_id, token_hash, expires_at, revoked_at, end_reason, family_id and replaced_by, so no write ends, revives, prolongs or hands over a session without the account lock; the revoke and expire transitions and the delete end it"
+    message: "cannot be changed by a generic write"
+    error_code: field_not_writable

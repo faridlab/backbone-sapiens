@@ -19,6 +19,7 @@ use validator::Validate;
 use crate::domain::entity::Session;
 use crate::domain::entity::AuditMetadata;
 use crate::domain::entity::DeviceType;
+use crate::domain::entity::SessionEndReason;
 use crate::domain::entity::SessionStatus;
 
 // =============================================================================
@@ -78,12 +79,6 @@ pub struct CreateSessionDto {
 #[cfg_attr(feature = "validation", derive(Validate))]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateSessionDto {
-    #[cfg_attr(feature = "openapi", schema(example = "550e8400-e29b-41d4-a716-446655440000"))]
-    #[serde(alias = "user_id")]
-    pub user_id: Uuid,
-    #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
-    #[serde(alias = "expires_at")]
-    pub expires_at: DateTime<Utc>,
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "extended_at")]
     pub extended_at: Option<DateTime<Utc>>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
@@ -102,8 +97,6 @@ pub struct UpdateSessionDto {
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "device_fingerprint")]
     pub device_fingerprint: Option<String>,
     pub status: SessionStatus,
-    #[serde(default, skip_serializing_if = "Option::is_none", alias = "revoked_at")]
-    pub revoked_at: Option<DateTime<Utc>>,
 }
 
 // =============================================================================
@@ -119,12 +112,6 @@ pub struct UpdateSessionDto {
 #[cfg_attr(feature = "validation", derive(Validate))]
 #[serde(rename_all = "camelCase")]
 pub struct PatchSessionDto {
-    #[cfg_attr(feature = "openapi", schema(example = "550e8400-e29b-41d4-a716-446655440000"))]
-    #[serde(skip_serializing_if = "Option::is_none", alias = "user_id")]
-    pub user_id: Option<Uuid>,
-    #[cfg_attr(feature = "openapi", schema(example = "2024-01-01T00:00:00Z"))]
-    #[serde(skip_serializing_if = "Option::is_none", alias = "expires_at")]
-    pub expires_at: Option<DateTime<Utc>>,
     #[serde(skip_serializing_if = "Option::is_none", alias = "extended_at")]
     pub extended_at: Option<DateTime<Utc>>,
     #[cfg_attr(feature = "openapi", schema(example = true))]
@@ -144,14 +131,12 @@ pub struct PatchSessionDto {
     pub device_fingerprint: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<SessionStatus>,
-    #[serde(skip_serializing_if = "Option::is_none", alias = "revoked_at")]
-    pub revoked_at: Option<DateTime<Utc>>,
 }
 
 impl PatchSessionDto {
     /// Check if any field is set
     pub fn has_changes(&self) -> bool {
-        self.user_id.is_some() || self.expires_at.is_some() || self.extended_at.is_some() || self.remember_me.is_some() || self.last_activity.is_some() || self.ip_address.is_some() || self.user_agent.is_some() || self.device_type.is_some() || self.device_fingerprint.is_some() || self.status.is_some() || self.revoked_at.is_some()
+        self.extended_at.is_some() || self.remember_me.is_some() || self.last_activity.is_some() || self.ip_address.is_some() || self.user_agent.is_some() || self.device_type.is_some() || self.device_fingerprint.is_some() || self.status.is_some()
     }
 }
 
@@ -185,6 +170,7 @@ pub struct SessionResponseDto {
     pub device_fingerprint: Option<String>,
     pub status: SessionStatus,
     pub revoked_at: Option<DateTime<Utc>>,
+    pub end_reason: Option<SessionEndReason>,
     pub metadata: AuditMetadata,
 }
 
@@ -268,6 +254,7 @@ impl From<Session> for SessionResponseDto {
             device_fingerprint: entity.device_fingerprint,
             status: entity.status,
             revoked_at: entity.revoked_at,
+            end_reason: entity.end_reason,
             metadata: entity.metadata,
         }
     }
@@ -304,6 +291,7 @@ impl From<CreateSessionDto> for Session {
             revoked_at: dto.revoked_at,
             family_id: Uuid::new_v4(),
             replaced_by: None,
+            end_reason: None,
             metadata: AuditMetadata::default(),
         };
         entity.normalize_revocation_state();
@@ -327,6 +315,7 @@ impl From<&Session> for SessionResponseDto {
             device_fingerprint: entity.device_fingerprint.clone(),
             status: entity.status.clone(),
             revoked_at: entity.revoked_at.clone(),
+            end_reason: entity.end_reason,
             metadata: entity.metadata.clone(),
         }
     }
@@ -340,8 +329,6 @@ impl backbone_core::FromCreateDto<CreateSessionDto> for Session {
 
 impl backbone_core::ApplyUpdateDto<UpdateSessionDto> for Session {
     fn apply_update(mut self, dto: UpdateSessionDto) -> backbone_core::ServiceResult<Self> {
-        self.user_id = dto.user_id;
-        self.expires_at = dto.expires_at;
         self.extended_at = dto.extended_at;
         self.remember_me = dto.remember_me;
         self.last_activity = dto.last_activity;
@@ -350,7 +337,6 @@ impl backbone_core::ApplyUpdateDto<UpdateSessionDto> for Session {
         self.device_type = dto.device_type;
         self.device_fingerprint = dto.device_fingerprint;
         self.status = dto.status;
-        self.revoked_at = dto.revoked_at;
         self.normalize_revocation_state();
         Ok(self)
     }

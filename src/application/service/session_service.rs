@@ -148,7 +148,7 @@ impl backbone_core::write_guard::WriteGuard<Session> for SessionRowRules {
                 .with_param("max", 255_i64),
             );
         }
-        // `expires_in_future` (session.hook.yaml:49)
+        // `expires_in_future` (session.hook.yaml:48)
         if (create) && !r::holds(&r::gt(r::field(row, "expires_at"), r::at(ctx.at))) {
             refuse.push(Violation::new(
                 "expires_at",

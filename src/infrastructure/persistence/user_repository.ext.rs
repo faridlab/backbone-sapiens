@@ -8,6 +8,9 @@ use super::*;
 
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
+/// How long a transaction waits for the account lock.
+const ACCOUNT_LOCK_TIMEOUT: &str = "10s";
+
 impl UserRepository {
     /// Find a user by email (for authentication purposes).
     ///
@@ -35,6 +38,40 @@ impl UserRepository {
         .fetch_optional(self.pool())
         .await?;
         Ok(result)
+    }
+    /// Lock the account row and read it: the one lock under which a user's
+    /// sessions are opened, rotated and ended. It is taken before any
+    /// `sapiens.sessions` row, by everybody, so two of them never wait for each
+    /// other. Rows that only reference the user can still be written meanwhile.
+    ///
+    /// A statement that reads or ends sessions must come after this one: in
+    /// READ COMMITTED it then sees what the last holder of the lock committed.
+    /// Folding both into a single statement would read the older state.
+    ///
+    /// The wait is limited: unless the caller has set a `lock_timeout`, the
+    /// transaction gets one of [`ACCOUNT_LOCK_TIMEOUT`], so a holder that hangs
+    /// costs an error and not a pool of waiting connections.
+    ///
+    /// `None` when there is no such row. A soft-deleted account is answered.
+    ///
+    /// # Errors
+    /// The database error.
+    pub async fn lock_for_sessions(
+        conn: &mut sqlx::PgConnection,
+        user_id: Uuid,
+    ) -> Result<Option<User>> {
+        sqlx::query(
+            "SELECT set_config('lock_timeout', $1, true) WHERE current_setting('lock_timeout') = '0'",
+        )
+        .bind(ACCOUNT_LOCK_TIMEOUT)
+        .execute(&mut *conn)
+        .await?;
+        let user =
+            sqlx::query_as::<_, User>("SELECT * FROM users WHERE id = $1 FOR NO KEY UPDATE")
+                .bind(user_id)
+                .fetch_optional(conn)
+                .await?;
+        Ok(user)
     }
     /// Check whether an email address is already registered.
     pub async fn email_exists(&self, email: &str) -> Result<bool> {
@@ -74,13 +111,20 @@ impl UserRepository {
         .await?;
         Ok(())
     }
-    /// Reset the failed-login counter and record the login timestamp.
-    pub async fn record_successful_login(&self, user_id: Uuid) -> Result<()> {
+    /// Reset the failed-login counter and record the login timestamp, after
+    /// [`Self::lock_for_sessions`] on the same transaction.
+    ///
+    /// # Errors
+    /// The database error.
+    pub async fn record_successful_login_on_tx(
+        conn: &mut sqlx::PgConnection,
+        user_id: Uuid,
+    ) -> Result<()> {
         sqlx::query(
             "UPDATE users SET failed_login_attempts = 0, last_login = NOW(), locked_until = NULL WHERE id = $1",
         )
         .bind(user_id)
-        .execute(self.pool())
+        .execute(conn)
         .await?;
         Ok(())
     }

@@ -6,6 +6,7 @@ use chrono::{Duration, Utc};
 use jsonwebtoken::{decode, encode, Algorithm, DecodingKey, EncodingKey, Header, Validation};
 use serde::{Deserialize, Serialize};
 use tracing::warn;
+use uuid::Uuid;
 
 /// JWT configuration loaded from environment variables.
 pub struct JwtConfig {
@@ -50,6 +51,11 @@ pub struct Claims {
     pub aud: String,        // Audience
     pub roles: Vec<String>, // User roles
     pub email: String,      // User email
+    /// The sign-in the token belongs to: `family_id` of its session rows, the
+    /// same across refreshes and different for every sign-in. `None` for a token
+    /// issued before the claim existed, or by a host that opened no session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sid: Option<Uuid>,
 }
 
 /// JWT service for token generation and validation.
@@ -62,12 +68,42 @@ impl JwtService {
         Self { config }
     }
 
-    /// Generate an access token. Returns `(token_string, expires_in_secs)`.
+    /// Generate an access token that names no sign-in. Returns
+    /// `(token_string, expires_in_secs)`. A caller that opened a session row
+    /// uses [`Self::generate_session_access_token`].
     pub fn generate_access_token(
         &self,
         user_id: &str,
         email: &str,
         roles: &[String],
+    ) -> Result<(String, i64), anyhow::Error> {
+        self.sign(user_id, email, roles, None)
+    }
+
+    /// Generate an access token of one sign-in: `session_family` is the
+    /// `family_id` of its session rows (not a row's own id, which changes at
+    /// every refresh), and becomes the `sid` claim. Returns
+    /// `(token_string, expires_in_secs)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the token cannot be signed.
+    pub fn generate_session_access_token(
+        &self,
+        user_id: &str,
+        email: &str,
+        roles: &[String],
+        session_family: Uuid,
+    ) -> Result<(String, i64), anyhow::Error> {
+        self.sign(user_id, email, roles, Some(session_family))
+    }
+
+    fn sign(
+        &self,
+        user_id: &str,
+        email: &str,
+        roles: &[String],
+        sid: Option<Uuid>,
     ) -> Result<(String, i64), anyhow::Error> {
         let expires_in = self.config.access_token_ttl_secs;
         let now = Utc::now();
@@ -80,6 +116,7 @@ impl JwtService {
             aud: self.config.audience.clone(),
             roles: roles.to_vec(),
             email: email.to_string(),
+            sid,
         };
 
         let token = encode(
@@ -104,3 +141,7 @@ impl JwtService {
             .map_err(|e| format!("Invalid token: {}", e))
     }
 }
+
+#[cfg(test)]
+#[path = "jwt_tests.rs"]
+mod tests;

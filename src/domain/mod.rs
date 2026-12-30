@@ -22,4 +22,6 @@ pub use entity::*;
 // <<< CUSTOM
 // Two-factor sign-in, the pure half (RFC 6238 codes, backup codes, the sign-in decision).
 pub mod mfa;
+// Refresh-token rotation, the pure half: what a presented token leads to.
+pub mod session_rotation;
 // END CUSTOM

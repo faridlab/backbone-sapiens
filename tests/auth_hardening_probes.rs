@@ -799,7 +799,7 @@ async fn send_raw(
 
 /// CK-1 the httpOnly cookie journey over the armed router: browser login
 /// sets the hardened cookie and omits the body token; the cookie refreshes
-/// and rotates; a replay is refused AND kills the successor; a disallowed
+/// and rotates; a late replay is refused AND kills the successor; a disallowed
 /// Origin is refused; logout clears the cookie and revokes server-side;
 /// body mode keeps the pair unchanged.
 #[tokio::test]
@@ -862,7 +862,16 @@ async fn cookie_mode_journey() {
         .to_string();
     assert_ne!(first, second, "rotation must mint a new token");
 
-    // replay: the OLD cookie is refused AND the successor dies with it
+    // replay, once the grace for a lost answer has passed: the OLD cookie is
+    // refused AND the successor dies with it
+    sqlx::query(
+        "UPDATE sapiens.sessions SET revoked_at = revoked_at - INTERVAL '2 minutes' \
+         WHERE token_hash = $1",
+    )
+    .bind(backbone_sapiens::infrastructure::auth::crypto::hash_token(&first))
+    .execute(&pool)
+    .await
+    .expect("age the spent cookie");
     let (status, _, _) = send_raw(
         app.clone(),
         "10.10.0.3",

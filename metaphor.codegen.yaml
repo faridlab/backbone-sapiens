@@ -209,6 +209,10 @@ user_owned:
   - "src/infrastructure/persistence/mfa_repository.rs"
   - "src/presentation/http/mfa_routes.rs"
   - "src/domain/mfa/**"
+  # Refresh-token rotation: the pure decision, and the tests beside hand-owned files.
+  - "src/domain/session_rotation.rs"
+  - "src/domain/session_rotation_tests.rs"
+  - "src/infrastructure/auth/jwt_tests.rs"
   - "src/config/app_config.rs"
   - "src/config/mod.rs"
   - "src/domain/computed/mod.rs"
@@ -348,3 +352,7 @@ user_owned:
   # Hand-written tests and module documentation.
   - "tests/**"
   - "docs/**"
+
+  # Hand-written: the reason a session ended.
+  - "migrations/20261230193801_session_end_reason.up.sql"
+  - "migrations/20261230193801_session_end_reason.down.sql"

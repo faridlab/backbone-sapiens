@@ -32309,6 +32309,9 @@ components:
           nullable: true
           type: string
           format: date-time
+        end_reason:
+          nullable: true
+          type: string
         metadata:
           type: object
 
@@ -32367,22 +32370,17 @@ components:
           nullable: true
           type: string
           format: date-time
+        end_reason:
+          nullable: true
+          type: string
 
     UpdateSessionRequest:
       type: object
       required:
-        - user_id
-        - expires_at
         - remember_me
         - device_type
         - status
       properties:
-        user_id:
-          type: string
-          format: uuid
-        expires_at:
-          type: string
-          format: date-time
         extended_at:
           nullable: true
           type: string
@@ -32408,20 +32406,10 @@ components:
           maxLength: 255
         status:
           type: string
-        revoked_at:
-          nullable: true
-          type: string
-          format: date-time
 
     PatchSessionRequest:
       type: object
       properties:
-        user_id:
-          type: string
-          format: uuid
-        expires_at:
-          type: string
-          format: date-time
         extended_at:
           nullable: true
           type: string
@@ -32447,10 +32435,6 @@ components:
           maxLength: 255
         status:
           type: string
-        revoked_at:
-          nullable: true
-          type: string
-          format: date-time
 
     SessionList:
       type: object

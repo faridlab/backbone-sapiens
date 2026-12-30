@@ -7,6 +7,7 @@
 //! `legacy_triggers: true`. The one piece with a living implementation — revoking a user's sessions when their account stops being trustworthy — is ported here from the module's own session-revocation helper; everything else never ran, and says so.
 
 use super::*;
+use crate::domain::entity::SessionEndReason;
 
 /// The implementation the generated service builder attaches.
 #[derive(Default)]
@@ -39,18 +40,18 @@ impl UserTriggers for UserTriggersImpl {
     }
 
     /// `after_update_email` (user.hook.yaml:241): `trigger: invalidate_all_sessions` — ported from
-    /// `SessionRepository::revoke_all_user_sessions`: every live session of
+    /// `SessionRepository::end_all_for_user_on_tx`: every live session of
     /// the user is revoked, on the write's own transaction.
     #[allow(unused_variables)]
     async fn after_update_email__invalidate_all_sessions(&self, ctx: &WriteCtx, old: &User, e: &User) -> ServiceResult<()> {
 
-        // The port of `SessionRepository::revoke_all_user_sessions`
+        // The port of `SessionRepository::end_all_for_user_on_tx`
         // (src/infrastructure/persistence/session_repository.ext.rs): the
         // repository's own revocation, run on the write's transaction so it
         // commits or rolls back with the user write that raised it.
         if let Some(tx) = backbone_orm::current_write_tx() {
             let mut conn = tx.conn().await;
-            let revoked = crate::infrastructure::persistence::SessionRepository::revoke_all_user_sessions_on_tx(&mut conn, e.id)
+            let revoked = crate::infrastructure::persistence::SessionRepository::end_all_for_user_on_tx(&mut conn, e.id, SessionEndReason::CredentialsChanged)
                 .await
                 .map_err(|err| ServiceError::Internal(format!("revoke the user's sessions: {err}")))?;
             tracing::debug!(trigger = "User.after update email", user_id = %e.id, sessions = revoked, "sessions revoked in the write's transaction");
@@ -64,18 +65,18 @@ impl UserTriggers for UserTriggersImpl {
     }
 
     /// `after_update_password_hash` (user.hook.yaml:252): `trigger: invalidate_all_sessions` — ported from
-    /// `SessionRepository::revoke_all_user_sessions`: every live session of
+    /// `SessionRepository::end_all_for_user_on_tx`: every live session of
     /// the user is revoked, on the write's own transaction.
     #[allow(unused_variables)]
     async fn after_update_password_hash__invalidate_all_sessions(&self, ctx: &WriteCtx, old: &User, e: &User) -> ServiceResult<()> {
 
-        // The port of `SessionRepository::revoke_all_user_sessions`
+        // The port of `SessionRepository::end_all_for_user_on_tx`
         // (src/infrastructure/persistence/session_repository.ext.rs): the
         // repository's own revocation, run on the write's transaction so it
         // commits or rolls back with the user write that raised it.
         if let Some(tx) = backbone_orm::current_write_tx() {
             let mut conn = tx.conn().await;
-            let revoked = crate::infrastructure::persistence::SessionRepository::revoke_all_user_sessions_on_tx(&mut conn, e.id)
+            let revoked = crate::infrastructure::persistence::SessionRepository::end_all_for_user_on_tx(&mut conn, e.id, SessionEndReason::CredentialsChanged)
                 .await
                 .map_err(|err| ServiceError::Internal(format!("revoke the user's sessions: {err}")))?;
             tracing::debug!(trigger = "User.after update password hash", user_id = %e.id, sessions = revoked, "sessions revoked in the write's transaction");
@@ -107,18 +108,18 @@ impl UserTriggers for UserTriggersImpl {
     }
 
     /// `after_delete` (user.hook.yaml:270): `trigger: invalidate_all_sessions` — ported from
-    /// `SessionRepository::revoke_all_user_sessions`: every live session of
+    /// `SessionRepository::end_all_for_user_on_tx`: every live session of
     /// the user is revoked, on the write's own transaction.
     #[allow(unused_variables)]
     async fn after_delete__invalidate_all_sessions(&self, ctx: &WriteCtx, e: &User) -> ServiceResult<()> {
 
-        // The port of `SessionRepository::revoke_all_user_sessions`
+        // The port of `SessionRepository::end_all_for_user_on_tx`
         // (src/infrastructure/persistence/session_repository.ext.rs): the
         // repository's own revocation, run on the write's transaction so it
         // commits or rolls back with the user write that raised it.
         if let Some(tx) = backbone_orm::current_write_tx() {
             let mut conn = tx.conn().await;
-            let revoked = crate::infrastructure::persistence::SessionRepository::revoke_all_user_sessions_on_tx(&mut conn, e.id)
+            let revoked = crate::infrastructure::persistence::SessionRepository::end_all_for_user_on_tx(&mut conn, e.id, SessionEndReason::AccountDisabled)
                 .await
                 .map_err(|err| ServiceError::Internal(format!("revoke the user's sessions: {err}")))?;
             tracing::debug!(trigger = "User.after delete", user_id = %e.id, sessions = revoked, "sessions revoked in the write's transaction");
@@ -198,18 +199,18 @@ impl UserTriggers for UserTriggersImpl {
     }
 
     /// `on_enter inactive` (user.hook.yaml:27): `trigger: invalidate_all_sessions` — ported from
-    /// `SessionRepository::revoke_all_user_sessions`: every live session of
+    /// `SessionRepository::end_all_for_user_on_tx`: every live session of
     /// the user is revoked, on the write's own transaction.
     #[allow(unused_variables)]
     async fn on_enter_inactive__invalidate_all_sessions(&self, ctx: &WriteCtx, old: &User, e: &User) -> ServiceResult<()> {
 
-        // The port of `SessionRepository::revoke_all_user_sessions`
+        // The port of `SessionRepository::end_all_for_user_on_tx`
         // (src/infrastructure/persistence/session_repository.ext.rs): the
         // repository's own revocation, run on the write's transaction so it
         // commits or rolls back with the user write that raised it.
         if let Some(tx) = backbone_orm::current_write_tx() {
             let mut conn = tx.conn().await;
-            let revoked = crate::infrastructure::persistence::SessionRepository::revoke_all_user_sessions_on_tx(&mut conn, e.id)
+            let revoked = crate::infrastructure::persistence::SessionRepository::end_all_for_user_on_tx(&mut conn, e.id, SessionEndReason::AccountDisabled)
                 .await
                 .map_err(|err| ServiceError::Internal(format!("revoke the user's sessions: {err}")))?;
             tracing::debug!(trigger = "User.on enter inactive", user_id = %e.id, sessions = revoked, "sessions revoked in the write's transaction");
@@ -223,18 +224,18 @@ impl UserTriggers for UserTriggersImpl {
     }
 
     /// `on_enter suspended` (user.hook.yaml:32): `trigger: invalidate_all_sessions` — ported from
-    /// `SessionRepository::revoke_all_user_sessions`: every live session of
+    /// `SessionRepository::end_all_for_user_on_tx`: every live session of
     /// the user is revoked, on the write's own transaction.
     #[allow(unused_variables)]
     async fn on_enter_suspended__invalidate_all_sessions(&self, ctx: &WriteCtx, old: &User, e: &User) -> ServiceResult<()> {
 
-        // The port of `SessionRepository::revoke_all_user_sessions`
+        // The port of `SessionRepository::end_all_for_user_on_tx`
         // (src/infrastructure/persistence/session_repository.ext.rs): the
         // repository's own revocation, run on the write's transaction so it
         // commits or rolls back with the user write that raised it.
         if let Some(tx) = backbone_orm::current_write_tx() {
             let mut conn = tx.conn().await;
-            let revoked = crate::infrastructure::persistence::SessionRepository::revoke_all_user_sessions_on_tx(&mut conn, e.id)
+            let revoked = crate::infrastructure::persistence::SessionRepository::end_all_for_user_on_tx(&mut conn, e.id, SessionEndReason::AccountDisabled)
                 .await
                 .map_err(|err| ServiceError::Internal(format!("revoke the user's sessions: {err}")))?;
             tracing::debug!(trigger = "User.on enter suspended", user_id = %e.id, sessions = revoked, "sessions revoked in the write's transaction");

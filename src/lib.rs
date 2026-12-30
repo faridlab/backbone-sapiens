@@ -414,6 +414,8 @@ pub struct SapiensModuleBuilder {
     mfa_policy: Option<Arc<dyn MfaPolicy>>,
     // The issuer authenticator apps show; the module's default when unset.
     mfa_issuer: Option<String>,
+    // How long a spent refresh token may be retried; the module's default when unset.
+    refresh_retry_grace: Option<chrono::Duration>,
     // >>> END CUSTOM
 }
 
@@ -427,6 +429,7 @@ impl SapiensModuleBuilder {
             integration_bus: None,
             mfa_policy: None,
             mfa_issuer: None,
+            refresh_retry_grace: None,
             // >>> END CUSTOM
         }
     }
@@ -456,6 +459,15 @@ impl SapiensModuleBuilder {
     /// product's name, e.g. "Serpa").
     pub fn with_mfa_issuer(mut self, issuer: impl Into<String>) -> Self {
         self.mfa_issuer = Some(issuer.into());
+        self
+    }
+
+    /// Set how long a spent refresh token may be presented again by a client
+    /// that lost the answer; see [`AuthService::with_refresh_retry_grace`] for
+    /// the range and for what a longer time costs.
+    #[must_use]
+    pub fn with_refresh_retry_grace(mut self, grace: chrono::Duration) -> Self {
+        self.refresh_retry_grace = Some(grace);
         self
     }
     // >>> END CUSTOM
@@ -784,7 +796,11 @@ impl SapiensModuleBuilder {
         )
         .with_domain_event_bus(user_domain_event_bus.clone())
         .with_mfa_service(mfa_service.clone())
-        .with_mfa_policy(mfa_policy));
+        .with_mfa_policy(mfa_policy)
+        .with_refresh_retry_grace(
+            self.refresh_retry_grace
+                .unwrap_or(crate::application::service::DEFAULT_REFRESH_RETRY_GRACE),
+        ));
         // <<< CUSTOM: Auth hardening services — the signup kill-switch policy,
         // the durable public-form throttler, and the trusted-device keys. All
         // three back the gated public auth router; a host that does not mount

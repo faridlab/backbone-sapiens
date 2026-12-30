@@ -20,7 +20,6 @@ states:
     revoked:
       final: true
       on_enter:
-        - "set: revoked_at = now()"
         - "log(session.revoked, { session_id: id, user_id: user_id })"
 
   transitions:
@@ -132,11 +131,25 @@ triggers:
     # Activity tracking - update silently (no log spam)
     actions: []
 
+  # The account lock comes before the session row (session_refresh.hook.yaml).
+  before_update_status:
+    actions:
+      - "trigger: lock_account"
+
   after_update_status:
     actions:
+      - "trigger: end_sign_in"
       - "log(session.status_changed, { session_id: id, status: status })"
       - "emit: SessionRevokedEvent(session_id: id, user_id: user_id)"
     if: "status == 'revoked'"
+
+  before_delete:
+    actions:
+      - "trigger: lock_account"
+
+  after_delete:
+    actions:
+      - "trigger: end_sign_in"
 
   scheduled_expire:
     schedule: "every 1.hour"
@@ -157,3 +170,6 @@ computed:
     is_active == false ? 'Revoked' :
     is_expired ? 'Expired' :
     is_recently_active ? 'Active' : 'Idle'
+
+# How a refresh rotates the row, how sign-ins end, the lock they share and the
+# recorded reason: session_refresh.hook.yaml.

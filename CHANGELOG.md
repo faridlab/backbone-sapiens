@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+The next version is 0.22.0: `Session`, `Claims` and the session response have new public fields.
+
+**Read this first.** A spent refresh token may now be retried for **30 seconds by default**, so that
+a client which lost the answer stays signed in. A thief who holds a token spent less than 30 seconds
+ago gets a working session from it, until the person's next refresh ends the sign-in or, if the
+person never comes back, until it runs out. A host with accounts of high privilege, or with access
+tokens that live for many hours, should set the grace to 0
+(`SapiensModuleBuilder::with_refresh_retry_grace`), or to the few seconds its clients need.
+
+**Deploying.** Stop every old instance, run migration `20261230193801_session_end_reason`, then start
+the new code. Next to a running old instance, a refresh it has not committed yet can escape an
+ending, and its prepared `SELECT *` statements on sessions fail with "cached plan must not change
+result type" until its connections are recycled.
+
+To go back, stop every new instance, run the down migration, then start the old code. A host whose
+own SQL uses the type `session_end_reason` runs its own down migration first: the module's drops the
+type.
+
+**Before deploying,** a host checks two things. `POST /mfa/enrolment` and `/mfa/enrolment/confirm`
+believe any access token whose signature holds, also one issued before a password reset, so the host
+must refuse access tokens older than the person's last ending in front of them (`sid`, below, says
+which sign-in a token belongs to). `POST /sessions/:id/transitions/revoke` and `/expire` work now, so
+they must be mounted only behind authentication.
+
 ### Added
 
 - `POST /logout` takes an optional `"scope"`. `"session"` ends only the sign-in the presented
@@ -17,18 +41,84 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `POST /resend-verification` mails a new verification code, which replaces the old one. Every
   address gets the same 200. An address may ask three times an hour, and nothing is sent within two
   minutes of the last code.
+- `sapiens.sessions.end_reason` (enum `session_end_reason`) records why a row is no longer live:
+  `rotated`, `expired`, `idle_timeout`, `signed_out`, `signed_out_everywhere`,
+  `credentials_changed`, `account_disabled`, `replayed` or `ended_by_operator`. Rows ended earlier,
+  or by a writer that gives no reason, hold NULL. It is on `Session` and in the session response.
+  Run migration `20261230193801_session_end_reason` before the new code starts.
+- Access tokens carry `sid`, the `family_id` of their session: the same across refreshes, different
+  for every sign-in. `Claims::sid` exposes it. A token without it stays valid; one whose `sid` is no
+  UUID is refused. A host that opens session rows itself signs with
+  `JwtService::generate_session_access_token`; `generate_access_token` still writes no `sid`.
+- `SapiensModuleBuilder::with_refresh_retry_grace` and `AuthService::with_refresh_retry_grace` set
+  how long a spent refresh token may be retried: 0 (never) to 60 seconds, 30 by default.
+- `SessionRepository::end_family`, `end_all_for_user` and their `_on_tx` forms end sessions with a
+  reason, and `UserRepository::lock_for_sessions` takes the lock they share.
+  `AuthService::logout_everywhere` ends every sign-in of a token's owner.
+
+### Security
+
+- A refresh that ran at the same time as a sign-out, a password change or reset, or a suspension
+  could undo it and leave a live session. Two refreshes with one token could also both succeed and
+  leave two live sessions. Refreshes, sign-ins and endings now run one after another under a lock on
+  the account row, and a session that has ended stays ended. A host that writes `sapiens.sessions`
+  itself must take the same lock first; `schema/hooks/session_refresh.hook.yaml` gives the order.
+- A sign-in that checked the old password, or an account still active, opens no session once a
+  password reset or a suspension has committed. A password change that checked the old password no
+  longer overwrites the password a reset has just set.
+- A sign-in held for its second step ends with the account's sessions. Before, a challenge opened
+  with the old password could still be completed after a password reset or change, a suspension or a
+  sign-out everywhere, and could even confirm a new authenticator. Those endings now close the open
+  challenges and delete an authenticator that was not confirmed yet. One that was confirmed stays.
+- A refresh for an account that is not active, or is deleted, is refused as an unknown token is.
+- A soft-deleted session row refreshes nothing, and signing out with its token ends its sign-in.
+- `DELETE /sessions/:id`, `POST /sessions/:id/transitions/revoke` and `/expire` end the whole
+  sign-in. Before, the delete left its refresh token working, and the two transitions wrote the
+  device type.
+- A generic `PUT` or `PATCH` of a session no longer changes `token_hash`, `expires_at`, `revoked_at`,
+  `end_reason`, `family_id` or `replaced_by`. Before, a `PATCH` could end a row without ending its
+  sign-in, bring an ended one back to life or prolong it. A `PATCH` answers `field_not_writable`;
+  `UpdateSessionDto` and `PatchSessionDto` lost `expires_at` and `revoked_at`, so a `PUT` ignores them.
+- The same holds for `user_id`. Before, a generic update could move a live session to another account.
+- Two password resets sent at once with one code no longer both succeed.
+- Every retry of a spent token within the grace is logged as a warning, with the user and the sign-in.
 
 ### Changed
 
+- A sign-in, refresh, sign-out, password change or reset waits at most 10 seconds for the account
+  lock, unless its transaction has set its own `lock_timeout`; then the request fails.
+- A sign-in records `last_login` and clears the failed attempts in the transaction that opens its
+  session; when that fails, so does the sign-in. `UserRepository::record_successful_login` is now
+  `record_successful_login_on_tx`.
+- A refresh token presented again within 30 seconds, when its successor has not been refreshed with, is answered
+  with a new token that replaces that successor. Before, it ended the sign-in, so a client that lost
+  the answer was signed out. After that time, or once the successor was refreshed with, it still ends the
+  sign-in. Whoever stole a token gets the same retry; the person's next refresh then ends the
+  sign-in. Set the grace to zero for the earlier behaviour.
+- A refresh that fails to end the sign-in of a replayed or run-out token answers 500. Before, it
+  logged the failure and answered 400.
+- An expired refresh token now marks its session ended, with `revoked_at` and the reason `expired`.
+  Before, the row stayed open. A host that reads `revoked_at` as "somebody ended this" must leave out
+  the reasons `rotated`, `expired` and `idle_timeout`.
+- `POST /logout` without a scope also works with a refresh token that was rotated away, while its
+  sign-in is live. Within the retry grace it ends every sign-in, after that only its own, because an
+  old token may be anybody's. Before, it answered 200 and ended nothing.
+- In cookie mode, `POST /logout` clears the cookie only when it succeeded. Before, a sign-out that
+  failed with 500 cleared it too, and the browser could not try again.
+- `SessionRepository::revoke_session` ends the sign-in the row belongs to, not only that row.
+- `Session`, `SessionResponseDto`, `SessionFilter` and `Claims` have a new public field, so code that
+  builds one of them field by field must name it.
 - `POST /login` answers an unverified account 403 with the code `EMAIL_NOT_VERIFIED`, and only after
   the right password. Before, it answered 401 "Invalid email or password". A wrong password still
-  gets that answer.
+  gets that answer, so the 403 tells whoever sent it that the password is right.
 - `POST /register` answers 409 with the code `USERNAME_ALREADY_EXISTS` when the chosen username is
   taken, whether or not the address is known, and 400 when the username breaks the naming rules.
-  Before, it answered 202 and created no account.
+  Before, it answered 202 and created no account. Anybody can now find out which usernames exist; the
+  route's throttle is what slows them down.
 
 ### Fixed
 
+- A password reset no longer moves `revoked_at` of sessions that had ended before it.
 - Registering without a username always leads to an account. It is still derived from the email, but
   a taken one gets a random suffix, and an address that is no valid username (`jo@`, `ayu+shop@`) is
   made into one. Before, the form answered 202 and created no account. Derived usernames are now in

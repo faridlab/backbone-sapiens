@@ -16,9 +16,10 @@ use uuid::Uuid;
 
 use crate::application::service::auth_throttle::{AuthThrottleService, ThrottleLimit};
 use crate::application::service::mfa_policy::{MfaPolicy, MfaSubject, OptionalMfa};
-use crate::application::service::mfa_service::{ClientInfo, EnrolmentStart, IssuedChallenge, MfaError, MfaProof, MfaService};
-use crate::domain::entity::{UserDomainEvent, UserStatus};
+use crate::application::service::mfa_service::{ClientInfo, EnrolmentStart, HeldFor, IssuedChallenge, MfaError, MfaProof, MfaService, ProvenChallenge};
+use crate::domain::entity::{DeviceType, Session, SessionEndReason, User, UserDomainEvent, UserStatus};
 use crate::domain::mfa::{next_step, SignInStep};
+use crate::domain::session_rotation::{in_grace, next_rotation, NewSession, RotationLimits, RotationStep};
 use crate::infrastructure::auth::crypto;
 use crate::infrastructure::auth::email::AuthEmailService;
 use crate::infrastructure::auth::jwt::JwtService;
@@ -157,6 +158,23 @@ pub const SESSION_TIMEOUT_POLICY: SessionTimeoutPolicy = SessionTimeoutPolicy {
     idle: Duration::days(7),
 };
 
+/// How long a spent refresh token may be presented again by a client that never
+/// got the answer, unless the host sets another time
+/// ([`AuthService::with_refresh_retry_grace`]). Long enough for a request that
+/// timed out and was sent once more.
+pub const DEFAULT_REFRESH_RETRY_GRACE: Duration = Duration::seconds(30);
+
+/// The longest retry grace a host can set: within it a stolen spent token still
+/// works once, so it must not grow into minutes.
+pub const MAX_REFRESH_RETRY_GRACE: Duration = Duration::seconds(60);
+
+/// The one refusal of a refresh token that does not refresh. Unknown, expired,
+/// ended and replayed tokens answer alike, so nobody learns which it was.
+const REFRESH_REFUSED: &str = "Invalid or expired refresh token";
+
+fn refresh_refused() -> AuthError {
+    AuthError::Validation(REFRESH_REFUSED.into())
+}
 
 // ── Auth Error ──────────────────────────────────────────────────────────────
 
@@ -435,6 +453,8 @@ pub struct AuthService {
     /// address, which burn the account's pending code (see
     /// [`AuthService::reset_password`]).
     counters: AuthThrottleService,
+    /// See [`AuthService::with_refresh_retry_grace`].
+    refresh_retry_grace: Duration,
 }
 
 impl AuthService {
@@ -461,7 +481,23 @@ impl AuthService {
             mfa,
             mfa_policy: Arc::new(OptionalMfa),
             counters,
+            refresh_retry_grace: DEFAULT_REFRESH_RETRY_GRACE,
         }
+    }
+
+    /// Set how long a spent refresh token may be presented again without being
+    /// taken for stolen, from zero (never) to [`MAX_REFRESH_RETRY_GRACE`]; a
+    /// time outside that range is moved to its nearer end.
+    ///
+    /// The retry is answered with a new token that replaces the one that has not
+    /// been refreshed with yet, so the sign-in keeps one live token. What it costs: somebody
+    /// who stole a token gets the same retry until this time has passed or its
+    /// successor is refreshed with. They then hold the sign-in's only live token until
+    /// the person's client refreshes with the replaced one, which ends it.
+    #[must_use]
+    pub fn with_refresh_retry_grace(mut self, grace: Duration) -> Self {
+        self.refresh_retry_grace = grace.clamp(Duration::zero(), MAX_REFRESH_RETRY_GRACE);
+        self
     }
 
     /// Use `mfa` for two-factor (to share one configured service, issuer
@@ -587,17 +623,18 @@ impl AuthService {
         };
         match next_step(enrolled, requirement, Utc::now()) {
             SignInStep::SecondFactor => {
-                let challenge = self.mfa.open_sign_in_challenge(user.id, remember_me, client).await?;
+                let held = self.mfa.second_factor(user.id).await?;
+                let challenge = self.hold_sign_in(&user, held, remember_me, client).await?;
                 info!("User {} passed the password step; a second factor is required", user.id);
                 Ok(LoginOutcome::MfaRequired(challenge))
             }
             SignInStep::Enrolment => {
-                let challenge = self.mfa.open_enrolment_challenge(user.id, remember_me, client).await?;
+                let challenge = self.hold_sign_in(&user, HeldFor::Enrolment, remember_me, client).await?;
                 info!("User {} passed the password step; two-factor enrolment is required", user.id);
                 Ok(LoginOutcome::MfaEnrolmentRequired(challenge))
             }
             SignInStep::Tokens { enrolment_due } => {
-                let tokens = self.issue_tokens(user.id, &user.email, remember_me).await?;
+                let tokens = self.issue_tokens(&user, remember_me, None).await?;
                 Ok(LoginOutcome::Tokens { tokens, mfa_enrolment_due: enrolment_due })
             }
         }
@@ -615,9 +652,9 @@ impl AuthService {
         proof: &MfaProof,
         client: &ClientInfo,
     ) -> Result<LoginResult, AuthError> {
-        let done = self.mfa.redeem_sign_in_challenge(mfa_token, proof, client).await?;
-        let email = self.signable_account(done.user_id).await?;
-        self.issue_tokens(done.user_id, &email, done.remember_me).await
+        let proven = self.mfa.prove_sign_in_challenge(mfa_token, proof, client).await?;
+        let user = self.signable_account(proven.user_id).await?;
+        self.issue_tokens(&user, proven.remember_me, Some(&proven)).await
     }
 
     /// Start enrolment for a sign-in held until the user enrols.
@@ -640,16 +677,15 @@ impl AuthService {
         code: &str,
         client: &ClientInfo,
     ) -> Result<MfaLoginResult, AuthError> {
-        let (done, codes) = self.mfa.confirm_challenged_enrolment(mfa_token, code, client).await?;
-        let email = self.signable_account(done.user_id).await?;
-        let tokens = self.issue_tokens(done.user_id, &email, done.remember_me).await?;
+        let (proven, codes) = self.mfa.prove_enrolment_challenge(mfa_token, code, client).await?;
+        let user = self.signable_account(proven.user_id).await?;
+        let tokens = self.issue_tokens(&user, proven.remember_me, Some(&proven)).await?;
         Ok(MfaLoginResult { tokens, backup_codes: codes.iter().map(|c| c.as_str().to_string()).collect() })
     }
 
     /// Re-read the account a held sign-in is for: one locked, deactivated or
-    /// deleted while the challenge was open signs in no further. Answers its
-    /// e-mail address.
-    async fn signable_account(&self, user_id: Uuid) -> Result<String, AuthError> {
+    /// deleted while the challenge was open signs in no further.
+    async fn signable_account(&self, user_id: Uuid) -> Result<User, AuthError> {
         let user = self
             .user_repo
             .find_by_id_for_auth(user_id)
@@ -662,41 +698,123 @@ impl AuthService {
         if user.status != UserStatus::Active {
             return Err(AuthError::AccountInactive(user.status.to_string()));
         }
-        Ok(user.email)
+        Ok(user)
+    }
+
+    /// Take the lock that ends sessions and check that the account is still as
+    /// the sign-in found it: there, with the same password, and active.
+    async fn lock_signable(conn: &mut sqlx::PgConnection, user: &User) -> Result<User, AuthError> {
+        let current = UserRepository::lock_for_sessions(conn, user.id)
+            .await
+            .map_err(AuthError::Internal)?
+            .filter(|current| !current.is_deleted() && current.password_hash == user.password_hash)
+            .ok_or(AuthError::InvalidCredentials)?;
+        if current.status != UserStatus::Active {
+            return Err(AuthError::AccountInactive(current.status.to_string()));
+        }
+        Ok(current)
+    }
+
+    /// Hold a sign-in that passed its password step for a second one. Under the
+    /// account lock, so an ending that commits later finds the challenge and
+    /// closes it, and one that committed earlier is seen here.
+    async fn hold_sign_in(
+        &self,
+        user: &User,
+        held: HeldFor,
+        remember_me: bool,
+        client: &ClientInfo,
+    ) -> Result<IssuedChallenge, AuthError> {
+        let mut tx = self
+            .db_pool
+            .begin()
+            .await
+            .map_err(|e| AuthError::Internal(e.into()))?;
+        Self::lock_signable(&mut tx, user).await?;
+        let challenge =
+            MfaService::open_challenge_on(&mut tx, user.id, held, remember_me, client).await?;
+        tx.commit()
+            .await
+            .map_err(|e| AuthError::Internal(e.into()))?;
+        Ok(challenge)
     }
 
     /// Open a session and sign its tokens: the last step of every sign-in.
-    async fn issue_tokens(&self, user_id: Uuid, email: &str, remember_me: bool) -> Result<LoginResult, AuthError> {
-        // Record successful login
-        if let Err(e) = self.user_repo.record_successful_login(user_id).await {
-            warn!("Failed to record successful login for user {}: {}", user_id, e);
-        }
-
-        // Create session
+    ///
+    /// `user` is the account as the sign-in checked it. The account may have
+    /// changed since, so under the lock that ends sessions it must still be
+    /// active and have the same password: a sign-in that began before a password
+    /// reset or a suspension opens no session after it. A sign-in that was held
+    /// for a second step closes its `challenge` in the same transaction, so an
+    /// ending that closed the challenge first leaves nothing to sign in with.
+    async fn issue_tokens(
+        &self,
+        user: &User,
+        remember_me: bool,
+        challenge: Option<&ProvenChallenge>,
+    ) -> Result<LoginResult, AuthError> {
+        let roles = self.user_repo.lookup_user_roles(user.id).await;
         let refresh_token = crypto::generate_refresh_token();
-        let refresh_hash = crypto::hash_token(&refresh_token);
-        let session_expires = Utc::now() + Duration::days(30);
-        let metadata = now_metadata();
-
-        self.session_repo
-            .create_auth_session(user_id, &refresh_hash, session_expires, remember_me, &metadata)
+        let mut tx = self
+            .db_pool
+            .begin()
+            .await
+            .map_err(|e| AuthError::Internal(e.into()))?;
+        let current = Self::lock_signable(&mut tx, user).await?;
+        UserRepository::record_successful_login_on_tx(&mut tx, user.id)
             .await
             .map_err(AuthError::Internal)?;
+        if let Some(challenge) = challenge {
+            MfaService::complete_on_tx(&mut tx, challenge).await?;
+        }
 
-        // Generate JWT
-        let roles = self.user_repo.lookup_user_roles(user_id).await;
+        // The first row of a sign-in names its family.
+        let id = Uuid::new_v4();
+        let session = SessionRepository::open_on_tx(
+            &mut tx,
+            &NewSession {
+                id,
+                family_id: id,
+                user_id: user.id,
+                token_hash: &crypto::hash_token(&refresh_token),
+                expires_at: Utc::now() + SESSION_TIMEOUT_POLICY.absolute,
+                device_type: DeviceType::Unknown,
+                remember_me,
+                metadata: &now_metadata(),
+            },
+        )
+        .await
+        .map_err(AuthError::Internal)?;
+        let tokens = self.sign_and_commit(tx, &current, &roles, &session, refresh_token).await?;
+
+        info!("User {} logged in", user.email);
+        Ok(tokens)
+    }
+
+    /// Sign the access token of `session` and commit the transaction that
+    /// opened it. In this order the token is never younger than the moment the
+    /// lock is released, so an ending that waited for it is always the later one.
+    async fn sign_and_commit(
+        &self,
+        tx: sqlx::Transaction<'_, sqlx::Postgres>,
+        user: &User,
+        roles: &[String],
+        session: &Session,
+        refresh_token: String,
+    ) -> Result<LoginResult, AuthError> {
         let (access_token, expires_in) = self
             .jwt
-            .generate_access_token(&user_id.to_string(), email, &roles)
+            .generate_session_access_token(
+                &user.id.to_string(),
+                &user.email,
+                roles,
+                session.family_id,
+            )
             .map_err(AuthError::Internal)?;
-
-        info!("User {} logged in", email);
-
-        Ok(LoginResult {
-            access_token,
-            refresh_token,
-            expires_in,
-        })
+        tx.commit()
+            .await
+            .map_err(|e| AuthError::Internal(e.into()))?;
+        Ok(LoginResult { access_token, refresh_token, expires_in })
     }
 
     // ── Register ────────────────────────────────────────────────────────────
@@ -1029,134 +1147,138 @@ impl AuthService {
 
     // ── Refresh Token ───────────────────────────────────────────────────────
 
+    /// Exchange a refresh token for the next one, and a new access token.
+    ///
+    /// The exchange and every ending of a session run under the same lock, the
+    /// account row, so one of them always sees the other's result: a token
+    /// leaves at most one live successor, and none at all once an ending has
+    /// committed. An account that is not active refreshes nothing.
+    ///
+    /// A spent token presented again ends the whole sign-in, as the mark of a
+    /// stolen one, unless it comes within the retry grace and its successor has
+    /// not been refreshed with ([`AuthService::with_refresh_retry_grace`]).
+    ///
+    /// # Errors
+    /// [`AuthError::Validation`] for a token that does not refresh, whatever the
+    /// reason; [`AuthError::Internal`] when the database fails, also when it
+    /// fails to end the sign-in of a replayed or run-out token.
     pub async fn refresh_token(&self, token: &str) -> Result<LoginResult, AuthError> {
         let token_hash = crypto::hash_token(token);
-
-        let session = match self
+        let user_id = self
             .session_repo
-            .find_active_by_token_hash(&token_hash)
+            .owner_of_token_hash(&token_hash)
             .await
-            .map_err(|e| AuthError::Internal(e))?
-        {
-            Some(session) => session,
-            None => {
-                // REUSE: a hash that names a REVOKED row is a spent token
-                // being replayed. The whole family dies with the refusal —
-                // the successor a thief cannot distinguish from the victim's
-                // is exactly the successor they must not keep. The refusal
-                // body stays the generic one: the replay must not become an
-                // oracle that separates "revoked" from "never existed".
-                if let Some(spent) = self
-                    .session_repo
-                    .find_revoked_by_token_hash(&token_hash)
-                    .await
-                    .map_err(|e| AuthError::Internal(e))?
-                {
-                    if let Err(e) = self.session_repo.revoke_family(spent.family_id).await {
-                        warn!(
-                            "Failed to revoke replayed family {} of session {}: {}",
-                            spent.family_id, spent.id, e
-                        );
-                    }
-                }
-                return Err(AuthError::Validation("Invalid or expired refresh token".into()));
-            }
-        };
-
-        if session.expires_at < Utc::now() {
-            if let Err(e) = self.session_repo.revoke_session(session.id).await {
-                warn!("Failed to revoke expired session {}: {}", session.id, e);
-            }
-            return Err(AuthError::Validation("Refresh token expired".into()));
-        }
-
-        // Idle posture (SESSION_TIMEOUT_POLICY.idle): a refresh token unused
-        // for the declared window is dead even if not yet absolutely expired.
-        // `last_activity` is the basis; rows predating activity tracking fall
-        // back to their creation timestamp.
-        let last_active = session
-            .last_activity
-            .or(session.metadata.created_at)
-            .unwrap_or_else(Utc::now);
-        if Utc::now() - last_active > SESSION_TIMEOUT_POLICY.idle {
-            if let Err(e) = self.session_repo.revoke_session(session.id).await {
-                warn!("Failed to revoke idle-expired session {}: {}", session.id, e);
-            }
-            return Err(AuthError::Validation(
-                "Session expired due to inactivity".into(),
-            ));
-        }
-
-        // Get user
-        let user = self
-            .user_repo
-            .find_by_id(&session.user_id.to_string())
-            .await
-            .map_err(|e| AuthError::Internal(e))?
-            .ok_or_else(|| AuthError::NotFound("User not found".into()))?;
-
-        // Atomic session rotation: the old row dies, the successor is born in
-        // the SAME family (reuse chains stay traceable) and carries the
-        // session's own device posture — a web login must not mutate into a
-        // 'mobile' row at its first reload — and its persistence choice: a
-        // remembered session's every successor is remembered too.
-        let new_refresh = crypto::generate_refresh_token();
-        let new_hash = crypto::hash_token(&new_refresh);
-        let new_expires = Utc::now() + Duration::days(30);
-        let metadata = now_metadata();
-        let new_id = Uuid::new_v4();
-        let carried_device = session.device_type;
-        let carried_remember = session.remember_me;
+            .map_err(AuthError::Internal)?
+            .ok_or_else(refresh_refused)?;
+        // Read before the transaction opens: under the lock it would wait for a
+        // second connection of the same pool.
+        let roles = self.user_repo.lookup_user_roles(user_id).await;
 
         let mut tx = self
             .db_pool
             .begin()
             .await
             .map_err(|e| AuthError::Internal(e.into()))?;
+        let user = UserRepository::lock_for_sessions(&mut tx, user_id)
+            .await
+            .map_err(AuthError::Internal)?
+            .filter(|user| !user.is_deleted() && user.status == UserStatus::Active)
+            .ok_or_else(refresh_refused)?;
+        let (presented, successor, now) =
+            SessionRepository::read_for_rotation(&mut tx, &token_hash)
+                .await
+                .map_err(AuthError::Internal)?
+                .ok_or_else(refresh_refused)?;
 
-        sqlx::query(
-            "UPDATE sapiens.sessions \
-             SET status = 'revoked', revoked_at = NOW(), replaced_by = $2 WHERE id = $1",
+        let limits = RotationLimits {
+            idle: SESSION_TIMEOUT_POLICY.idle,
+            retry_grace: self.refresh_retry_grace,
+        };
+        let spend = match next_rotation(&presented, successor.as_ref(), limits, now) {
+            RotationStep::Rotate => presented.id,
+            RotationStep::ReplaceUnseen { successor } => {
+                warn!(
+                    "A spent refresh token of user {user_id} was retried within the grace; sign-in {} got another token",
+                    presented.family_id
+                );
+                successor
+            }
+            RotationStep::RanOut(reason) => {
+                Self::end_refused_sign_in(tx, &presented, reason).await?;
+                return Err(match reason {
+                    SessionEndReason::IdleTimeout => {
+                        AuthError::Validation("Session expired due to inactivity".into())
+                    }
+                    _ => refresh_refused(),
+                });
+            }
+            RotationStep::Replay => {
+                let ended =
+                    Self::end_refused_sign_in(tx, &presented, SessionEndReason::Replayed).await?;
+                if ended > 0 {
+                    warn!(
+                        "A spent refresh token of user {user_id} was presented again; sign-in {} ended",
+                        presented.family_id
+                    );
+                }
+                return Err(refresh_refused());
+            }
+        };
+
+        // The successor carries the sign-in's own device posture (a web login
+        // must not mutate into a 'mobile' row at its first reload) and its
+        // persistence choice.
+        let refresh_token = crypto::generate_refresh_token();
+        let next_id = Uuid::new_v4();
+        if !SessionRepository::supersede_on_tx(&mut tx, spend, next_id)
+            .await
+            .map_err(AuthError::Internal)?
+        {
+            return Err(refresh_refused());
+        }
+        if spend != presented.id {
+            SessionRepository::repoint_on_tx(&mut tx, user_id, spend, next_id)
+                .await
+                .map_err(AuthError::Internal)?;
+        }
+        let session = SessionRepository::open_on_tx(
+            &mut tx,
+            &NewSession {
+                id: next_id,
+                family_id: presented.family_id,
+                user_id,
+                token_hash: &crypto::hash_token(&refresh_token),
+                expires_at: Utc::now() + SESSION_TIMEOUT_POLICY.absolute,
+                device_type: presented.device_type,
+                remember_me: presented.remember_me,
+                metadata: &now_metadata(),
+            },
         )
-        .bind(session.id)
-        .bind(new_id)
-        .execute(&mut *tx)
         .await
-        .map_err(|e| AuthError::Internal(e.into()))?;
+        .map_err(AuthError::Internal)?;
+        self.sign_and_commit(tx, &user, &roles, &session, refresh_token).await
+    }
 
-        sqlx::query(
-            "INSERT INTO sapiens.sessions \
-             (id, user_id, token_hash, expires_at, device_type, remember_me, status, last_activity, metadata, family_id) \
-             VALUES ($1, $2, $3, $4, $5, $6, 'active', NOW(), $7, $8)",
+    /// End the sign-in of a refused refresh token and commit. A failure is the
+    /// caller's failure: answering a plain refusal would leave a sign-in that is
+    /// taken for stolen alive, with nobody told.
+    async fn end_refused_sign_in(
+        mut tx: sqlx::Transaction<'_, sqlx::Postgres>,
+        presented: &Session,
+        reason: SessionEndReason,
+    ) -> Result<u64, AuthError> {
+        let ended = SessionRepository::end_family_on_tx(
+            &mut tx,
+            presented.user_id,
+            presented.family_id,
+            reason,
         )
-        .bind(new_id)
-        .bind(user.id)
-        .bind(&new_hash)
-        .bind(new_expires)
-        .bind(carried_device)
-        .bind(carried_remember)
-        .bind(&metadata)
-        .bind(session.family_id)
-        .execute(&mut *tx)
         .await
-        .map_err(|e| AuthError::Internal(e.into()))?;
-
+        .map_err(AuthError::Internal)?;
         tx.commit()
             .await
             .map_err(|e| AuthError::Internal(e.into()))?;
-
-        // Generate JWT
-        let roles = self.user_repo.lookup_user_roles(user.id).await;
-        let (access_token, expires_in) = self
-            .jwt
-            .generate_access_token(&user.id.to_string(), &user.email, &roles)
-            .map_err(|e| AuthError::Internal(e))?;
-
-        Ok(LoginResult {
-            access_token,
-            refresh_token: new_refresh,
-            expires_in,
-        })
+        Ok(ended)
     }
 
     // ── Logout ──────────────────────────────────────────────────────────────
@@ -1185,9 +1307,9 @@ impl AuthService {
     ///
     /// [`AuthError::Internal`] when the session cannot be read or revoked.
     pub async fn logout_session(&self, token: &str) -> Result<u64, AuthError> {
-        let Some(session) = self
+        let Some((user_id, family_id)) = self
             .session_repo
-            .find_by_token_hash(&crypto::hash_token(token))
+            .sign_in_of_token_hash(&crypto::hash_token(token))
             .await
             .map_err(AuthError::Internal)?
         else {
@@ -1195,13 +1317,13 @@ impl AuthService {
         };
         let count = self
             .session_repo
-            .revoke_family(session.family_id)
+            .end_family(family_id, SessionEndReason::SignedOut)
             .await
             .map_err(AuthError::Internal)?;
 
         info!(
             "User {} logged out of one sign-in, {} sessions revoked",
-            session.user_id, count
+            user_id, count
         );
         Ok(count)
     }
@@ -1214,12 +1336,39 @@ impl AuthService {
     pub async fn logout(&self, user_id: Uuid) -> Result<u64, AuthError> {
         let count = self
             .session_repo
-            .revoke_all_user_sessions(user_id)
+            .end_all_for_user(user_id, SessionEndReason::SignedOutEverywhere)
             .await
             .map_err(|e| AuthError::Internal(e))?;
 
         info!("User {} logged out, {} sessions revoked", user_id, count);
         Ok(count)
+    }
+
+    /// End every sign-in of the account a refresh token belongs to.
+    ///
+    /// A token rotated away moments ago still counts while its sign-in is live:
+    /// a refresh in another tab, or one whose answer was lost, must not turn
+    /// "sign out everywhere" into nothing. One rotated away longer ago than the
+    /// retry grace may be anybody's, so it ends its own sign-in and no other.
+    /// Any other token ends nothing and is not an error.
+    ///
+    /// # Errors
+    ///
+    /// [`AuthError::Internal`] when the sessions cannot be read or ended.
+    pub async fn logout_everywhere(&self, token: &str) -> Result<u64, AuthError> {
+        let Some((user_id, spent_at, now)) = self
+            .session_repo
+            .owner_of_live_sign_in(&crypto::hash_token(token))
+            .await
+            .map_err(AuthError::Internal)?
+        else {
+            return Ok(0);
+        };
+        if spent_at.is_none_or(|at| in_grace(at, self.refresh_retry_grace, now)) {
+            self.logout(user_id).await
+        } else {
+            self.logout_session(token).await
+        }
     }
 
     /// Resolve the active session a refresh token belongs to, for callers that
@@ -1393,6 +1542,9 @@ impl AuthService {
             .begin()
             .await
             .map_err(|e| AuthError::Internal(e.into()))?;
+        UserRepository::lock_for_sessions(&mut tx, token_row.user_id)
+            .await
+            .map_err(AuthError::Internal)?;
 
         sqlx::query("UPDATE users SET password_hash = $1 WHERE id = $2")
             .bind(&password_hash)
@@ -1401,21 +1553,27 @@ impl AuthService {
             .await
             .map_err(|e| AuthError::Internal(e.into()))?;
 
-        sqlx::query(
-            "UPDATE sapiens.password_reset_tokens SET is_used = true, used_at = NOW() WHERE id = $1",
+        // Under the account lock: of two requests with one code, the second finds
+        // it used.
+        let spent = sqlx::query(
+            "UPDATE sapiens.password_reset_tokens SET is_used = true, used_at = NOW() \
+             WHERE id = $1 AND is_used = false",
         )
         .bind(token_row.id)
         .execute(&mut *tx)
         .await
         .map_err(|e| AuthError::Internal(e.into()))?;
+        if spent.rows_affected() == 0 {
+            return Err(AuthError::Validation(RESET_CODE_REFUSED.into()));
+        }
 
-        sqlx::query(
-            "UPDATE sapiens.sessions SET status = 'revoked', revoked_at = NOW() WHERE user_id = $1",
+        SessionRepository::end_all_for_user_on_tx(
+            &mut tx,
+            token_row.user_id,
+            SessionEndReason::CredentialsChanged,
         )
-        .bind(token_row.user_id)
-        .execute(&mut *tx)
         .await
-        .map_err(|e| AuthError::Internal(e.into()))?;
+        .map_err(AuthError::Internal)?;
 
         // A password reset also kills every trusted-device key for the account.
         sqlx::query(
@@ -1512,23 +1670,32 @@ impl AuthService {
             .begin()
             .await
             .map_err(|e| AuthError::Internal(e.into()))?;
-
-        sqlx::query("UPDATE users SET password_hash = $1 WHERE id = $2")
-            .bind(&new_hash)
-            .bind(user_id)
-            .execute(&mut *tx)
+        UserRepository::lock_for_sessions(&mut tx, user_id)
             .await
-            .map_err(|e| AuthError::Internal(e.into()))?;
+            .map_err(AuthError::Internal)?;
 
-        sqlx::query(
-            "UPDATE sapiens.sessions SET status = 'revoked', revoked_at = NOW() \
-             WHERE user_id = $1 AND status = 'active' AND id <> $2",
-        )
-        .bind(user_id)
-        .bind(keep_session.unwrap_or(Uuid::nil()))
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| AuthError::Internal(e.into()))?;
+        // Only while the password is still the one that was proven: a reset that
+        // committed meanwhile must not be undone by somebody who knew the old one.
+        let changed =
+            sqlx::query("UPDATE users SET password_hash = $1 WHERE id = $2 AND password_hash = $3")
+                .bind(&new_hash)
+                .bind(user_id)
+                .bind(&user.password_hash)
+                .execute(&mut *tx)
+                .await
+                .map_err(|e| AuthError::Internal(e.into()))?;
+        if changed.rows_affected() == 0 {
+            return Err(AuthError::Validation(
+                "Current password is incorrect".into(),
+            ));
+        }
+
+        let reason = SessionEndReason::CredentialsChanged;
+        match keep_session {
+            Some(keep) => SessionRepository::end_others_on_tx(&mut tx, user_id, keep, reason).await,
+            None => SessionRepository::end_all_for_user_on_tx(&mut tx, user_id, reason).await,
+        }
+        .map_err(AuthError::Internal)?;
 
         sqlx::query(
             "UPDATE sapiens.device_trust_keys SET revoked_at = NOW() \

@@ -100,6 +100,7 @@ mod saml_provider_status;
 mod security_event;
 mod security_event_severity;
 mod security_event_type;
+mod session_end_reason;
 mod session_limit;
 mod session_status;
 mod system_settings;

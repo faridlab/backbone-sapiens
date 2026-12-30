@@ -58,6 +58,71 @@ impl WriteHooks<Session> for SessionWriteHooks {
         unused_assignments,
         reason = "a hook binds the write and the change even when no trigger reads them"
     )]
+    async fn before(
+        &self,
+        write: &WriteCtx,
+        change: &mut Change<'_, Session>,
+    ) -> ServiceResult<()> {
+        use backbone_core::row_rule as r;
+        backbone_core::write_hooks::in_trigger(async {
+            let old_json = change
+                .before()
+                .map(serde_json::to_value)
+                .transpose()
+                .map_err(|e| {
+                    ServiceError::Internal(format!("a row could not be read for its triggers: {e}"))
+                })?;
+            let old_row = old_json.as_ref().unwrap_or(&serde_json::Value::Null);
+            let ctx = EvalCtx {
+                actor: write.actor.clone(),
+                at: chrono::Utc::now(),
+            };
+            let aggregate_id = change.subject().entity_id();
+            let subject_row = serde_json::to_value(change.subject()).map_err(|e| {
+                ServiceError::Internal(format!("a row could not be read for its triggers: {e}"))
+            })?;
+            let company = write.company_of(&subject_row);
+            {
+                let row = &serde_json::to_value(change.subject()).map_err(|e| {
+                    ServiceError::Internal(format!("a row could not be read for its triggers: {e}"))
+                })?;
+                // `before_update_status`: before_update status (session.hook.yaml:135)
+                if matches!(change, Change::Updated { .. } | Change::Transitioned { .. })
+                    && change.field_changed("status")
+                {
+                    if let Some((old, entity)) = change.before_and_after_mut() {
+                        self.triggers
+                            .before_update_status__lock_account(write, old, entity)
+                            .await?;
+                    }
+                    let row = &serde_json::to_value(change.subject()).map_err(|e| {
+                        ServiceError::Internal(format!(
+                            "a row could not be read for its triggers: {e}"
+                        ))
+                    })?;
+                }
+            }
+            {
+                let row = &serde_json::to_value(change.subject()).map_err(|e| {
+                    ServiceError::Internal(format!("a row could not be read for its triggers: {e}"))
+                })?;
+                // `before_delete`: before_delete (session.hook.yaml:146)
+                if matches!(change, Change::Deleted { hard: false, .. }) {
+                    self.triggers
+                        .before_delete__lock_account(write, change.subject())
+                        .await?;
+                }
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    #[allow(
+        unused_variables,
+        unused_assignments,
+        reason = "a hook binds the write and the change even when no trigger reads them"
+    )]
     async fn after(&self, write: &WriteCtx, change: &Change<'_, Session>) -> ServiceResult<()> {
         use backbone_core::row_rule as r;
         let subject = change.subject();
@@ -73,7 +138,7 @@ impl WriteHooks<Session> for SessionWriteHooks {
         let company = write.company_of(row);
 
         backbone_core::write_hooks::in_trigger(async {
-            // `after_create`: after_create (session.hook.yaml:126)
+            // `after_create`: after_create (session.hook.yaml:125)
             if matches!(change, Change::Created { .. }) {
                 tracing::info!(target: "backbone::trigger", trigger = "Session.after_create", correlation_id = %write.correlation_id, log_event = "session.created", session_id = %r::to_json(&r::field(row, "id")), user_id = %r::to_json(&r::field(row, "user_id")), device_type = %r::to_json(&r::field(row, "device_type")), ip_address = %r::to_json(&r::field(row, "ip_address")));
                 {
@@ -85,11 +150,12 @@ impl WriteHooks<Session> for SessionWriteHooks {
                     write.stage(event.record_for(&aggregate_id, company, write)).await?;
                 }
             }
-            // `after_update_last_activity`: after_update last_activity (session.hook.yaml:131)
+            // `after_update_last_activity`: after_update last_activity (session.hook.yaml:130)
             if matches!(change, Change::Updated { .. } | Change::Transitioned { .. }) && change.field_changed("last_activity") {
             }
-            // `after_update_status`: after_update status (session.hook.yaml:135)
+            // `after_update_status`: after_update status (session.hook.yaml:139)
             if matches!(change, Change::Updated { .. } | Change::Transitioned { .. }) && change.field_changed("status") && r::holds(&r::eq(r::field(row, "status"), r::text("revoked"))) {
+                self.triggers.after_update_status__end_sign_in(write, change.before().unwrap_or(subject), subject).await?;
                 tracing::info!(target: "backbone::trigger", trigger = "Session.after_update_status", correlation_id = %write.correlation_id, log_event = "session.status_changed", session_id = %r::to_json(&r::field(row, "id")), status = %r::to_json(&r::field(row, "status")));
                 {
                     let mut payload = serde_json::Map::new();
@@ -100,13 +166,16 @@ impl WriteHooks<Session> for SessionWriteHooks {
                     write.stage(event.record_for(&aggregate_id, company, write)).await?;
                 }
             }
+            // `after_delete`: after_delete (session.hook.yaml:150)
+            if matches!(change, Change::Deleted { hard: false, .. }) {
+                self.triggers.after_delete__end_sign_in(write, subject).await?;
+            }
             // `on_enter active`: on_enter active (session.hook.yaml:15)
             if matches!(change, Change::Transitioned { to: Some(to), .. } if to == "active") {
                 tracing::info!(target: "backbone::trigger", trigger = "Session.on_enter active", correlation_id = %write.correlation_id, log_event = "session.created", session_id = %r::to_json(&r::field(row, "id")), user_id = %r::to_json(&r::field(row, "user_id")));
             }
             // `on_enter revoked`: on_enter revoked (session.hook.yaml:20)
             if matches!(change, Change::Transitioned { to: Some(to), .. } if to == "revoked") {
-                self.triggers.on_enter_revoked__set_revoked_at(write, change.before().unwrap_or(subject), subject).await?;
                 tracing::info!(target: "backbone::trigger", trigger = "Session.on_enter revoked", correlation_id = %write.correlation_id, log_event = "session.revoked", session_id = %r::to_json(&r::field(row, "id")), user_id = %r::to_json(&r::field(row, "user_id")));
             }
             Ok(())
