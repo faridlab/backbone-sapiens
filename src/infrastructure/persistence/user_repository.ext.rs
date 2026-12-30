@@ -8,6 +8,9 @@ use super::*;
 
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
+/// How long a transaction waits for the account lock.
+const ACCOUNT_LOCK_TIMEOUT: &str = "10s";
+
 impl UserRepository {
     /// Find a user by email (for authentication purposes).
     ///
@@ -45,6 +48,10 @@ impl UserRepository {
     /// READ COMMITTED it then sees what the last holder of the lock committed.
     /// Folding both into a single statement would read the older state.
     ///
+    /// The wait is limited: unless the caller has set a `lock_timeout`, the
+    /// transaction gets one of [`ACCOUNT_LOCK_TIMEOUT`], so a holder that hangs
+    /// costs an error and not a pool of waiting connections.
+    ///
     /// `None` when there is no such row. A soft-deleted account is answered.
     ///
     /// # Errors
@@ -53,6 +60,12 @@ impl UserRepository {
         conn: &mut sqlx::PgConnection,
         user_id: Uuid,
     ) -> Result<Option<User>> {
+        sqlx::query(
+            "SELECT set_config('lock_timeout', $1, true) WHERE current_setting('lock_timeout') = '0'",
+        )
+        .bind(ACCOUNT_LOCK_TIMEOUT)
+        .execute(&mut *conn)
+        .await?;
         let user =
             sqlx::query_as::<_, User>("SELECT * FROM users WHERE id = $1 FOR NO KEY UPDATE")
                 .bind(user_id)

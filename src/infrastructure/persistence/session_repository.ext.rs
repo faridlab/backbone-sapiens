@@ -57,7 +57,9 @@ impl SessionRepository {
 
     /// Insert a session row on the caller's transaction, which must already
     /// hold the account lock ([`UserRepository::lock_for_sessions`]) and have
-    /// checked, under it, that the account may still sign in.
+    /// checked, under it, that the account may still sign in. `last_activity` is
+    /// the time after the wait for that lock, so it is later than any ending the
+    /// row came after.
     ///
     /// # Errors
     /// The database error.
@@ -65,7 +67,7 @@ impl SessionRepository {
         let sql = format!(
             "INSERT INTO {TABLE_NAME} \
              (id, user_id, token_hash, expires_at, remember_me, device_type, status, last_activity, metadata, family_id) \
-             VALUES ($1, $2, $3, $4, $5, $6, 'active', NOW(), $7, $8) \
+             VALUES ($1, $2, $3, $4, $5, $6, 'active', clock_timestamp(), $7, $8) \
              RETURNING *"
         );
         let session = sqlx::query_as::<_, Session>(&sql)
@@ -128,6 +130,7 @@ impl SessionRepository {
     /// The row a token hash names, whatever its state, with the row that
     /// superseded it and the time now. Both rows are locked: the caller holds
     /// the account lock, and a writer that does not take it still waits here.
+    /// NO KEY, so a write that names one of them (an audit row) does not wait.
     ///
     /// # Errors
     /// The database error.
@@ -135,7 +138,7 @@ impl SessionRepository {
         conn: &mut PgConnection,
         token_hash: &str,
     ) -> Result<Option<(Session, Option<Session>, DateTime<Utc>)>> {
-        let sql = format!("SELECT * FROM {TABLE_NAME} WHERE token_hash = $1 FOR UPDATE");
+        let sql = format!("SELECT * FROM {TABLE_NAME} WHERE token_hash = $1 FOR NO KEY UPDATE");
         let Some(presented) = sqlx::query_as::<_, Session>(&sql)
             .bind(token_hash)
             .fetch_optional(&mut *conn)
@@ -143,7 +146,7 @@ impl SessionRepository {
         else {
             return Ok(None);
         };
-        let sql = format!("SELECT * FROM {TABLE_NAME} WHERE id = $1 FOR UPDATE");
+        let sql = format!("SELECT * FROM {TABLE_NAME} WHERE id = $1 FOR NO KEY UPDATE");
         let successor = sqlx::query_as::<_, Session>(&sql)
             .bind(presented.replaced_by)
             .fetch_optional(&mut *conn)

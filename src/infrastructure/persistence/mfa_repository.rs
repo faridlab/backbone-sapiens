@@ -816,7 +816,7 @@ async fn delete_unconfirmed_totp(
 /// Lock the user's row for the transaction; `false` when there is no live user.
 async fn lock_user(conn: &mut PgConnection, user_id: Uuid) -> Result<bool, sqlx::Error> {
     let found: Option<i32> = sqlx::query_scalar(
-        "SELECT 1 FROM users WHERE id = $1 AND (metadata->>'deleted_at') IS NULL FOR UPDATE",
+        "SELECT 1 FROM users WHERE id = $1 AND (metadata->>'deleted_at') IS NULL FOR NO KEY UPDATE",
     )
     .bind(user_id)
     .fetch_optional(conn)

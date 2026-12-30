@@ -435,6 +435,41 @@ async fn keep_refreshing(
     Ok(())
 }
 
+/// A write that names a session holds that row for its foreign key, and may
+/// touch the account afterwards. A refresh of the same token holds the account
+/// by then; neither may wait for the other for good.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn session_2_a_refresh_does_not_deadlock_with_a_write_that_names_the_session() -> TestResult {
+    let f = fixture().await?;
+    let token = f.sign_in().await?;
+    let mut writer = f.pool.begin().await?;
+    sqlx::query(
+        "INSERT INTO sapiens.security_events (event_type, severity, session_id) \
+         SELECT 'suspicious_login', 'low', id FROM sapiens.sessions WHERE token_hash = $1",
+    )
+    .bind(crypto::hash_token(&token))
+    .execute(&mut *writer)
+    .await?;
+    let refresh = f.refresh(&token);
+    // It either waits for the row the writer holds, or is done without it.
+    for _ in 0..100 {
+        if refresh.is_finished() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    let touched = sqlx::query("UPDATE users SET last_login = now() WHERE id = $1")
+        .bind(f.user)
+        .execute(&mut *writer)
+        .await;
+
+    assert!(touched.is_ok(), "the writer lost: {touched:?}");
+    writer.commit().await?;
+    assert!(refresh.await?.is_ok(), "the refresh lost");
+    Ok(())
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn one_reset_code_resets_the_password_once() -> TestResult {
     let f = fixture().await?;
