@@ -59,6 +59,13 @@ pub enum RotationStep {
     Replay,
 }
 
+/// Whether a token spent at `spent_at` may still come from a client that lost
+/// the answer. Either way round: a clock set back must not stretch the grace.
+#[must_use]
+pub fn in_grace(spent_at: DateTime<Utc>, retry_grace: Duration, now: DateTime<Utc>) -> bool {
+    retry_grace > Duration::zero() && now.signed_duration_since(spent_at).abs() <= retry_grace
+}
+
 /// The step for `presented`, whose `replaced_by` names `successor`, at `now`.
 #[must_use]
 pub fn next_rotation(
@@ -69,13 +76,10 @@ pub fn next_rotation(
 ) -> RotationStep {
     if let Some(spent_at) = presented.revoked_at {
         let superseded = matches!(presented.end_reason, None | Some(SessionEndReason::Rotated));
-        // Either way: a clock set back must not stretch the grace.
-        let in_grace = limits.retry_grace > Duration::zero()
-            && now.signed_duration_since(spent_at).abs() <= limits.retry_grace;
         return match successor {
             Some(next)
                 if superseded
-                    && in_grace
+                    && in_grace(spent_at, limits.retry_grace, now)
                     && presented.replaced_by == Some(next.id)
                     && next.family_id == presented.family_id
                     && next.revoked_at.is_none()

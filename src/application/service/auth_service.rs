@@ -19,7 +19,7 @@ use crate::application::service::mfa_policy::{MfaPolicy, MfaSubject, OptionalMfa
 use crate::application::service::mfa_service::{ClientInfo, EnrolmentStart, HeldFor, IssuedChallenge, MfaError, MfaProof, MfaService, ProvenChallenge};
 use crate::domain::entity::{DeviceType, Session, SessionEndReason, User, UserDomainEvent, UserStatus};
 use crate::domain::mfa::{next_step, SignInStep};
-use crate::domain::session_rotation::{next_rotation, NewSession, RotationLimits, RotationStep};
+use crate::domain::session_rotation::{in_grace, next_rotation, NewSession, RotationLimits, RotationStep};
 use crate::infrastructure::auth::crypto;
 use crate::infrastructure::auth::email::AuthEmailService;
 use crate::infrastructure::auth::jwt::JwtService;
@@ -1346,23 +1346,28 @@ impl AuthService {
 
     /// End every sign-in of the account a refresh token belongs to.
     ///
-    /// A token already rotated away still counts while its sign-in is live: a
-    /// refresh in another tab, or one whose answer was lost, must not turn
-    /// "sign out everywhere" into nothing. Any other token ends nothing and is
-    /// not an error.
+    /// A token rotated away moments ago still counts while its sign-in is live:
+    /// a refresh in another tab, or one whose answer was lost, must not turn
+    /// "sign out everywhere" into nothing. One rotated away longer ago than the
+    /// retry grace may be anybody's, so it ends its own sign-in and no other.
+    /// Any other token ends nothing and is not an error.
     ///
     /// # Errors
     ///
     /// [`AuthError::Internal`] when the sessions cannot be read or ended.
     pub async fn logout_everywhere(&self, token: &str) -> Result<u64, AuthError> {
-        match self
+        let Some((user_id, spent_at, now)) = self
             .session_repo
             .owner_of_live_sign_in(&crypto::hash_token(token))
             .await
             .map_err(AuthError::Internal)?
-        {
-            Some(user_id) => self.logout(user_id).await,
-            None => Ok(0),
+        else {
+            return Ok(0);
+        };
+        if spent_at.is_none_or(|at| in_grace(at, self.refresh_retry_grace, now)) {
+            self.logout(user_id).await
+        } else {
+            self.logout_session(token).await
         }
     }
 

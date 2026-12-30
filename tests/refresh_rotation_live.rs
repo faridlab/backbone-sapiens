@@ -9,6 +9,8 @@
 //!   is an error, not a refusal.
 //! - SESSION-5: every ended row says why.
 //! - SESSION-6: every access token names its sign-in, the same across refreshes.
+//! - SESSION-7: a token spent longer ago than the grace signs out its own sign-in only.
+//! - SESSION-8: a generic update ends, revives and prolongs no session.
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -333,6 +335,47 @@ async fn session_2_deleting_or_revoking_a_session_row_ends_its_sign_in() -> Test
     Ok(())
 }
 
+/// A generic update may not end a row, bring an ended one back or move its
+/// expiry: it runs none of the steps that end a sign-in.
+#[tokio::test]
+async fn session_8_a_generic_update_neither_ends_nor_revives_a_session() -> TestResult {
+    let f = fixture().await?;
+    let sessions = &f.module.session_service;
+    let live = f.sign_in().await?.refresh_token;
+    let ended = f.sign_in().await?.refresh_token;
+    f.auth().logout_session(&ended).await?;
+    // What an earlier writer left: ended, without a reason.
+    f.set(&ended, "end_reason = NULL").await?;
+
+    let now = chrono::Utc::now();
+    let mut accepted = Vec::new();
+    for (token, field, value) in [
+        (&live, "revoked_at", json!(now)),
+        (
+            &live,
+            "expires_at",
+            json!(now + chrono::Duration::days(365)),
+        ),
+        (&live, "family_id", json!(Uuid::new_v4())),
+        (&live, "replaced_by", json!(Uuid::new_v4())),
+        (&live, "token_hash", json!("0".repeat(64))),
+        (&ended, "revoked_at", serde_json::Value::Null),
+        (&ended, "end_reason", json!("signed_out")),
+    ] {
+        let id = f.row(token).await?.id.to_string();
+        let fields = std::collections::HashMap::from([(field.to_string(), value.clone())]);
+        let answer = sessions.partial_update(&id, fields).await;
+        if !answer.is_err_and(|e| e.to_string().contains("field_not_writable")) {
+            accepted.push(format!("{field} = {value}"));
+        }
+    }
+
+    assert!(accepted.is_empty(), "accepted: {accepted:?}");
+    assert!(f.row(&live).await?.live);
+    assert!(!f.row(&ended).await?.live);
+    Ok(())
+}
+
 /// Rows deleted before a delete ended the sign-in, or in SQL.
 #[tokio::test]
 async fn session_2_a_deleted_row_refreshes_nothing_and_can_still_be_signed_out() -> TestResult {
@@ -509,7 +552,7 @@ async fn session_6_every_token_of_a_sign_in_names_it_and_another_sign_in_differs
 // ── Signing out everywhere with a token that was just rotated away ──────────
 
 #[tokio::test]
-async fn sign_out_everywhere_works_with_a_spent_token_of_a_live_sign_in_only() -> TestResult {
+async fn session_7_an_old_token_signs_out_its_own_sign_in_only() -> TestResult {
     let f = fixture().await?;
     let router = create_public_auth_routes(PublicAuthState::new(
         f.module.auth_service.clone(),
@@ -541,5 +584,21 @@ async fn sign_out_everywhere_works_with_a_spent_token_of_a_live_sign_in_only() -
     f.sign_in().await?;
     assert_eq!(sign_out(&spent).await?, StatusCode::OK);
     assert_eq!(f.live_rows().await?, 1);
+
+    // A token spent longer ago than a client would retry it may be anybody's:
+    // it ends its own sign-in and no other.
+    let old = f.sign_in().await?.refresh_token;
+    f.refresh(&old).await?;
+    f.spent_earlier(&old, 120.0).await?;
+    let family = f.row(&old).await?.family_id;
+    assert_eq!(sign_out(&old).await?, StatusCode::OK);
+    let live: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT family_id FROM sapiens.sessions WHERE user_id = $1 AND revoked_at IS NULL",
+    )
+    .bind(f.user)
+    .fetch_all(f.pool())
+    .await?;
+    assert_eq!(live.len(), 1, "the other sign-in was ended too");
+    assert!(!live.contains(&family), "its own sign-in goes on");
     Ok(())
 }

@@ -521,8 +521,8 @@ async fn login(
         Err(AuthError::InvalidCredentials) => unauthorized("Invalid email or password"),
         // A locked or inactive account answers like a wrong password.
         Err(AuthError::AccountLocked) => unauthorized("Invalid email or password"),
-        // Whoever gets here gave the right password, so this tells a stranger
-        // nothing, and the owner what to do next.
+        // This says that the password is right, to whoever sent it. Accepted, so
+        // that the owner learns what to do next.
         Err(AuthError::EmailNotVerified) => (
             StatusCode::FORBIDDEN,
             Json(serde_json::json!({ "error": "Email not verified", "code": "EMAIL_NOT_VERIFIED" })),
@@ -784,8 +784,9 @@ fn logout_scope(bytes: &axum::body::Bytes) -> Result<LogoutScope, serde_json::Er
 /// POST /logout — revoke sign-ins of the token's owner: all of them, or with
 /// `"scope": "session"` only the one the token belongs to. The token is read
 /// from the body or the cookie, whichever is present. Idempotent and never an
-/// oracle; in cookie mode an accepted request always clears the cookie, and a
-/// refused `scope` changes nothing.
+/// oracle. In cookie mode a request that succeeded clears the cookie; one that
+/// failed keeps it, so that the client can try again, and a refused `scope`
+/// changes nothing.
 async fn logout(
     State(state): State<PublicAuthState>,
     headers: HeaderMap,
@@ -805,13 +806,11 @@ async fn logout(
     };
     // An unknown token logs "out" successfully — logout is idempotent and must
     // not confirm which tokens exist.
-    let mut response = match revoked {
-        Ok(()) => accepted("Logged out"),
-        Err(err) => {
-            tracing::error!(error = %err, "logout could not revoke");
-            axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response()
-        }
-    };
+    if let Err(err) = revoked {
+        tracing::error!(error = %err, "logout could not revoke");
+        return axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+    let mut response = accepted("Logged out");
     if let Some(path) = state.cookie_path() {
         match refresh_cookie::try_clear_refresh_cookie_header(path) {
             Ok(cookie) => {

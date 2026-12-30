@@ -123,18 +123,19 @@ impl SessionRepository {
     }
 
     /// The account whose sign-in a token hash belongs to, while that sign-in is
-    /// live. The token itself may have been rotated away already.
+    /// live, with the moment the token itself was spent, if it was, and the time
+    /// now.
     ///
     /// # Errors
     /// The database error.
-    pub async fn owner_of_live_sign_in(&self, token_hash: &str) -> Result<Option<Uuid>> {
+    pub async fn owner_of_live_sign_in(&self, token_hash: &str) -> Result<Option<(Uuid, Option<DateTime<Utc>>, DateTime<Utc>)>> {
         let sql = format!(
-            "SELECT live.user_id FROM {TABLE_NAME} named \
+            "SELECT live.user_id, named.revoked_at, NOW() FROM {TABLE_NAME} named \
              JOIN {TABLE_NAME} live ON live.family_id = named.family_id \
              WHERE named.token_hash = $1 AND live.revoked_at IS NULL AND live.expires_at > NOW() \
              LIMIT 1"
         );
-        Ok(sqlx::query_scalar(&sql)
+        Ok(sqlx::query_as(&sql)
             .bind(token_hash)
             .fetch_optional(self.pool())
             .await?)

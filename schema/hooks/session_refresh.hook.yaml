@@ -70,3 +70,19 @@ rules:
     assert: "every access token this module issues carries sid, the family_id of its session row, the same across refreshes; a token without sid stays valid, and one whose sid is no UUID is refused"
     message: "Invalid token"
     error_code: ACCESS_TOKEN_INVALID
+
+  - id: SESSION-7
+    name: an_old_token_speaks_for_one_sign_in
+    entity: Session
+    when: use
+    enforced_by: "src/domain/session_rotation.rs::in_grace, src/application/service/auth_service.rs::logout_everywhere"
+    assert: "a sign-out everywhere ends every sign-in of the account only for the live token of a live sign-in, or one of it spent no longer ago than the retry grace; a token spent earlier ends its own sign-in, and any other token ends nothing; every one of them gets the same answer"
+
+  - id: SESSION-8
+    name: generic_writes_keep_a_session_as_it_ended
+    entity: Session
+    when: update
+    enforced_by: "src/domain/entity/session.rs::write_protected_fields"
+    assert: "a generic PUT or PATCH changes none of token_hash, expires_at, revoked_at, end_reason, family_id and replaced_by, so no write ends, revives or prolongs a session without the account lock; the revoke and expire transitions and the delete end it"
+    message: "cannot be changed by a generic write"
+    error_code: field_not_writable

@@ -312,3 +312,28 @@ async fn cookie_mode_session_scope_clears_the_cookie_and_keeps_other_sign_ins() 
     assert!(f.is_live(&other).await?, "another sign-in was ended");
     Ok(())
 }
+
+/// The cookie is the only thing that can end the sign-in: a client that lost it
+/// to a failed sign-out could not try again.
+#[tokio::test]
+async fn cookie_mode_keeps_the_cookie_when_the_sign_out_failed() -> TestResult {
+    let f = fixture().await?;
+    let token = f.sign_in().await?;
+    sqlx::raw_sql(
+        "CREATE FUNCTION public.refuse_ending() RETURNS trigger LANGUAGE plpgsql AS \
+         $$ BEGIN RAISE EXCEPTION 'no ending today'; END $$; \
+         CREATE TRIGGER refuse_ending BEFORE UPDATE ON sapiens.sessions \
+         FOR EACH ROW EXECUTE FUNCTION public.refuse_ending();",
+    )
+    .execute(f.pool())
+    .await?;
+
+    for scope in ["session", "all"] {
+        let body = json!({ "scope": scope }).to_string();
+        let answer = f.logout(body, Some(&token)).await?;
+        assert_eq!(answer.status, StatusCode::INTERNAL_SERVER_ERROR, "{scope}");
+        assert_eq!(answer.set_cookie, None, "{scope}");
+    }
+    assert!(f.is_live(&token).await?);
+    Ok(())
+}
