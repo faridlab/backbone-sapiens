@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 use crate::application::service::auth_throttle::{AuthThrottleService, ThrottleLimit};
 use crate::application::service::mfa_policy::{MfaPolicy, MfaSubject, OptionalMfa};
-use crate::application::service::mfa_service::{ClientInfo, EnrolmentStart, IssuedChallenge, MfaError, MfaProof, MfaService};
+use crate::application::service::mfa_service::{ClientInfo, EnrolmentStart, HeldFor, IssuedChallenge, MfaError, MfaProof, MfaService, ProvenChallenge};
 use crate::domain::entity::{DeviceType, Session, SessionEndReason, User, UserDomainEvent, UserStatus};
 use crate::domain::mfa::{next_step, SignInStep};
 use crate::domain::session_rotation::{next_rotation, NewSession, RotationLimits, RotationStep};
@@ -623,17 +623,18 @@ impl AuthService {
         };
         match next_step(enrolled, requirement, Utc::now()) {
             SignInStep::SecondFactor => {
-                let challenge = self.mfa.open_sign_in_challenge(user.id, remember_me, client).await?;
+                let held = self.mfa.second_factor(user.id).await?;
+                let challenge = self.hold_sign_in(&user, held, remember_me, client).await?;
                 info!("User {} passed the password step; a second factor is required", user.id);
                 Ok(LoginOutcome::MfaRequired(challenge))
             }
             SignInStep::Enrolment => {
-                let challenge = self.mfa.open_enrolment_challenge(user.id, remember_me, client).await?;
+                let challenge = self.hold_sign_in(&user, HeldFor::Enrolment, remember_me, client).await?;
                 info!("User {} passed the password step; two-factor enrolment is required", user.id);
                 Ok(LoginOutcome::MfaEnrolmentRequired(challenge))
             }
             SignInStep::Tokens { enrolment_due } => {
-                let tokens = self.issue_tokens(&user, remember_me).await?;
+                let tokens = self.issue_tokens(&user, remember_me, None).await?;
                 Ok(LoginOutcome::Tokens { tokens, mfa_enrolment_due: enrolment_due })
             }
         }
@@ -651,9 +652,9 @@ impl AuthService {
         proof: &MfaProof,
         client: &ClientInfo,
     ) -> Result<LoginResult, AuthError> {
-        let done = self.mfa.redeem_sign_in_challenge(mfa_token, proof, client).await?;
-        let user = self.signable_account(done.user_id).await?;
-        self.issue_tokens(&user, done.remember_me).await
+        let proven = self.mfa.prove_sign_in_challenge(mfa_token, proof, client).await?;
+        let user = self.signable_account(proven.user_id).await?;
+        self.issue_tokens(&user, proven.remember_me, Some(&proven)).await
     }
 
     /// Start enrolment for a sign-in held until the user enrols.
@@ -676,9 +677,9 @@ impl AuthService {
         code: &str,
         client: &ClientInfo,
     ) -> Result<MfaLoginResult, AuthError> {
-        let (done, codes) = self.mfa.confirm_challenged_enrolment(mfa_token, code, client).await?;
-        let user = self.signable_account(done.user_id).await?;
-        let tokens = self.issue_tokens(&user, done.remember_me).await?;
+        let (proven, codes) = self.mfa.prove_enrolment_challenge(mfa_token, code, client).await?;
+        let user = self.signable_account(proven.user_id).await?;
+        let tokens = self.issue_tokens(&user, proven.remember_me, Some(&proven)).await?;
         Ok(MfaLoginResult { tokens, backup_codes: codes.iter().map(|c| c.as_str().to_string()).collect() })
     }
 
@@ -700,13 +701,58 @@ impl AuthService {
         Ok(user)
     }
 
+    /// Take the lock that ends sessions and check that the account is still as
+    /// the sign-in found it: there, with the same password, and active.
+    async fn lock_signable(conn: &mut sqlx::PgConnection, user: &User) -> Result<User, AuthError> {
+        let current = UserRepository::lock_for_sessions(conn, user.id)
+            .await
+            .map_err(AuthError::Internal)?
+            .filter(|current| !current.is_deleted() && current.password_hash == user.password_hash)
+            .ok_or(AuthError::InvalidCredentials)?;
+        if current.status != UserStatus::Active {
+            return Err(AuthError::AccountInactive(current.status.to_string()));
+        }
+        Ok(current)
+    }
+
+    /// Hold a sign-in that passed its password step for a second one. Under the
+    /// account lock, so an ending that commits later finds the challenge and
+    /// closes it, and one that committed earlier is seen here.
+    async fn hold_sign_in(
+        &self,
+        user: &User,
+        held: HeldFor,
+        remember_me: bool,
+        client: &ClientInfo,
+    ) -> Result<IssuedChallenge, AuthError> {
+        let mut tx = self
+            .db_pool
+            .begin()
+            .await
+            .map_err(|e| AuthError::Internal(e.into()))?;
+        Self::lock_signable(&mut tx, user).await?;
+        let challenge =
+            MfaService::open_challenge_on(&mut tx, user.id, held, remember_me, client).await?;
+        tx.commit()
+            .await
+            .map_err(|e| AuthError::Internal(e.into()))?;
+        Ok(challenge)
+    }
+
     /// Open a session and sign its tokens: the last step of every sign-in.
     ///
     /// `user` is the account as the sign-in checked it. The account may have
     /// changed since, so under the lock that ends sessions it must still be
     /// active and have the same password: a sign-in that began before a password
-    /// reset or a suspension opens no session after it.
-    async fn issue_tokens(&self, user: &User, remember_me: bool) -> Result<LoginResult, AuthError> {
+    /// reset or a suspension opens no session after it. A sign-in that was held
+    /// for a second step closes its `challenge` in the same transaction, so an
+    /// ending that closed the challenge first leaves nothing to sign in with.
+    async fn issue_tokens(
+        &self,
+        user: &User,
+        remember_me: bool,
+        challenge: Option<&ProvenChallenge>,
+    ) -> Result<LoginResult, AuthError> {
         // Record successful login
         if let Err(e) = self.user_repo.record_successful_login(user.id).await {
             warn!("Failed to record successful login for user {}: {}", user.id, e);
@@ -719,13 +765,9 @@ impl AuthService {
             .begin()
             .await
             .map_err(|e| AuthError::Internal(e.into()))?;
-        let current = UserRepository::lock_for_sessions(&mut tx, user.id)
-            .await
-            .map_err(AuthError::Internal)?
-            .filter(|current| !current.is_deleted() && current.password_hash == user.password_hash)
-            .ok_or(AuthError::InvalidCredentials)?;
-        if current.status != UserStatus::Active {
-            return Err(AuthError::AccountInactive(current.status.to_string()));
+        let current = Self::lock_signable(&mut tx, user).await?;
+        if let Some(challenge) = challenge {
+            MfaService::complete_on_tx(&mut tx, challenge).await?;
         }
 
         // The first row of a sign-in names its family.

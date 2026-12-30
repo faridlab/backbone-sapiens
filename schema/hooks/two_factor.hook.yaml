@@ -119,3 +119,12 @@ rules:
     assert: "enrolment starts only when CREDENTIAL_MASTER_KEY opens the newest confirmed sealed seed; when it does not (the key was replaced), enrolment is refused before any device is written, so no seed is sealed under a key that will not open the others; with no confirmed seed stored, enrolment goes on"
     message: "The two-factor secret store is unavailable"
     error_code: MFA_SECRET_STORE_UNAVAILABLE
+
+  - id: MFA-13
+    name: held_sign_in_ends_with_the_sessions
+    entity: MFASession
+    when: sign_in
+    enforced_by: "src/application/service/auth_service.rs::hold_sign_in, src/application/service/auth_service.rs::issue_tokens, src/application/service/mfa_service.rs::complete_on_tx, src/infrastructure/persistence/mfa_repository.rs::end_held_sign_ins_on, src/infrastructure/persistence/session_repository.ext.rs::end_live"
+    assert: "a challenge opens under the account lock, only while the password that was checked is still the account's; whatever ends every session of an account (a password reset or change, a suspension, a deactivation, sign-out everywhere) closes its open challenges and deletes an unconfirmed authenticator in the same transaction; completing a challenge, confirming the authenticator it enrolled and opening the session are one transaction under that lock"
+    message: "The sign-in step expired; sign in again"
+    error_code: MFA_CHALLENGE_INVALID

@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 use crate::domain::entity::{DeviceType, SessionEndReason};
 use crate::domain::session_rotation::NewSession;
+use crate::infrastructure::persistence::mfa_repository::MfaRepository;
 use crate::infrastructure::persistence::UserRepository;
 
 // Sessions are opened, rotated and ended under one lock, the account row
@@ -338,7 +339,8 @@ impl SessionRepository {
         Ok(ended)
     }
 
-    /// End the live rows of `scope`, under the account lock. The end is stamped
+    /// End the live rows of `scope`, under the account lock, and with a scope
+    /// wider than one sign-in the sign-ins still held for a second step. The end is stamped
     /// with the time it happens, not the start of the transaction: the wait for
     /// the lock lies between the two, and a refresh that held it issued tokens.
     async fn end_live(
@@ -363,8 +365,13 @@ impl SessionRepository {
         .bind(reason)
         .bind(family)
         .bind(keep)
-        .execute(conn)
+        .execute(&mut *conn)
         .await?;
+        // A sign-in held for its second step is one of the account's too: what
+        // it proved so far is what this ending takes back.
+        if family.is_none() {
+            MfaRepository::end_held_sign_ins_on(conn, user_id).await?;
+        }
         Ok(done.rows_affected())
     }
 }

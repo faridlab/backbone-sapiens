@@ -164,6 +164,44 @@ pub struct CompletedChallenge {
     pub remember_me: bool,
 }
 
+/// A challenge whose second step is proven and which is still open.
+#[derive(Debug, Clone)]
+pub(crate) struct ProvenChallenge {
+    id: Uuid,
+    /// Whose sign-in it is.
+    pub(crate) user_id: Uuid,
+    /// The persistence choice of the password step.
+    pub(crate) remember_me: bool,
+    method: &'static str,
+    enrolment: Option<ProvenEnrolment>,
+}
+
+/// An authenticator whose first code was right and which is not confirmed yet.
+#[derive(Debug, Clone)]
+struct ProvenEnrolment {
+    device: Uuid,
+    step: i64,
+    code_hashes: Vec<String>,
+    client: ClientInfo,
+}
+
+fn activated(outcome: ActivationOutcome) -> Result<(), MfaError> {
+    match outcome {
+        ActivationOutcome::Activated => Ok(()),
+        ActivationOutcome::Replayed => Err(MfaError::CodeReplayed),
+        ActivationOutcome::NotPending => Err(MfaError::NoPendingEnrolment),
+    }
+}
+
+/// What a sign-in is held for after its password step.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum HeldFor {
+    /// A code of this confirmed authenticator, or a backup code.
+    SecondFactor { device: Uuid },
+    /// Setting an authenticator up.
+    Enrolment,
+}
+
 /// The two-factor service. Cheap to share behind an `Arc`.
 pub struct MfaService {
     repo: MfaRepository,
@@ -257,6 +295,29 @@ impl MfaService {
         code: &str,
         client: &ClientInfo,
     ) -> Result<Vec<BackupCode>, MfaError> {
+        let (enrolment, codes) = self.check_pending_device(user_id, code, client).await?;
+        let outcome = self
+            .repo
+            .activate_with_backup_codes(
+                user_id,
+                enrolment.device,
+                enrolment.step,
+                &enrolment.code_hashes,
+                client,
+            )
+            .await?;
+        activated(outcome)?;
+        Ok(codes)
+    }
+
+    /// Check the first code of the pending authenticator and draw its backup
+    /// codes. Nothing counts yet.
+    async fn check_pending_device(
+        &self,
+        user_id: Uuid,
+        code: &str,
+        client: &ClientInfo,
+    ) -> Result<(ProvenEnrolment, Vec<BackupCode>), MfaError> {
         let code = TotpCode::parse(code).map_err(|_| MfaError::CodeMalformed)?;
         let device = self
             .repo
@@ -265,16 +326,14 @@ impl MfaService {
             .ok_or(MfaError::NoPendingEnrolment)?;
         let step = self.check_code_against(user_id, &device, code).await?;
         let codes = BackupCode::generate_batch(&mut rand::thread_rng());
-        let hashes = hash_backup_codes(&codes).await?;
-        match self
-            .repo
-            .activate_with_backup_codes(user_id, device.id, step, &hashes, client)
-            .await?
-        {
-            ActivationOutcome::Activated => Ok(codes),
-            ActivationOutcome::Replayed => Err(MfaError::CodeReplayed),
-            ActivationOutcome::NotPending => Err(MfaError::NoPendingEnrolment),
-        }
+        let code_hashes = hash_backup_codes(&codes).await?;
+        let enrolment = ProvenEnrolment {
+            device: device.id,
+            step,
+            code_hashes,
+            client: client.clone(),
+        };
+        Ok((enrolment, codes))
     }
 
     // ── Checks ──────────────────────────────────────────────────────────────
@@ -409,20 +468,17 @@ impl MfaService {
         remember_me: bool,
         client: &ClientInfo,
     ) -> Result<IssuedChallenge, MfaError> {
-        let device = self
-            .repo
-            .active_totp_device(user_id)
-            .await?
-            .ok_or(MfaError::NotEnrolled)?;
-        self.open_challenge(
-            user_id,
-            Some(device.id),
-            "sign_in",
-            remember_me,
-            SIGN_IN_CHALLENGE_TTL_SECONDS,
-            client,
-        )
-        .await
+        let held = self.second_factor(user_id).await?;
+        let mut conn = self.repo.pool().acquire().await?;
+        Self::open_challenge_on(&mut conn, user_id, held, remember_me, client).await
+    }
+
+    /// What a sign-in of an enrolled user waits for.
+    pub(crate) async fn second_factor(&self, user_id: Uuid) -> Result<HeldFor, MfaError> {
+        let device = self.repo.active_totp_device(user_id).await?;
+        device
+            .map(|device| HeldFor::SecondFactor { device: device.id })
+            .ok_or(MfaError::NotEnrolled)
     }
 
     /// Hold a sign-in until the user enrols, as the host's policy requires.
@@ -435,15 +491,8 @@ impl MfaService {
         remember_me: bool,
         client: &ClientInfo,
     ) -> Result<IssuedChallenge, MfaError> {
-        self.open_challenge(
-            user_id,
-            None,
-            "enrolment",
-            remember_me,
-            ENROLMENT_CHALLENGE_TTL_SECONDS,
-            client,
-        )
-        .await
+        let mut conn = self.repo.pool().acquire().await?;
+        Self::open_challenge_on(&mut conn, user_id, HeldFor::Enrolment, remember_me, client).await
     }
 
     /// Complete a sign-in challenge with a code or a backup code. Each try
@@ -458,6 +507,19 @@ impl MfaService {
         proof: &MfaProof,
         client: &ClientInfo,
     ) -> Result<CompletedChallenge, MfaError> {
+        let proven = self.prove_sign_in_challenge(token, proof, client).await?;
+        self.complete(proven).await
+    }
+
+    /// The proof of [`Self::redeem_sign_in_challenge`] alone. The challenge
+    /// stays open for [`Self::complete_on_tx`], which closes it together with
+    /// opening the session.
+    pub(crate) async fn prove_sign_in_challenge(
+        &self,
+        token: &str,
+        proof: &MfaProof,
+        client: &ClientInfo,
+    ) -> Result<ProvenChallenge, MfaError> {
         let row = self
             .repo
             .claim_challenge_attempt(&crypto::hash_token(token), "sign_in")
@@ -471,12 +533,51 @@ impl MfaService {
             MfaProof::Code(_) => "totp",
             MfaProof::BackupCode(_) => "backup_code",
         };
-        if !self.repo.complete_challenge(row.id, method).await? {
-            return Err(MfaError::ChallengeInvalid);
-        }
-        Ok(CompletedChallenge {
+        Ok(ProvenChallenge {
+            id: row.id,
             user_id: row.user_id,
             remember_me: row.remember_me,
+            method,
+            enrolment: None,
+        })
+    }
+
+    /// Close a proven challenge on the caller's transaction, which holds the
+    /// account lock and opens the session, and confirm the authenticator it
+    /// enrolled. An ending that came first closed the challenge, and then none
+    /// of the three happens.
+    pub(crate) async fn complete_on_tx(
+        conn: &mut sqlx::PgConnection,
+        proven: &ProvenChallenge,
+    ) -> Result<(), MfaError> {
+        if !MfaRepository::complete_challenge_on(&mut *conn, proven.id, proven.method).await? {
+            return Err(MfaError::ChallengeInvalid);
+        }
+        let Some(enrolment) = &proven.enrolment else {
+            return Ok(());
+        };
+        let outcome = MfaRepository::activate_on(
+            conn,
+            proven.user_id,
+            enrolment.device,
+            enrolment.step,
+            &enrolment.code_hashes,
+            &enrolment.client,
+        )
+        .await?;
+        activated(outcome)
+    }
+
+    async fn complete(&self, proven: ProvenChallenge) -> Result<CompletedChallenge, MfaError> {
+        let mut tx = self.repo.pool().begin().await?;
+        if !MfaRepository::lock_account(&mut tx, proven.user_id).await? {
+            return Err(MfaError::UserNotFound);
+        }
+        Self::complete_on_tx(&mut tx, &proven).await?;
+        tx.commit().await?;
+        Ok(CompletedChallenge {
+            user_id: proven.user_id,
+            remember_me: proven.remember_me,
         })
     }
 
@@ -508,25 +609,38 @@ impl MfaService {
         code: &str,
         client: &ClientInfo,
     ) -> Result<(CompletedChallenge, Vec<BackupCode>), MfaError> {
+        let (proven, codes) = self.prove_enrolment_challenge(token, code, client).await?;
+        Ok((self.complete(proven).await?, codes))
+    }
+
+    /// The code check of [`Self::confirm_challenged_enrolment`] alone; the
+    /// challenge stays open, and the authenticator pending, for
+    /// [`Self::complete_on_tx`].
+    pub(crate) async fn prove_enrolment_challenge(
+        &self,
+        token: &str,
+        code: &str,
+        client: &ClientInfo,
+    ) -> Result<(ProvenChallenge, Vec<BackupCode>), MfaError> {
         let row = self
             .repo
             .claim_challenge_attempt(&crypto::hash_token(token), "enrolment")
             .await?
             .ok_or(MfaError::ChallengeInvalid)?;
-        let codes = match self.confirm_enrolment(row.user_id, code, client).await {
-            Ok(codes) => codes,
+        let (enrolment, codes) = match self.check_pending_device(row.user_id, code, client).await {
+            Ok(checked) => checked,
             Err(refused) => {
                 self.repo.fail_challenge_if_spent(row.id).await?;
                 return Err(refused);
             }
         };
-        if !self.repo.complete_challenge(row.id, "totp").await? {
-            return Err(MfaError::ChallengeInvalid);
-        }
         Ok((
-            CompletedChallenge {
+            ProvenChallenge {
+                id: row.id,
                 user_id: row.user_id,
                 remember_me: row.remember_me,
+                method: "totp",
+                enrolment: Some(enrolment),
             },
             codes,
         ))
@@ -555,22 +669,29 @@ impl MfaService {
             .map(|_| ())
     }
 
-    async fn open_challenge(
-        &self,
+    /// Open a challenge on the caller's connection. A caller that has checked a
+    /// password holds the account lock and has checked it again under the lock.
+    pub(crate) async fn open_challenge_on(
+        conn: &mut sqlx::PgConnection,
         user_id: Uuid,
-        device_id: Option<Uuid>,
-        purpose: &str,
+        held: HeldFor,
         remember_me: bool,
-        ttl_seconds: i32,
         client: &ClientInfo,
     ) -> Result<IssuedChallenge, MfaError> {
+        let (device_id, purpose, ttl_seconds) = match held {
+            HeldFor::SecondFactor { device } => {
+                (Some(device), "sign_in", SIGN_IN_CHALLENGE_TTL_SECONDS)
+            }
+            HeldFor::Enrolment => (None, "enrolment", ENROLMENT_CHALLENGE_TTL_SECONDS),
+        };
         let mut secret = [0u8; 32];
         rand::thread_rng().fill_bytes(&mut secret);
         let token = URL_SAFE_NO_PAD.encode(secret);
         let handle = Uuid::new_v4().to_string();
         let token_hash = crypto::hash_token(&token);
-        self.repo
-            .open_challenge(&NewChallenge {
+        MfaRepository::open_challenge_on(
+            conn,
+            &NewChallenge {
                 user_id,
                 device_id,
                 purpose,
@@ -580,8 +701,9 @@ impl MfaService {
                 ttl_seconds,
                 max_attempts: CHALLENGE_MAX_ATTEMPTS,
                 client,
-            })
-            .await?;
+            },
+        )
+        .await?;
         Ok(IssuedChallenge {
             token,
             expires_in: ttl_seconds,

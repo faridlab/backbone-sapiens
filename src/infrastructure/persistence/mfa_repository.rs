@@ -154,6 +154,18 @@ impl MfaRepository {
         Self { pool }
     }
 
+    /// Lock the account row for the transaction; `false` when there is no live user.
+    pub(crate) async fn lock_account(
+        conn: &mut PgConnection,
+        user_id: Uuid,
+    ) -> Result<bool, sqlx::Error> {
+        lock_user(conn, user_id).await
+    }
+
+    pub(crate) const fn pool(&self) -> &PgPool {
+        &self.pool
+    }
+
     /// The e-mail address of a live user, which names their authenticator entry.
     ///
     /// # Errors
@@ -286,13 +298,7 @@ impl MfaRepository {
         // An unconfirmed enrolment never checked a code and holds no backup
         // codes or challenges: restarting removes it rather than keeping a
         // device that was never one.
-        sqlx::query(
-            "DELETE FROM sapiens.mfa_devices \
-             WHERE user_id = $1 AND device_type = 'totp' AND verified_at IS NULL AND (metadata->>'deleted_at') IS NULL",
-        )
-        .bind(user_id)
-        .execute(&mut *tx)
-        .await?;
+        delete_unconfirmed_totp(&mut tx, user_id).await?;
         let devices: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM sapiens.mfa_devices \
              WHERE user_id = $1 AND status = 'active' AND (metadata->>'deleted_at') IS NULL",
@@ -419,7 +425,28 @@ impl MfaRepository {
         client: &ClientInfo,
     ) -> Result<ActivationOutcome, sqlx::Error> {
         let mut tx = self.pool.begin().await?;
-        if !lock_user(&mut tx, user_id).await? {
+        let outcome =
+            Self::activate_on(&mut tx, user_id, device_id, step, code_hashes, client).await?;
+        if outcome == ActivationOutcome::Activated {
+            tx.commit().await?;
+        }
+        Ok(outcome)
+    }
+
+    /// The same as [`Self::activate_with_backup_codes`], on the caller's
+    /// transaction. Any answer but `Activated` has written nothing.
+    ///
+    /// # Errors
+    /// The database error.
+    pub async fn activate_on(
+        conn: &mut PgConnection,
+        user_id: Uuid,
+        device_id: Uuid,
+        step: i64,
+        code_hashes: &[String],
+        client: &ClientInfo,
+    ) -> Result<ActivationOutcome, sqlx::Error> {
+        if !lock_user(&mut *conn, user_id).await? {
             return Ok(ActivationOutcome::NotPending);
         }
         let row: Option<(Option<i64>,)> = sqlx::query_as(
@@ -429,7 +456,7 @@ impl MfaRepository {
         )
         .bind(device_id)
         .bind(user_id)
-        .fetch_optional(&mut *tx)
+        .fetch_optional(&mut *conn)
         .await?;
         let Some((last_used,)) = row else {
             return Ok(ActivationOutcome::NotPending);
@@ -446,10 +473,10 @@ impl MfaRepository {
         )
         .bind(device_id)
         .bind(step)
-        .execute(&mut *tx)
+        .execute(&mut *conn)
         .await?;
         insert_backup_codes(
-            &mut tx,
+            &mut *conn,
             user_id,
             device_id,
             code_hashes,
@@ -457,8 +484,7 @@ impl MfaRepository {
             client,
         )
         .await?;
-        set_mfa_enabled(&mut tx, user_id, true).await?;
-        tx.commit().await?;
+        set_mfa_enabled(conn, user_id, true).await?;
         Ok(ActivationOutcome::Activated)
     }
 
@@ -575,14 +601,7 @@ impl MfaRepository {
         .execute(&mut *tx)
         .await?;
         revoke_backup_codes(&mut tx, user_id, "two-factor turned off").await?;
-        sqlx::query(
-            "UPDATE sapiens.mfa_sessions SET status = 'terminated', is_terminated = TRUE, terminated_at = now(), \
-               termination_reason = 'two-factor turned off' \
-             WHERE user_id = $1 AND status = 'pending_verification'",
-        )
-        .bind(user_id)
-        .execute(&mut *tx)
-        .await?;
+        Self::close_challenges_on(&mut tx, user_id, "two-factor turned off").await?;
         set_mfa_enabled(&mut tx, user_id, false).await?;
         tx.commit().await
     }
@@ -592,6 +611,18 @@ impl MfaRepository {
     /// # Errors
     /// The database error.
     pub async fn open_challenge(&self, challenge: &NewChallenge<'_>) -> Result<(), sqlx::Error> {
+        let mut conn = self.pool.acquire().await?;
+        Self::open_challenge_on(&mut conn, challenge).await
+    }
+
+    /// The same as [`Self::open_challenge`], on the caller's connection.
+    ///
+    /// # Errors
+    /// The database error.
+    pub async fn open_challenge_on(
+        conn: &mut PgConnection,
+        challenge: &NewChallenge<'_>,
+    ) -> Result<(), sqlx::Error> {
         // The duration columns count whole minutes, at least five.
         let minutes = (challenge.ttl_seconds / 60).clamp(5, 120);
         sqlx::query(
@@ -614,7 +645,7 @@ impl MfaRepository {
         .bind(challenge.client.user_agent_column())
         .bind(f64::from(challenge.ttl_seconds))
         .bind(minutes)
-        .execute(&self.pool)
+        .execute(conn)
         .await?;
         Ok(())
     }
@@ -695,6 +726,21 @@ impl MfaRepository {
         challenge_id: Uuid,
         method: &str,
     ) -> Result<bool, sqlx::Error> {
+        let mut conn = self.pool.acquire().await?;
+        Self::complete_challenge_on(&mut conn, challenge_id, method).await
+    }
+
+    /// The same as [`Self::complete_challenge`], on the caller's connection:
+    /// in one transaction with the session it opens, under the account lock, an
+    /// ending of the account's sessions comes before both or after both.
+    ///
+    /// # Errors
+    /// The database error.
+    pub async fn complete_challenge_on(
+        conn: &mut PgConnection,
+        challenge_id: Uuid,
+        method: &str,
+    ) -> Result<bool, sqlx::Error> {
         let done = sqlx::query(
             "UPDATE sapiens.mfa_sessions SET status = 'verified', verification_success = TRUE, \
                verification_completed_at = now(), verification_method = $2::mfa_verification_method \
@@ -702,9 +748,46 @@ impl MfaRepository {
         )
         .bind(challenge_id)
         .bind(method)
-        .execute(&self.pool)
+        .execute(conn)
         .await?;
         Ok(done.rows_affected() == 1)
+    }
+
+    /// Take back what sign-ins still held for a second step have reached: their
+    /// challenges, and an authenticator that was never confirmed. Whoever set
+    /// that one up may have known only the credentials this ending takes away.
+    /// The caller's transaction holds the account lock.
+    ///
+    /// # Errors
+    /// The database error.
+    pub async fn end_held_sign_ins_on(
+        conn: &mut PgConnection,
+        user_id: Uuid,
+    ) -> Result<(), sqlx::Error> {
+        Self::close_challenges_on(&mut *conn, user_id, "the account's sessions were ended").await?;
+        delete_unconfirmed_totp(conn, user_id).await
+    }
+
+    /// Close every challenge of an account that still waits for its second
+    /// step. The caller's transaction holds the account lock.
+    ///
+    /// # Errors
+    /// The database error.
+    pub async fn close_challenges_on(
+        conn: &mut PgConnection,
+        user_id: Uuid,
+        reason: &str,
+    ) -> Result<(), sqlx::Error> {
+        sqlx::query(
+            "UPDATE sapiens.mfa_sessions SET status = 'terminated', is_terminated = TRUE, terminated_at = now(), \
+               termination_reason = $2 \
+             WHERE user_id = $1 AND status = 'pending_verification'",
+        )
+        .bind(user_id)
+        .bind(reason)
+        .execute(conn)
+        .await?;
+        Ok(())
     }
 }
 
@@ -714,6 +797,20 @@ fn challenge_row(row: &sqlx::postgres::PgRow) -> Result<ChallengeRow, sqlx::Erro
         user_id: row.try_get("user_id")?,
         remember_me: row.try_get("remember_me")?,
     })
+}
+
+async fn delete_unconfirmed_totp(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "DELETE FROM sapiens.mfa_devices \
+         WHERE user_id = $1 AND device_type = 'totp' AND verified_at IS NULL AND (metadata->>'deleted_at') IS NULL",
+    )
+    .bind(user_id)
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 /// Lock the user's row for the transaction; `false` when there is no live user.
