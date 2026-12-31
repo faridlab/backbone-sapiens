@@ -87,6 +87,13 @@ rules:
     message: "cannot be changed by a generic write"
     error_code: field_not_writable
 
+  - id: SESSION-10
+    name: an_app_has_its_own_cookie
+    entity: Session
+    when: use
+    enforced_by: "src/infrastructure/auth/refresh_cookie.rs::with_app, src/infrastructure/auth/refresh_cookie.rs::presented, src/infrastructure/auth/refresh_cookie.rs::arm"
+    assert: "the host's list says which refresh cookie an allowed origin has, and nothing in a request names one; sign-in, refresh, sign-out and password change use that cookie only, except that once every origin belongs to a named app, a cookie under the default name is from before and goes to the first app that refreshes or signs out with it"
+
   - id: SESSION-12
     name: only_a_transition_sends_the_revoked_event
     entity: Session

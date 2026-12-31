@@ -13,6 +13,11 @@
 //! Same-site law for deployers: the browser origin must be SAME-SITE with
 //! the API origin or a Strict cookie is silently never sent — sibling
 //! subdomains qualify, `localhost` versus `127.0.0.1` does not.
+//!
+//! Several browser apps on one API host share one cookie, and so one sign-in,
+//! unless the host names them ([`RefreshCookies::with_app`]).
+
+use std::collections::HashMap;
 
 use axum::http::{
     header::{self, InvalidHeaderValue},
@@ -37,13 +42,19 @@ pub fn try_refresh_cookie_header(
     path: &str,
     max_age_secs: Option<i64>,
 ) -> Result<HeaderValue, InvalidHeaderValue> {
-    match max_age_secs {
-        Some(max_age) => {
-            format!("{REFRESH_COOKIE_NAME}={value}; Path={path}; HttpOnly; Secure; SameSite=Strict; Max-Age={max_age}")
-        }
-        None => format!("{REFRESH_COOKIE_NAME}={value}; Path={path}; HttpOnly; Secure; SameSite=Strict"),
-    }
-    .parse()
+    cookie_header(REFRESH_COOKIE_NAME, value, path, max_age_secs)
+}
+
+/// The `Set-Cookie` value for the refresh cookie `name`; every refresh cookie
+/// gets the same attributes.
+fn cookie_header(
+    name: &str,
+    value: &str,
+    path: &str,
+    max_age_secs: Option<i64>,
+) -> Result<HeaderValue, InvalidHeaderValue> {
+    let max_age = max_age_secs.map_or_else(String::new, |secs| format!("; Max-Age={secs}"));
+    format!("{name}={value}; Path={path}; HttpOnly; Secure; SameSite=Strict{max_age}").parse()
 }
 
 /// Build the `Set-Cookie` header value that clears the refresh cookie.
@@ -52,8 +63,7 @@ pub fn try_refresh_cookie_header(
 ///
 /// Returns [`InvalidHeaderValue`] when `path` holds a byte a header cannot carry.
 pub fn try_clear_refresh_cookie_header(path: &str) -> Result<HeaderValue, InvalidHeaderValue> {
-    format!("{REFRESH_COOKIE_NAME}=; Path={path}; HttpOnly; Secure; SameSite=Strict; Max-Age=0")
-        .parse()
+    cookie_header(REFRESH_COOKIE_NAME, "", path, Some(0))
 }
 
 /// Build the `Set-Cookie` header value that arms the refresh cookie.
@@ -89,10 +99,165 @@ pub fn clear_refresh_cookie_header(path: &str) -> HeaderValue {
 /// Read one cookie's value off a `Cookie` header. Refresh tokens are
 /// base64url, so the simple `name=value` scan is exact for this cookie.
 pub fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
-    let raw = headers.get(header::COOKIE)?.to_str().ok()?;
-    raw.split(';')
-        .map(str::trim)
-        .find_map(|part| part.strip_prefix(&format!("{name}=")).map(str::to_string))
+    let prefix = format!("{name}=");
+    // An HTTP/2 client may send its cookies in several headers.
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|raw| raw.to_str().ok())
+        .flat_map(|raw| raw.split(';'))
+        .find_map(|part| part.trim().strip_prefix(&prefix).map(str::to_string))
+}
+
+/// Why a host's list of apps is refused.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum CookieAppError {
+    /// The name does not fit in a cookie name.
+    #[error("cookie app name {0:?} must be 1 to 32 characters of a-z, 0-9, '-' and '_'")]
+    InvalidName(String),
+    /// One origin has one cookie.
+    #[error("origin {0} already belongs to another app")]
+    OriginTaken(String),
+}
+
+/// A refresh cookie a request carried.
+#[derive(Clone, PartialEq, Eq)]
+pub struct PresentedCookie {
+    name: String,
+    /// The refresh token in it.
+    pub token: String,
+}
+
+impl PresentedCookie {
+    fn read(headers: &HeaderMap, name: &str) -> Option<Self> {
+        let token = cookie_value(headers, name)?;
+        Some(Self {
+            name: name.to_string(),
+            token,
+        })
+    }
+}
+
+/// The refresh cookies of one API host: which browser origins get one, under
+/// which name, and the path they are scoped to.
+///
+/// The app is told by the request's `Origin`, which a page cannot choose, and
+/// looked up in this list: nothing in a request names a cookie. Two apps on one
+/// origin cannot be told apart and share a cookie.
+///
+/// **Moving to named apps.** While some origin still uses the default name, that
+/// cookie is that app's alone. Once every origin belongs to a named app, a
+/// cookie under the default name can only be from before the move: the first app
+/// that refreshes with it takes it over under its own name, so the sign-in lives
+/// on there, and the other apps sign in once more. A sign-out ends it too, or
+/// the next refresh would bring the person back in.
+#[derive(Debug, Clone)]
+pub struct RefreshCookies {
+    path: String,
+    /// The cookie name of every allowed origin.
+    names: HashMap<String, String>,
+}
+
+impl RefreshCookies {
+    /// Cookies scoped to `path`, the mount base of the auth router. `origins`
+    /// are the exact browser origins that use [`REFRESH_COOKIE_NAME`]; leave it
+    /// empty when every app gets a name.
+    #[must_use]
+    pub fn new(path: String, origins: Vec<String>) -> Self {
+        let names = origins
+            .into_iter()
+            .map(|origin| (origin, REFRESH_COOKIE_NAME.to_string()))
+            .collect();
+        Self { path, names }
+    }
+
+    /// Give the app served from `origins` a cookie of its own,
+    /// `sapiens_refresh_<app>`.
+    ///
+    /// # Errors
+    /// [`CookieAppError`] for a name that does not fit in a cookie name, or an
+    /// origin that another app has.
+    pub fn with_app(mut self, app: &str, origins: Vec<String>) -> Result<Self, CookieAppError> {
+        let fits = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '_');
+        if app.is_empty() || app.len() > 32 || !app.chars().all(fits) {
+            return Err(CookieAppError::InvalidName(app.to_string()));
+        }
+        let name = format!("{REFRESH_COOKIE_NAME}_{app}");
+        for origin in origins {
+            if self.names.get(&origin).is_some_and(|taken| *taken != name) {
+                return Err(CookieAppError::OriginTaken(origin));
+            }
+            self.names.insert(origin, name.clone());
+        }
+        Ok(self)
+    }
+
+    /// Whether the request comes from a browser page this host trusts with a
+    /// cookie: its `Origin` is on the list.
+    #[must_use]
+    pub fn allows(&self, headers: &HeaderMap) -> bool {
+        self.listed_name(headers).is_some()
+    }
+
+    fn listed_name(&self, headers: &HeaderMap) -> Option<&str> {
+        let origin = headers.get(header::ORIGIN)?.to_str().ok()?;
+        self.names.get(origin).map(String::as_str)
+    }
+
+    /// The name for this request's app; a request from no listed origin is
+    /// answered about the default one.
+    fn name(&self, headers: &HeaderMap) -> &str {
+        self.listed_name(headers).unwrap_or(REFRESH_COOKIE_NAME)
+    }
+
+    /// The refresh cookie the request carries for its own app.
+    #[must_use]
+    pub fn own(&self, headers: &HeaderMap) -> Option<PresentedCookie> {
+        PresentedCookie::read(headers, self.name(headers))
+    }
+
+    /// Every refresh cookie the request's app may use, the one to refresh with
+    /// first: its own, then a cookie from before the apps had names.
+    #[must_use]
+    pub fn presented(&self, headers: &HeaderMap) -> Vec<PresentedCookie> {
+        let named = self.name(headers) != REFRESH_COOKIE_NAME;
+        let default_is_free = !self.names.values().any(|name| name == REFRESH_COOKIE_NAME);
+        let old = (named && default_is_free)
+            .then(|| PresentedCookie::read(headers, REFRESH_COOKIE_NAME))
+            .flatten();
+        self.own(headers).into_iter().chain(old).collect()
+    }
+
+    /// The `Set-Cookie` values that arm the app's cookie with `value` and clear
+    /// those of `used` that have another name.
+    ///
+    /// # Errors
+    /// [`InvalidHeaderValue`] when the path holds a byte a header cannot carry.
+    pub fn arm(
+        &self,
+        headers: &HeaderMap,
+        value: &str,
+        max_age_secs: Option<i64>,
+        used: &[PresentedCookie],
+    ) -> Result<Vec<HeaderValue>, InvalidHeaderValue> {
+        let own = self.name(headers);
+        let others = used.iter().filter(|cookie| cookie.name != own);
+        std::iter::once(cookie_header(own, value, &self.path, max_age_secs))
+            .chain(others.map(|cookie| cookie_header(&cookie.name, "", &self.path, Some(0))))
+            .collect()
+    }
+
+    /// The `Set-Cookie` values that clear the app's cookie and those of `used`.
+    ///
+    /// # Errors
+    /// [`InvalidHeaderValue`] when the path holds a byte a header cannot carry.
+    pub fn clear(
+        &self,
+        headers: &HeaderMap,
+        used: &[PresentedCookie],
+    ) -> Result<Vec<HeaderValue>, InvalidHeaderValue> {
+        self.arm(headers, "", Some(0), used)
+    }
 }
 
 #[cfg(test)]
@@ -159,5 +324,35 @@ mod tests {
             Some("abc.def.ghi")
         );
         assert_eq!(cookie_value(&headers, "absent"), None);
+    }
+
+    #[test]
+    fn cookie_value_reads_every_cookie_header() {
+        let mut headers = HeaderMap::new();
+        headers.append(header::COOKIE, "other=1".parse().unwrap());
+        headers.append(header::COOKIE, "sapiens_refresh=abc".parse().unwrap());
+        assert_eq!(
+            cookie_value(&headers, REFRESH_COOKIE_NAME).as_deref(),
+            Some("abc")
+        );
+    }
+
+    #[test]
+    fn a_list_of_apps_takes_plain_names_and_one_app_per_origin() {
+        let origin = || vec!["https://a.example".to_string()];
+        for name in ["", "Seller", "a b", "a;b", "a=b", &"x".repeat(33)] {
+            let refused = RefreshCookies::new("/auth".into(), vec![]).with_app(name, origin());
+            assert_eq!(
+                refused.unwrap_err(),
+                CookieAppError::InvalidName(name.to_string())
+            );
+        }
+        let taken = Err(CookieAppError::OriginTaken("https://a.example".into()));
+        let shared = RefreshCookies::new("/auth".into(), origin()).with_app("seller", origin());
+        assert_eq!(shared.map(drop), taken);
+        let twice = RefreshCookies::new("/auth".into(), vec![])
+            .with_app("console", origin())
+            .and_then(|cookies| cookies.with_app("seller", origin()));
+        assert_eq!(twice.map(drop), taken);
     }
 }
