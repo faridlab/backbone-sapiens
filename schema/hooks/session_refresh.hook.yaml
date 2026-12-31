@@ -86,3 +86,10 @@ rules:
     assert: "a generic PUT or PATCH changes none of user_id, token_hash, expires_at, revoked_at, end_reason, family_id and replaced_by, so no write ends, revives, prolongs or hands over a session without the account lock; the revoke and expire transitions and the delete end it"
     message: "cannot be changed by a generic write"
     error_code: field_not_writable
+
+  - id: SESSION-12
+    name: only_a_transition_sends_the_revoked_event
+    entity: Session
+    when: update
+    enforced_by: "src/application/service/session_write_hooks.rs::after, src/application/triggers/session_triggers.ext.rs::end_sign_in"
+    assert: "SessionRevokedEvent is staged once for each revoke or expire transition, in its transaction, and by no other ending; revoked_at and end_reason on the rows are the record of every ending"

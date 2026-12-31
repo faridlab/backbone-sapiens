@@ -303,7 +303,7 @@ async fn session_4_a_replay_that_cannot_end_the_sign_in_is_an_error() -> TestRes
 #[tokio::test]
 async fn session_2_deleting_or_revoking_a_session_row_ends_its_sign_in() -> TestResult {
     let f = fixture().await?;
-    for act in ["delete", "revoke"] {
+    for act in ["delete", "revoke", "expire"] {
         let first = f.sign_in().await?.refresh_token;
         let id = f.row(&first).await?.id.to_string();
         let sessions = &f.module.session_service;
@@ -313,7 +313,7 @@ async fn session_2_deleting_or_revoking_a_session_row_ends_its_sign_in() -> Test
             let router = create_session_transition_routes(sessions.clone());
             let request = Request::builder()
                 .method("POST")
-                .uri(format!("/sessions/{id}/transitions/revoke"))
+                .uri(format!("/sessions/{id}/transitions/{act}"))
                 .body(Body::empty())?;
             assert_eq!(router.oneshot(request).await?.status(), StatusCode::OK);
         }
@@ -332,6 +332,52 @@ async fn session_2_deleting_or_revoking_a_session_row_ends_its_sign_in() -> Test
     let id = f.row(&spent).await?.id.to_string();
     f.module.session_service.soft_delete(&id).await?;
     assert_eq!(f.live_rows().await?, 0, "the successor outlived the delete");
+    Ok(())
+}
+
+/// SESSION-12: `SessionRevokedEvent` says that an operator moved a session to
+/// revoked, once for each. Every other ending is told by its row alone.
+#[tokio::test]
+async fn session_12_only_the_transitions_send_the_revoked_event() -> TestResult {
+    let f = fixture().await?;
+    let sessions = &f.module.session_service;
+    let mut moved = Vec::new();
+    for act in ["revoke", "expire"] {
+        let id = f
+            .row(&f.sign_in().await?.refresh_token)
+            .await?
+            .id
+            .to_string();
+        let request = Request::builder()
+            .method("POST")
+            .uri(format!("/sessions/{id}/transitions/{act}"))
+            .body(Body::empty())?;
+        let answer = create_session_transition_routes(sessions.clone())
+            .oneshot(request)
+            .await?;
+        assert_eq!(answer.status(), StatusCode::OK, "{act}");
+        moved.push(id);
+    }
+    let deleted = f
+        .row(&f.sign_in().await?.refresh_token)
+        .await?
+        .id
+        .to_string();
+    sessions.soft_delete(&deleted).await?;
+    f.auth()
+        .logout_session(&f.sign_in().await?.refresh_token)
+        .await?;
+    f.sign_in().await?;
+    f.auth().logout(f.user).await?;
+    assert_eq!(f.live_rows().await?, 0);
+
+    let told: Vec<String> = sqlx::query_scalar(
+        "SELECT aggregate_id FROM sapiens.outbox_events \
+         WHERE event_type = 'SessionRevokedEvent' ORDER BY occurred_at",
+    )
+    .fetch_all(f.pool())
+    .await?;
+    assert_eq!(told, moved);
     Ok(())
 }
 

@@ -641,7 +641,7 @@ impl DeclaredEvent for SecurityEventResolvedEvent {
     const AGGREGATE: &'static str = "SecurityEvent";
 }
 
-/// Emitted by the `after_update_status` trigger of Session
+/// An operator moved a session to revoked with the `revoke` or `expire` transition. No other ending sends it: a sign-out, a password change, a suspension or a deletion is told by `revoked_at` and `end_reason` on the row
 /// Declared in `session.hook.yaml`; staged by hand code.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SessionRevokedEvent {
