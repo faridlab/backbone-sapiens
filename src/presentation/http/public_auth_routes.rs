@@ -96,6 +96,38 @@ const MFA_CHALLENGE_IDENTITY_LIMIT: ThrottleLimit =
     ThrottleLimit::identity_const(10, TimeDelta::minutes(15));
 const MFA_CHALLENGE_IP_LIMIT: ThrottleLimit = ThrottleLimit::ip_const(30, TimeDelta::minutes(15));
 
+/// A refresh the host may still refuse.
+#[non_exhaustive]
+pub struct RefreshAttempt<'a> {
+    /// The very token the refresh is about to spend, from the body or whichever
+    /// cookie it was read from.
+    pub token: &'a str,
+    /// The request's headers.
+    pub headers: &'a HeaderMap,
+}
+
+/// Why a host refuses a refresh, with the answer the client gets.
+pub enum RefreshRefusal {
+    /// The sign-in is over for this client: the cookie the token came from is
+    /// cleared.
+    SignedOut(axum::response::Response),
+    /// Not now, for example because the host could not tell: the cookie stays,
+    /// so that the client can try again.
+    TryAgain(axum::response::Response),
+}
+
+/// A host's own limits on a session, asked before every refresh spends its
+/// token. A host that puts a layer in front of the router instead has to find
+/// the token itself, and misses it when a cookie is named differently.
+///
+/// The check does not end the refused sign-in; a host that wants it ended does
+/// that itself.
+#[async_trait::async_trait]
+pub trait RefreshCheck: Send + Sync {
+    /// Let the refresh go on, or refuse it.
+    async fn check(&self, attempt: RefreshAttempt<'_>) -> Result<(), RefreshRefusal>;
+}
+
 /// Everything the gated handlers need, wired from the module build. The
 /// invitation verifier is optional: with none wired, `InvitationOnly` mode
 /// refuses every registration (fail-closed by construction) — the portal
@@ -112,6 +144,7 @@ pub struct PublicAuthState {
     /// its name for each, and its Path. None (the default) keeps the body-token
     /// contract exactly as before — cookie mode is opt-in per host.
     cookie_mode: Option<RefreshCookies>,
+    refresh_check: Option<Arc<dyn RefreshCheck>>,
 }
 
 impl PublicAuthState {
@@ -128,6 +161,7 @@ impl PublicAuthState {
             device_trust_keys,
             invitation_verifier: None,
             cookie_mode: None,
+            refresh_check: None,
         }
     }
 
@@ -147,7 +181,14 @@ impl PublicAuthState {
     /// and never in a response body. The origins list must be exactly the
     /// browser origins the deployment serves; `*` is not an origin.
     pub fn with_cookie_mode(self, origins: Vec<String>, path: String) -> Self {
-        self.with_refresh_cookies(RefreshCookies::new(path, origins))
+        self.with_refresh_cookies(RefreshCookies::unchecked(path, origins))
+    }
+
+    /// Ask `check` before every refresh ([`RefreshCheck`]).
+    #[must_use]
+    pub fn with_refresh_check(mut self, check: Arc<dyn RefreshCheck>) -> Self {
+        self.refresh_check = Some(check);
+        self
     }
 
     /// Cookie mode for a host with several browser apps, each with a refresh
@@ -171,7 +212,7 @@ impl PublicAuthState {
     fn presented_cookies(&self, headers: &HeaderMap) -> Vec<PresentedCookie> {
         match &self.cookie_mode {
             Some(cookies) => cookies.presented(headers),
-            None => RefreshCookies::new(String::new(), Vec::new()).presented(headers),
+            None => RefreshCookies::unchecked(String::new(), Vec::new()).presented(headers),
         }
     }
 }
@@ -741,6 +782,21 @@ async fn refresh(
     if used.is_some() && browser.is_none() {
         return json_body(StatusCode::FORBIDDEN, "error", "Origin not allowed");
     }
+    if let Some(check) = &state.refresh_check {
+        let attempt = RefreshAttempt { token: &token, headers: &headers };
+        match check.check(attempt).await {
+            Ok(()) => {}
+            Err(RefreshRefusal::TryAgain(answer)) => return answer,
+            Err(RefreshRefusal::SignedOut(answer)) => {
+                return match browser {
+                    Some(cookies) if used.is_some() => {
+                        clear_cookies(answer, cookies, &headers, used.as_slice())
+                    }
+                    _ => answer,
+                };
+            }
+        }
+    }
 
     match state.auth.refresh_token(&token).await {
         Ok(result) => {
@@ -843,17 +899,28 @@ async fn logout(
             return logout_failed(&err);
         }
     }
-    let mut response = accepted("Logged out");
-    if let Some(mode) = &state.cookie_mode {
-        match mode.clear(&headers, &cookies) {
-            Ok(cleared) => {
-                for cookie in cleared {
-                    response.headers_mut().append(axum::http::header::SET_COOKIE, cookie);
-                }
+    let response = accepted("Logged out");
+    match &state.cookie_mode {
+        Some(mode) => clear_cookies(response, mode, &headers, &cookies),
+        None => response,
+    }
+}
+
+/// `response`, telling the browser to drop its app's cookie and those of `used`.
+fn clear_cookies(
+    mut response: axum::response::Response,
+    mode: &RefreshCookies,
+    headers: &HeaderMap,
+    used: &[PresentedCookie],
+) -> axum::response::Response {
+    match mode.clear(headers, used) {
+        Ok(cleared) => {
+            for cookie in cleared {
+                response.headers_mut().append(axum::http::header::SET_COOKIE, cookie);
             }
-            // The sessions are already revoked; only the stale cookie stays behind.
-            Err(err) => tracing::error!(error = %err, "refresh cookie path cannot be carried in a header; the cookie was not cleared"),
         }
+        // The session is over either way; only the stale cookie stays behind.
+        Err(err) => tracing::error!(error = %err, "refresh cookie path cannot be carried in a header; the cookie was not cleared"),
     }
     response
 }

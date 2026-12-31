@@ -99,7 +99,7 @@ rules:
     entity: Session
     when: use
     enforced_by: "src/infrastructure/auth/refresh_cookie.rs::with_app, src/infrastructure/auth/refresh_cookie.rs::presented, src/infrastructure/auth/refresh_cookie.rs::arm"
-    assert: "the host's list says which refresh cookie an allowed origin has, and nothing in a request names one; sign-in, refresh, sign-out and password change use that cookie only, except that once every origin belongs to a named app, a cookie under the default name is from before and goes to the first app that refreshes or signs out with it; beside the app's own cookie a sign-out ends only the one sign-in of the older cookie, whatever its scope, and an empty cookie is no cookie"
+    assert: "the host's list says which refresh cookie an allowed origin has, and nothing in a request names one; sign-in, refresh, sign-out and password change use that cookie only, except that once every origin belongs to a named app, a cookie under the default name is from before and goes to the first app that refreshes or signs out with it; beside the app's own cookie a sign-out ends only the one sign-in of the older cookie, whatever its scope, and an empty cookie is no cookie; an entry of the list that is not one exact origin is refused at startup"
 
   - id: SESSION-11
     name: an_access_token_signs_out_its_own_sign_in
@@ -116,3 +116,10 @@ rules:
     when: update
     enforced_by: "src/application/service/session_write_hooks.rs::after, src/application/triggers/session_triggers.ext.rs::end_sign_in"
     assert: "SessionRevokedEvent is staged once for each revoke or expire transition, in its transaction, and by no other ending; revoked_at and end_reason on the rows are the record of every ending"
+
+  - id: SESSION-13
+    name: a_host_limit_sees_the_token_that_is_spent
+    entity: Session
+    when: use
+    enforced_by: "src/presentation/http/public_auth_routes.rs::refresh"
+    assert: "a host's check is asked before every refresh about the very token it is about to spend, from the body or whichever cookie it was read from; a refusal spends nothing and is answered as the host says, and only one that ends the sign-in for the client clears the cookie the token came from; the name of a refresh cookie is not public, so no host reads one by itself"

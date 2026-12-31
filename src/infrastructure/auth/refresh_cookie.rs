@@ -21,11 +21,12 @@ use std::collections::HashMap;
 
 use axum::http::{
     header::{self, InvalidHeaderValue},
+    uri::Uri,
     HeaderMap, HeaderValue,
 };
 
 /// The cookie carrying the refresh token.
-pub const REFRESH_COOKIE_NAME: &str = "sapiens_refresh";
+const REFRESH_COOKIE_NAME: &str = "sapiens_refresh";
 
 /// Build the `Set-Cookie` header value that arms the refresh cookie under
 /// the given path (the host's mount base for the auth router). A remembered
@@ -98,7 +99,7 @@ pub fn clear_refresh_cookie_header(path: &str) -> HeaderValue {
 
 /// Read one cookie's value off a `Cookie` header. Refresh tokens are
 /// base64url, so the simple `name=value` scan is exact for this cookie.
-pub fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
+fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
     let prefix = format!("{name}=");
     // An HTTP/2 client may send its cookies in several headers.
     headers
@@ -115,6 +116,9 @@ pub enum CookieAppError {
     /// The name does not fit in a cookie name.
     #[error("cookie app name {0:?} must be 1 to 32 characters of a-z, 0-9, '-' and '_'")]
     InvalidName(String),
+    /// A browser never sends this as its `Origin`, so the entry could not match.
+    #[error("{0:?} is not an exact origin such as https://app.example.com, as a browser sends it")]
+    NotAnOrigin(String),
     /// One origin has one cookie.
     #[error("origin {0} already belongs to another app")]
     OriginTaken(String),
@@ -161,10 +165,21 @@ pub struct RefreshCookies {
 
 impl RefreshCookies {
     /// Cookies scoped to `path`, the mount base of the auth router. `origins`
-    /// are the exact browser origins that use [`REFRESH_COOKIE_NAME`]; leave it
-    /// empty when every app gets a name.
-    #[must_use]
-    pub fn new(path: String, origins: Vec<String>) -> Self {
+    /// are the browser origins that share the default cookie, `sapiens_refresh`;
+    /// leave it empty when every app gets a name.
+    ///
+    /// # Errors
+    /// [`CookieAppError::NotAnOrigin`] for an entry that is not one exact origin.
+    pub fn new(path: String, origins: Vec<String>) -> Result<Self, CookieAppError> {
+        if let Some(entry) = origins.iter().find(|entry| !is_exact_origin(entry)) {
+            return Err(CookieAppError::NotAnOrigin(entry.clone()));
+        }
+        Ok(Self::unchecked(path, origins))
+    }
+
+    /// [`Self::new`] for a list that was never checked: an entry that is not an
+    /// exact origin matches no request.
+    pub(crate) fn unchecked(path: String, origins: Vec<String>) -> Self {
         let names = origins
             .into_iter()
             .map(|origin| (origin, REFRESH_COOKIE_NAME.to_string()))
@@ -176,8 +191,8 @@ impl RefreshCookies {
     /// `sapiens_refresh_<app>`.
     ///
     /// # Errors
-    /// [`CookieAppError`] for a name that does not fit in a cookie name, or an
-    /// origin that another app has.
+    /// [`CookieAppError`] for a name that does not fit in a cookie name, an entry
+    /// that is not one exact origin, or an origin that another app has.
     pub fn with_app(mut self, app: &str, origins: Vec<String>) -> Result<Self, CookieAppError> {
         let fits = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '_');
         if app.is_empty() || app.len() > 32 || !app.chars().all(fits) {
@@ -185,6 +200,9 @@ impl RefreshCookies {
         }
         let name = format!("{REFRESH_COOKIE_NAME}_{app}");
         for origin in origins {
+            if !is_exact_origin(&origin) {
+                return Err(CookieAppError::NotAnOrigin(origin));
+            }
             if self.names.get(&origin).is_some_and(|taken| *taken != name) {
                 return Err(CookieAppError::OriginTaken(origin));
             }
@@ -259,6 +277,29 @@ impl RefreshCookies {
     ) -> Result<Vec<HeaderValue>, InvalidHeaderValue> {
         self.arm(headers, "", Some(0), used)
     }
+}
+
+/// Whether `entry` is written as a browser writes an `Origin`: scheme, host in
+/// lower case and a port only when it is not the scheme's own, nothing after it.
+fn is_exact_origin(entry: &str) -> bool {
+    let Ok(uri) = entry.parse::<Uri>() else {
+        return false;
+    };
+    let (Some(scheme), Some(host)) = (uri.scheme_str(), uri.host()) else {
+        return false;
+    };
+    let own_port = match scheme {
+        "https" => 443,
+        "http" => 80,
+        _ => return false,
+    };
+    let port = uri
+        .port_u16()
+        .filter(|port| *port != own_port)
+        .map_or_else(String::new, |port| format!(":{port}"));
+    !host.is_empty()
+        && !host.contains('*')
+        && entry == format!("{scheme}://{}{port}", host.to_ascii_lowercase())
 }
 
 #[cfg(test)]
@@ -342,18 +383,64 @@ mod tests {
     fn a_list_of_apps_takes_plain_names_and_one_app_per_origin() {
         let origin = || vec!["https://a.example".to_string()];
         for name in ["", "Seller", "a b", "a;b", "a=b", &"x".repeat(33)] {
-            let refused = RefreshCookies::new("/auth".into(), vec![]).with_app(name, origin());
+            let refused =
+                RefreshCookies::unchecked("/auth".into(), vec![]).with_app(name, origin());
             assert_eq!(
                 refused.unwrap_err(),
                 CookieAppError::InvalidName(name.to_string())
             );
         }
         let taken = Err(CookieAppError::OriginTaken("https://a.example".into()));
-        let shared = RefreshCookies::new("/auth".into(), origin()).with_app("seller", origin());
+        let shared =
+            RefreshCookies::unchecked("/auth".into(), origin()).with_app("seller", origin());
         assert_eq!(shared.map(drop), taken);
-        let twice = RefreshCookies::new("/auth".into(), vec![])
+        let twice = RefreshCookies::unchecked("/auth".into(), vec![])
             .with_app("console", origin())
             .and_then(|cookies| cookies.with_app("seller", origin()));
         assert_eq!(twice.map(drop), taken);
+    }
+
+    #[test]
+    fn an_entry_that_no_browser_sends_as_its_origin_is_refused() {
+        for exact in [
+            "https://app.example.com",
+            "http://127.0.0.1:5178",
+            "http://localhost:8080",
+            "http://[::1]:3000",
+            "https://app.example.com:80",
+        ] {
+            let entry = vec![exact.to_string()];
+            assert!(
+                RefreshCookies::new("/auth".into(), entry).is_ok(),
+                "{exact}"
+            );
+        }
+        for entry in [
+            "",
+            "*",
+            "null",
+            "app.example.com",
+            "https://",
+            "https://*.example.com",
+            "https://app.example.com/",
+            "https://app.example.com/login",
+            "https://app.example.com?a",
+            "https://app.example.com:443",
+            "http://app.example.com:80",
+            "https://app.example.com:",
+            "https://App.example.com",
+            "HTTPS://app.example.com",
+            "https://me@app.example.com",
+            " https://app.example.com",
+            "https://a.example,https://b.example",
+            "ftp://app.example.com",
+        ] {
+            let refused = Err(CookieAppError::NotAnOrigin(entry.to_string()));
+            let list = || vec![entry.to_string()];
+            let new = RefreshCookies::new("/auth".into(), list());
+            assert_eq!(new.map(drop), refused, "{entry:?}");
+            let app = RefreshCookies::unchecked("/auth".into(), vec![]).with_app("a", list());
+            assert_eq!(app.map(drop), refused, "{entry:?}");
+        }
     }
 }

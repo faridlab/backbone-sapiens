@@ -150,6 +150,8 @@ pub use notification_inbox::{
     create_notification_inbox_routes, NotificationInboxState, NotificationRecipient,
 };
 // <<< CUSTOM: Gated public auth router export (mounting is a host decision)
-pub use public_auth_routes::{create_public_auth_routes, PublicAuthState};
+pub use public_auth_routes::{
+    create_public_auth_routes, PublicAuthState, RefreshAttempt, RefreshCheck, RefreshRefusal,
+};
 pub use mfa_routes::{create_mfa_routes, MfaRoutesState};
 // END CUSTOM

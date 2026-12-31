@@ -1,11 +1,12 @@
 //! The refresh cookie of a browser, on a real Postgres (`DATABASE_URL` names the
 //! server): which older sign-in a new one ends, and one cookie per app.
 
-use std::sync::{Arc, Once};
+use std::sync::{Arc, Mutex, Once};
 use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::{header, HeaderValue, Request, StatusCode};
+use axum::response::IntoResponse;
 use axum::Router;
 use backbone_sapiens::application::service::{
     ClientInfo, MfaPolicy, MfaPolicyError, MfaRequirement, MfaSubject, OptionalMfa,
@@ -14,7 +15,9 @@ use backbone_sapiens::domain::mfa::totp::{step_at, TotpSeed};
 use backbone_sapiens::infrastructure::auth::crypto;
 use backbone_sapiens::infrastructure::auth::refresh_cookie::RefreshCookies;
 use backbone_sapiens::infrastructure::persistence::SessionRepository;
-use backbone_sapiens::presentation::http::{create_public_auth_routes, PublicAuthState};
+use backbone_sapiens::presentation::http::{
+    create_public_auth_routes, PublicAuthState, RefreshAttempt, RefreshCheck, RefreshRefusal,
+};
 use backbone_sapiens::SapiensModule;
 use backbone_testing::{TestDatabase, TestDb};
 use serde_json::{json, Value};
@@ -68,17 +71,17 @@ impl Answer {
 /// One cookie shared by both origins, as a host without named apps has it.
 fn shared() -> Result<RefreshCookies, BoxError> {
     let origins = vec![CONSOLE.into(), SELLER.into()];
-    Ok(RefreshCookies::new("/auth".into(), origins))
+    Ok(RefreshCookies::new("/auth".into(), origins)?)
 }
 
 /// The console keeps the default name; the seller app has its own.
 fn seller_named() -> Result<RefreshCookies, BoxError> {
-    Ok(RefreshCookies::new("/auth".into(), vec![CONSOLE.into()])
+    Ok(RefreshCookies::new("/auth".into(), vec![CONSOLE.into()])?
         .with_app("seller", vec![SELLER.into()])?)
 }
 
 fn both_named() -> Result<RefreshCookies, BoxError> {
-    Ok(RefreshCookies::new("/auth".into(), vec![])
+    Ok(RefreshCookies::new("/auth".into(), vec![])?
         .with_app("console", vec![CONSOLE.into()])?
         .with_app("seller", vec![SELLER.into()])?)
 }
@@ -760,5 +763,106 @@ async fn session_10_an_empty_cookie_is_no_cookie() -> TestResult {
 
     assert_eq!(refreshed.status, StatusCode::OK, "{}", refreshed.body);
     assert_eq!(refreshed.cleared(), [PLAIN]);
+    Ok(())
+}
+
+// ── SESSION-13: the host may refuse a refresh ───────────────────────────────
+
+/// Notes the token of every refresh, and refuses as told.
+struct HostLimit {
+    seen: Mutex<Vec<String>>,
+    refuse: Option<fn(axum::response::Response) -> RefreshRefusal>,
+}
+
+#[async_trait::async_trait]
+impl RefreshCheck for HostLimit {
+    async fn check(&self, attempt: RefreshAttempt<'_>) -> Result<(), RefreshRefusal> {
+        if let Ok(mut seen) = self.seen.lock() {
+            seen.push(attempt.token.to_string());
+        }
+        let Some(refusal) = self.refuse else {
+            return Ok(());
+        };
+        let answer = (StatusCode::UNAUTHORIZED, "the host's limit").into_response();
+        Err(refusal(answer))
+    }
+}
+
+fn limited(
+    f: &Fixture,
+    refuse: Option<fn(axum::response::Response) -> RefreshRefusal>,
+) -> Result<(Router, Arc<HostLimit>), BoxError> {
+    let limit = Arc::new(HostLimit {
+        seen: Mutex::default(),
+        refuse,
+    });
+    let state = f
+        .auth_state(both_named()?)
+        .with_refresh_check(limit.clone());
+    Ok((create_public_auth_routes(state), limit))
+}
+
+/// Wherever the token comes from, the host sees the one that is spent.
+#[tokio::test]
+async fn session_13_the_host_is_asked_about_the_token_that_is_spent() -> TestResult {
+    let f = fixture().await?;
+    let (app, limit) = limited(&f, None)?;
+    let decoy = f.sign_in(&f.budi).await?;
+    let mut spent = Vec::new();
+    for (jar_name, in_body) in [
+        (Some("sapiens_refresh_console"), false),
+        (Some(PLAIN), false),
+        (None, true),
+    ] {
+        let token = f.sign_in(&f.ada).await?;
+        let mut jar = vec![("sapiens_refresh_seller", decoy.as_str())];
+        jar.extend(jar_name.map(|name| (name, token.as_str())));
+        let body = if in_body {
+            json!({ "refresh_token": token })
+        } else {
+            Value::Null
+        };
+
+        let answer = post(&app, "/refresh", Some(CONSOLE), &jar, body).await?;
+
+        assert_eq!(
+            answer.status,
+            StatusCode::OK,
+            "{jar_name:?}: {}",
+            answer.body
+        );
+        assert!(
+            !f.live(&token).await?,
+            "{jar_name:?} was not the token spent"
+        );
+        spent.push(token);
+    }
+    assert_eq!(*limit.seen.lock().map_err(|e| e.to_string())?, spent);
+    Ok(())
+}
+
+#[tokio::test]
+async fn session_13_a_refused_refresh_spends_nothing_and_clears_only_a_cookie_that_is_over(
+) -> TestResult {
+    let f = fixture().await?;
+    let (over, _) = limited(&f, Some(RefreshRefusal::SignedOut))?;
+    let (later, _) = limited(&f, Some(RefreshRefusal::TryAgain))?;
+    let token = f.sign_in(&f.ada).await?;
+    let body = json!({ "refresh_token": token });
+    let own = "sapiens_refresh_console";
+
+    for (app, name, body, cleared) in [
+        (&over, own, Value::Null, vec![own]),
+        (&over, PLAIN, Value::Null, vec![own, PLAIN]),
+        // The token of the body is not the cookie's.
+        (&over, own, body, vec![]),
+        (&later, own, Value::Null, vec![]),
+    ] {
+        let answer = post(app, "/refresh", Some(CONSOLE), &[(name, &token)], body).await?;
+        assert_eq!(answer.status, StatusCode::UNAUTHORIZED);
+        assert_eq!(answer.cleared(), cleared, "{name}");
+        assert_eq!(answer.cookies.len(), cleared.len(), "{name}");
+        assert!(f.live(&token).await?, "a refused refresh spent the token");
+    }
     Ok(())
 }
