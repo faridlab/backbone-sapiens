@@ -101,6 +101,15 @@ rules:
     enforced_by: "src/infrastructure/auth/refresh_cookie.rs::with_app, src/infrastructure/auth/refresh_cookie.rs::presented, src/infrastructure/auth/refresh_cookie.rs::arm"
     assert: "the host's list says which refresh cookie an allowed origin has, and nothing in a request names one; sign-in, refresh, sign-out and password change use that cookie only, except that once every origin belongs to a named app, a cookie under the default name is from before and goes to the first app that refreshes or signs out with it"
 
+  - id: SESSION-11
+    name: an_access_token_signs_out_its_own_sign_in
+    entity: Session
+    when: update
+    enforced_by: "src/presentation/http/public_auth_routes.rs::logout, src/application/service/auth_service.rs::logout_by_access_token"
+    assert: "a sign-out without a refresh token ends the sign-in the access token's sid names, or every sign-in of the account while that one is live; an access token without sid ends nothing and is refused; one that is not valid ends nothing and is answered like any other"
+    message: "Nothing was signed out: this access token does not name its sign-in. Send the refresh token."
+    error_code: SIGN_IN_NOT_NAMED
+
   - id: SESSION-12
     name: only_a_transition_sends_the_revoked_event
     entity: Session

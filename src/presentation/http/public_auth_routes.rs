@@ -44,7 +44,7 @@ use serde::Deserialize;
 use crate::application::service::auth_throttle::{ThrottleDecision, ThrottleLimit};
 use crate::application::service::signup_policy::{InvitationVerifier, SignupMode};
 use crate::application::service::{
-    AuthService, AuthError, AuthThrottleService, ClientInfo, DeviceTrustKeyService,
+    AccessTokenLogout, AuthService, AuthError, AuthThrottleService, ClientInfo, DeviceTrustKeyService,
     LoginOutcome, LoginResult, RegisterInput, SignupPolicyService,
 };
 use crate::infrastructure::auth::crypto;
@@ -781,10 +781,19 @@ fn logout_scope(bytes: &axum::body::Bytes) -> Result<LogoutScope, serde_json::Er
         .map_or(Ok(LogoutScope::All), LogoutScope::deserialize)
 }
 
+/// The token of an `Authorization: Bearer` header.
+fn bearer_token(headers: &HeaderMap) -> Option<&str> {
+    let raw = headers.get(axum::http::header::AUTHORIZATION)?.to_str().ok()?;
+    let (scheme, token) = raw.split_once(' ')?;
+    scheme.eq_ignore_ascii_case("bearer").then(|| token.trim())
+}
+
 /// POST /logout — revoke sign-ins of the token's owner: all of them, or with
 /// `"scope": "session"` only the one the token belongs to. The token is read
-/// from the body, else from the app's cookie. Idempotent and never an
-/// oracle. In cookie mode a request that succeeded clears the cookie; one that
+/// from the body, else from the app's cookie, else it is the access token of the
+/// `Authorization` header, whose `sid` names the sign-in. Idempotent and never an
+/// oracle. An access token that names no sign-in ends nothing and is told so.
+/// In cookie mode a request that succeeded clears the cookie; one that
 /// failed keeps it, so that the client can try again, and a refused `scope`
 /// changes nothing.
 async fn logout(
@@ -801,6 +810,23 @@ async fn logout(
         Some(token) => vec![token],
         None => cookies.iter().map(|cookie| cookie.token.as_str()).collect(),
     };
+    if let (true, Some(access)) = (tokens.is_empty(), bearer_token(&headers)) {
+        let everywhere = matches!(scope, LogoutScope::All);
+        match state.auth.logout_by_access_token(access, everywhere).await {
+            Ok(AccessTokenLogout::Ended(_)) => {}
+            Ok(AccessTokenLogout::NamesNoSignIn) => {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(serde_json::json!({
+                        "error": "Nothing was signed out: this access token does not name its sign-in. Send the refresh token.",
+                        "code": "SIGN_IN_NOT_NAMED",
+                    })),
+                )
+                    .into_response();
+            }
+            Err(err) => return logout_failed(&err),
+        }
+    }
     for token in tokens {
         let revoked = match scope {
             LogoutScope::Session => state.auth.logout_session(token).await,

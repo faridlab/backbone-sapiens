@@ -135,6 +135,16 @@ pub struct RefreshTokenOwner {
     pub email: String,
 }
 
+/// What a sign-out with an access token did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccessTokenLogout {
+    /// The session rows ended; none when the token is not valid (any more) or its
+    /// sign-in had ended.
+    Ended(u64),
+    /// The token is valid but carries no `sid`: nothing was ended.
+    NamesNoSignIn,
+}
+
 // ── Session timeout posture (declared) ─────────────────────────────────────
 
 /// Declared session timeout postures, on the last-activity basis.
@@ -1369,6 +1379,49 @@ impl AuthService {
         } else {
             self.logout_session(token).await
         }
+    }
+
+    /// Sign out with an access token alone: the sign-in its `sid` names, or with
+    /// `everywhere` every sign-in of the account while that one is live.
+    ///
+    /// A token without `sid` ends nothing. It may be older than the last password
+    /// reset, so it can neither name one sign-in nor speak for all of them. One
+    /// that is not valid ends nothing either and is not an error, as for
+    /// [`Self::logout_session`].
+    ///
+    /// # Errors
+    ///
+    /// [`AuthError::Internal`] when the sessions cannot be read or ended.
+    pub async fn logout_by_access_token(
+        &self,
+        access_token: &str,
+        everywhere: bool,
+    ) -> Result<AccessTokenLogout, AuthError> {
+        let Ok(claims) = self.jwt.validate_token(access_token) else {
+            return Ok(AccessTokenLogout::Ended(0));
+        };
+        let Some(family_id) = claims.sid else {
+            return Ok(AccessTokenLogout::NamesNoSignIn);
+        };
+        let live_owner = self
+            .session_repo
+            .owner_of_live_family(family_id)
+            .await
+            .map_err(AuthError::Internal)?;
+        let ended = match live_owner {
+            Some(owner) if owner.to_string() == claims.sub => {
+                if everywhere {
+                    self.logout(owner).await?
+                } else {
+                    self.session_repo
+                        .end_family(family_id, SessionEndReason::SignedOut)
+                        .await
+                        .map_err(AuthError::Internal)?
+                }
+            }
+            _ => 0,
+        };
+        Ok(AccessTokenLogout::Ended(ended))
     }
 
     /// End the sign-in whose refresh token a browser just gave up for a new

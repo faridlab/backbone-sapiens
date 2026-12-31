@@ -3,13 +3,15 @@
 //!
 //! A sign-in is one rotation family: the login and every refresh of it. With
 //! `"scope": "session"` logout ends that family and nothing else; without a
-//! scope, or with `"scope": "all"`, it ends every sign-in of the account.
+//! scope, or with `"scope": "all"`, it ends every sign-in of the account. The
+//! sign-in is named by a refresh token or, without one, by the access token.
 
 use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
 use axum::Router;
 use backbone_sapiens::application::service::{ClientInfo, RegisterInput};
 use backbone_sapiens::infrastructure::auth::crypto;
+use backbone_sapiens::infrastructure::auth::jwt::{JwtConfig, JwtService};
 use backbone_sapiens::presentation::http::{create_public_auth_routes, PublicAuthState};
 use backbone_sapiens::SapiensModule;
 use backbone_testing::{TestDatabase, TestDb};
@@ -69,6 +71,15 @@ impl Fixture {
         Ok(tokens.refresh_token)
     }
 
+    async fn sign_in_both_tokens(&self) -> Result<(String, String), BoxError> {
+        let auth = &self.module.auth_service;
+        let outcome = auth
+            .login(&self.email, PASSWORD, false, &ClientInfo::unknown())
+            .await?;
+        let tokens = outcome.tokens().ok_or("the user has no second step")?;
+        Ok((tokens.access_token, tokens.refresh_token))
+    }
+
     async fn rotate(&self, token: &str) -> Result<String, BoxError> {
         Ok(self
             .module
@@ -97,6 +108,16 @@ impl Fixture {
         )
     }
 
+    /// Sign out with an access token alone.
+    async fn logout_as(&self, access: &str, scope: Option<&str>) -> Result<Answer, BoxError> {
+        let body = scope.map_or_else(String::new, |scope| json!({ "scope": scope }).to_string());
+        let request = Request::builder()
+            .method("POST")
+            .uri("/logout")
+            .header(header::AUTHORIZATION, format!("Bearer {access}"));
+        self.send(request.body(Body::from(body))?).await
+    }
+
     async fn logout(&self, body: String, cookie: Option<&str>) -> Result<Answer, BoxError> {
         let mut request = Request::builder()
             .method("POST")
@@ -107,10 +128,11 @@ impl Fixture {
                 .header(header::ORIGIN, ORIGIN)
                 .header(header::COOKIE, format!("sapiens_refresh={token}"));
         }
-        let response = self
-            .router()
-            .oneshot(request.body(Body::from(body))?)
-            .await?;
+        self.send(request.body(Body::from(body))?).await
+    }
+
+    async fn send(&self, request: Request<Body>) -> Result<Answer, BoxError> {
+        let response = self.router().oneshot(request).await?;
         let status = response.status();
         let set_cookie = response
             .headers()
@@ -335,5 +357,76 @@ async fn cookie_mode_keeps_the_cookie_when_the_sign_out_failed() -> TestResult {
         assert_eq!(answer.set_cookie, None, "{scope}");
     }
     assert!(f.is_live(&token).await?);
+    Ok(())
+}
+
+/// SESSION-11: the access token names the sign-in, also after a refresh.
+#[tokio::test]
+async fn session_11_an_access_token_alone_ends_what_the_scope_says() -> TestResult {
+    let f = fixture().await?;
+    let (access, refresh) = f.sign_in_both_tokens().await?;
+    let successor = f.rotate(&refresh).await?;
+    let other = f.sign_in().await?;
+
+    let answer = f.logout_as(&access, Some("session")).await?;
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
+    assert!(
+        !f.is_live(&successor).await?,
+        "the sign-in of the access token is alive"
+    );
+    assert!(f.is_live(&other).await?, "another sign-in was ended");
+
+    // Its sign-in is over, so it no longer speaks for the account.
+    for scope in [None, Some("all"), Some("session")] {
+        assert_eq!(f.logout_as(&access, scope).await?.status, StatusCode::OK);
+        assert!(
+            f.is_live(&other).await?,
+            "{scope:?}: an old access token ended a sign-in"
+        );
+    }
+
+    for scope in [None, Some("all")] {
+        let (access, _) = f.sign_in_both_tokens().await?;
+        assert_eq!(f.logout_as(&access, scope).await?.status, StatusCode::OK);
+        assert_eq!(
+            f.live_sessions().await?,
+            0,
+            "{scope:?} left a sign-in alive"
+        );
+    }
+    Ok(())
+}
+
+/// Signed with the module's own key, which without a configured one is the
+/// development default.
+#[tokio::test]
+async fn session_11_an_access_token_that_names_no_sign_in_ends_nothing_and_says_so() -> TestResult {
+    let f = fixture().await?;
+    let token = f.sign_in().await?;
+    let user: Uuid = sqlx::query_scalar("SELECT id FROM users WHERE email = $1")
+        .bind(&f.email)
+        .fetch_one(f.pool())
+        .await?;
+    let jwt = JwtService::new(JwtConfig::from_env());
+    let (nameless, _) = jwt.generate_access_token(&user.to_string(), &f.email, &[])?;
+    let family: Uuid = sqlx::query_scalar("SELECT family_id FROM sapiens.sessions")
+        .fetch_one(f.pool())
+        .await?;
+    let stranger = Uuid::new_v4().to_string();
+    let (not_the_owner, _) = jwt.generate_session_access_token(&stranger, &f.email, &[], family)?;
+
+    for scope in [None, Some("all"), Some("session")] {
+        let answer = f.logout_as(&nameless, scope).await?;
+        assert_eq!(answer.status, StatusCode::BAD_REQUEST, "{}", answer.body);
+        assert!(answer.body.contains("SIGN_IN_NOT_NAMED"), "{}", answer.body);
+        assert_eq!(answer.set_cookie, None);
+        for useless in ["not-a-token", not_the_owner.as_str()] {
+            assert_eq!(f.logout_as(useless, scope).await?.status, StatusCode::OK);
+        }
+        assert!(
+            f.is_live(&token).await?,
+            "{scope:?} ended a sign-in the token does not name"
+        );
+    }
     Ok(())
 }
