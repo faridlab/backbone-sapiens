@@ -66,8 +66,9 @@ impl Answer {
 }
 
 /// One cookie shared by both origins, as a host without named apps has it.
-fn shared() -> RefreshCookies {
-    RefreshCookies::new("/auth".into(), vec![CONSOLE.into(), SELLER.into()])
+fn shared() -> Result<RefreshCookies, BoxError> {
+    let origins = vec![CONSOLE.into(), SELLER.into()];
+    Ok(RefreshCookies::new("/auth".into(), origins))
 }
 
 /// The console keeps the default name; the seller app has its own.
@@ -88,16 +89,18 @@ impl Fixture {
     }
 
     fn app(&self, cookies: RefreshCookies) -> Router {
+        create_public_auth_routes(self.auth_state(cookies))
+    }
+
+    fn auth_state(&self, cookies: RefreshCookies) -> PublicAuthState {
         let m = &self.module;
-        create_public_auth_routes(
-            PublicAuthState::new(
-                m.auth_service.clone(),
-                m.signup_policy_service.clone(),
-                m.auth_throttle_service.clone(),
-                m.device_trust_key_service.clone(),
-            )
-            .with_refresh_cookies(cookies),
+        PublicAuthState::new(
+            m.auth_service.clone(),
+            m.signup_policy_service.clone(),
+            m.auth_throttle_service.clone(),
+            m.device_trust_key_service.clone(),
         )
+        .with_refresh_cookies(cookies)
     }
 
     async fn sign_in(&self, email: &str) -> Result<String, BoxError> {
@@ -232,7 +235,7 @@ fn credentials(email: &str) -> Value {
 #[tokio::test]
 async fn session_9_a_sign_in_ends_the_one_whose_cookie_it_replaces() -> TestResult {
     let f = fixture().await?;
-    let app = f.app(shared());
+    let app = f.app(shared()?);
     for email in [&f.ada, &f.budi] {
         let replaced = f.sign_in(&f.ada).await?;
         let elsewhere = f.sign_in(&f.ada).await?;
@@ -267,7 +270,7 @@ async fn session_9_a_sign_in_ends_the_one_whose_cookie_it_replaces() -> TestResu
 #[tokio::test]
 async fn session_9_a_request_that_replaces_no_cookie_ends_nothing() -> TestResult {
     let f = fixture().await?;
-    let app = f.app(shared());
+    let app = f.app(shared()?);
     let held = f.sign_in(&f.ada).await?;
     let wrong = json!({ "email": f.ada, "password": "Wrong-passw0rd" });
 
@@ -288,18 +291,48 @@ async fn session_9_a_request_that_replaces_no_cookie_ends_nothing() -> TestResul
     Ok(())
 }
 
+/// Somebody else may have refreshed a stolen cookie, or another tab the person's
+/// own: the token is spent, and the sign-in it belongs to is still open.
 #[tokio::test]
-async fn session_9_a_spent_run_out_or_unknown_cookie_ends_nothing_and_gives_no_hint() -> TestResult
-{
+async fn session_9_a_spent_cookie_ends_its_sign_in_too() -> TestResult {
     let f = fixture().await?;
-    let app = f.app(shared());
+    let app = f.app(shared()?);
+    for spent_ago in ["0 seconds", "1 hour"] {
+        let spent = f.sign_in(&f.ada).await?;
+        let elsewhere = f.sign_in(&f.ada).await?;
+        let successor = f.module.auth_service.refresh_token(&spent).await?;
+        sqlx::query(
+            "UPDATE sapiens.sessions SET revoked_at = revoked_at - $2::interval WHERE token_hash = $1",
+        )
+        .bind(crypto::hash_token(&spent))
+        .bind(spent_ago)
+        .execute(f.pool())
+        .await?;
+
+        let cookie = [(PLAIN, spent.as_str())];
+        let answer = post(&app, "/login", Some(CONSOLE), &cookie, credentials(&f.budi)).await?;
+
+        assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
+        assert_eq!(
+            f.state(&successor.refresh_token).await?,
+            (false, Some("signed_out".into())),
+            "spent {spent_ago} ago"
+        );
+        assert!(
+            f.live(&elsewhere).await?,
+            "another sign-in of the person ended"
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn session_9_the_answer_gives_no_hint_about_the_old_cookie() -> TestResult {
+    let f = fixture().await?;
+    let app = f.app(shared()?);
+    let live = f.sign_in(&f.ada).await?;
     let spent = f.sign_in(&f.ada).await?;
-    let successor = f
-        .module
-        .auth_service
-        .refresh_token(&spent)
-        .await?
-        .refresh_token;
+    f.module.auth_service.refresh_token(&spent).await?;
     let ran_out = f.sign_in(&f.ada).await?;
     sqlx::query(
         "UPDATE sapiens.sessions SET expires_at = NOW() - INTERVAL '1 day' WHERE token_hash = $1",
@@ -308,36 +341,27 @@ async fn session_9_a_spent_run_out_or_unknown_cookie_ends_nothing_and_gives_no_h
     .execute(f.pool())
     .await?;
 
-    for old in [spent.as_str(), ran_out.as_str(), "no-such-token", ""] {
-        let answer = post(
-            &app,
-            "/login",
-            Some(CONSOLE),
-            &[(PLAIN, old)],
-            credentials(&f.budi),
-        )
-        .await?;
+    for old in [
+        live.as_str(),
+        spent.as_str(),
+        ran_out.as_str(),
+        "no-such-token",
+        "",
+    ] {
+        let cookie = [(PLAIN, old)];
+        let answer = post(&app, "/login", Some(CONSOLE), &cookie, credentials(&f.budi)).await?;
         assert_eq!(answer.status, StatusCode::OK, "{old}: {}", answer.body);
         let fields: Vec<_> = answer.body.as_object().ok_or("an object")?.keys().collect();
         assert_eq!(fields, ["access_token", "expires_in"], "{old}");
         assert_eq!(answer.cookies.len(), 1, "{old}");
     }
-    assert!(
-        f.live(&successor).await?,
-        "a spent cookie ended its sign-in"
-    );
-    assert_eq!(
-        f.state(&ran_out).await?,
-        (true, None),
-        "a run-out sign-in was recorded as signed out"
-    );
     Ok(())
 }
 
 #[tokio::test]
 async fn session_9_a_held_sign_in_replaces_the_cookie_at_its_second_step() -> TestResult {
     let f = fixture().await?;
-    let app = f.app(shared());
+    let app = f.app(shared()?);
     let held = f.sign_in(&f.ada).await?;
     let budi: Uuid = sqlx::query_scalar("SELECT id FROM users WHERE email = $1")
         .bind(&f.budi)
@@ -376,7 +400,7 @@ async fn session_9_a_held_sign_in_replaces_the_cookie_at_its_second_step() -> Te
 #[tokio::test]
 async fn session_9_a_sign_in_completed_by_enrolment_replaces_the_cookie_too() -> TestResult {
     let f = fixture_with(Arc::new(EnrolmentRequired)).await?;
-    let app = f.app(shared());
+    let app = f.app(shared()?);
     // Opened as if before the policy: nobody signs in without a second step now.
     let held = "an-older-refresh-token";
     SessionRepository::new(f.pool().clone())
@@ -435,7 +459,7 @@ fn current_code(secret: &str) -> Result<String, BoxError> {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn session_9_two_people_swapping_browsers_do_not_block_each_other() -> TestResult {
     let f = fixture().await?;
-    let app = f.app(shared());
+    let app = f.app(shared()?);
     for round in 0..15 {
         let (of_ada, of_budi) = (f.sign_in(&f.ada).await?, f.sign_in(&f.budi).await?);
         // The address has its own limit; the test is not about it.
@@ -664,5 +688,77 @@ async fn session_10_a_sign_out_leaves_no_older_cookie_to_come_back_with() -> Tes
 
     assert_eq!(out.cleared(), ["sapiens_refresh_seller", PLAIN]);
     assert_eq!(f.live_rows().await?, 0);
+    Ok(())
+}
+
+/// The older cookie may be another person's: the scope is not about them.
+#[tokio::test]
+async fn session_10_a_sign_out_everywhere_reaches_only_the_account_of_the_apps_cookie() -> TestResult
+{
+    let f = fixture().await?;
+    let app = f.app(both_named()?);
+    for body in [Value::Null, json!({ "scope": "all" })] {
+        let old_of_budi = f.sign_in(&f.budi).await?;
+        let budi_elsewhere = f.sign_in(&f.budi).await?;
+        let of_ada = f.sign_in(&f.ada).await?;
+        let ada_elsewhere = f.sign_in(&f.ada).await?;
+        let jar = [
+            ("sapiens_refresh_console", of_ada.as_str()),
+            (PLAIN, old_of_budi.as_str()),
+        ];
+
+        let out = post(&app, "/logout", Some(CONSOLE), &jar, body.clone()).await?;
+
+        assert_eq!(out.status, StatusCode::OK, "{}", out.body);
+        assert_eq!(out.cleared(), ["sapiens_refresh_console", PLAIN]);
+        assert!(
+            !f.live(&of_ada).await? && !f.live(&ada_elsewhere).await?,
+            "{body}"
+        );
+        assert!(
+            !f.live(&old_of_budi).await?,
+            "{body}: the older cookie can come back"
+        );
+        assert!(
+            f.live(&budi_elsewhere).await?,
+            "{body} signed the other person out everywhere"
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn session_10_an_older_cookie_on_its_own_gets_the_scope_asked_for() -> TestResult {
+    let f = fixture().await?;
+    let app = f.app(both_named()?);
+    let old = f.sign_in(&f.ada).await?;
+    let elsewhere = f.sign_in(&f.ada).await?;
+
+    let out = post(
+        &app,
+        "/logout",
+        Some(CONSOLE),
+        &[(PLAIN, &old)],
+        Value::Null,
+    )
+    .await?;
+
+    assert_eq!(out.status, StatusCode::OK);
+    assert!(!f.live(&old).await? && !f.live(&elsewhere).await?);
+    Ok(())
+}
+
+/// An empty app cookie must not hide the older one, which would then be left.
+#[tokio::test]
+async fn session_10_an_empty_cookie_is_no_cookie() -> TestResult {
+    let f = fixture().await?;
+    let app = f.app(both_named()?);
+    let old = f.sign_in(&f.ada).await?;
+    let jar = [("sapiens_refresh_seller", ""), (PLAIN, old.as_str())];
+
+    let refreshed = post(&app, "/refresh", Some(SELLER), &jar, Value::Null).await?;
+
+    assert_eq!(refreshed.status, StatusCode::OK, "{}", refreshed.body);
+    assert_eq!(refreshed.cleared(), [PLAIN]);
     Ok(())
 }

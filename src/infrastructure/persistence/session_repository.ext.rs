@@ -306,40 +306,6 @@ impl SessionRepository {
         Self::end_live(conn, user_id, Scope::Family(family_id), Some(reason)).await
     }
 
-    /// End the sign-in a token hash belongs to, but only while that very token is
-    /// live. Whether it is, is read under the account lock: a refresh that ran
-    /// first has spent the token, and then nothing ends.
-    ///
-    /// Returns the number of rows ended.
-    ///
-    /// # Errors
-    /// The database error.
-    pub async fn end_sign_in_of_live_token(
-        &self,
-        token_hash: &str,
-        reason: SessionEndReason,
-    ) -> Result<u64> {
-        let Some(owner) = self.owner_of_token_hash(token_hash).await? else {
-            return Ok(0);
-        };
-        let mut tx = self.pool().begin().await?;
-        UserRepository::lock_for_sessions(&mut tx, owner).await?;
-        let sql = format!(
-            "SELECT family_id FROM {TABLE_NAME} \
-             WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > clock_timestamp()"
-        );
-        let family: Option<Uuid> = sqlx::query_scalar(&sql)
-            .bind(token_hash)
-            .fetch_optional(&mut *tx)
-            .await?;
-        let ended = match family {
-            Some(family) => Self::end_family_on_tx(&mut tx, owner, family, reason).await?,
-            None => 0,
-        };
-        tx.commit().await?;
-        Ok(ended)
-    }
-
     /// End the sign-in a session row belongs to, recording no reason. The row
     /// may have been rotated away already: its live successor is what ends.
     pub async fn revoke_session(&self, session_id: Uuid) -> Result<()> {

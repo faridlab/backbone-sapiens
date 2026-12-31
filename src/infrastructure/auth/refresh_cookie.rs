@@ -130,7 +130,8 @@ pub struct PresentedCookie {
 
 impl PresentedCookie {
     fn read(headers: &HeaderMap, name: &str) -> Option<Self> {
-        let token = cookie_value(headers, name)?;
+        // Clearing a cookie empties it first: an empty one is no cookie.
+        let token = cookie_value(headers, name).filter(|token| !token.is_empty())?;
         Some(Self {
             name: name.to_string(),
             token,

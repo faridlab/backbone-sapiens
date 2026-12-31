@@ -544,8 +544,10 @@ async fn login(
 /// `extra` fields are merged into the body.
 ///
 /// The new cookie takes the place of the one the browser sent, so the sign-in
-/// that one belonged to ends: nobody holds its refresh token any more. Only here,
-/// where the sign-in has succeeded and the origin is allowed.
+/// that one belonged to ends, also when its token was spent: whoever refreshed
+/// it, this browser has let go of it. Only here, where the sign-in has succeeded
+/// and the origin is allowed. The new sign-in has committed, so the locks of two
+/// accounts are never held together.
 async fn token_response(
     state: &PublicAuthState,
     headers: &HeaderMap,
@@ -564,7 +566,7 @@ async fn token_response(
         let response = with_refresh_cookie(cookies, headers, tokens, remember_me, &[], body);
         if let (StatusCode::OK, Some(replaced)) = (response.status(), cookies.own(headers)) {
             // failure-ignored: the person is signed in; the older sign-in then ends by its idle limit.
-            if let Err(err) = state.auth.end_replaced_sign_in(&replaced.token).await {
+            if let Err(err) = state.auth.logout_session(&replaced.token).await {
                 tracing::error!(error = %err, "a new sign-in could not end the one it replaced");
             }
         }
@@ -827,10 +829,13 @@ async fn logout(
             Err(err) => return logout_failed(&err),
         }
     }
-    for token in tokens {
+    for (position, token) in tokens.into_iter().enumerate() {
+        // The scope is about the first one. A cookie from before the apps had
+        // names may lie beside it and be another person's: only that one
+        // sign-in ends, so that it cannot come back.
         let revoked = match scope {
-            LogoutScope::Session => state.auth.logout_session(token).await,
-            LogoutScope::All => state.auth.logout_everywhere(token).await,
+            LogoutScope::All if position == 0 => state.auth.logout_everywhere(token).await,
+            _ => state.auth.logout_session(token).await,
         };
         // An unknown token logs "out" successfully — logout is idempotent and must
         // not confirm which tokens exist.
