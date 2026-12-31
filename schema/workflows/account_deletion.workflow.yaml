@@ -37,7 +37,9 @@ config:
   persistence: true
 
 context:
-  user: null
+  user_email: null
+  username: null
+  deleted_at: null
   export_url: null
 
 steps:
@@ -49,14 +51,19 @@ steps:
       id: "{{ context.user_id }}"
     on_success:
       set:
-        user: "{{ result }}"
+        # Only what the steps read: the whole row has the password hash.
+        # A run that started before this kept the row as `user`; it can wait for
+        # weeks, so the later steps still read it from there.
+        user_email: "{{ result.email }}"
+        username: "{{ result.username }}"
+        deleted_at: "{{ result.metadata.deleted_at }}"
       next: validate_request
 
   - name: validate_request
     type: condition
     conditions:
       # Note: deleted_at is now in metadata.deleted_at
-      - if: "context.user != null && context.user.metadata.deleted_at == null"
+      - if: "context.user_email != null && context.deleted_at == null"
         next: check_self_request
       - else: true
         next: error_already_deleted
@@ -104,10 +111,10 @@ steps:
     action: send_email
     params:
       template: account_deletion_scheduled
-      to: "{{ context.user.email }}"
+      to: "{{ coalesce(context.user_email, context.user.email) }}"
       subject: "Your account is scheduled for deletion"
       data:
-        username: "{{ context.user.username }}"
+        username: "{{ coalesce(context.username, context.user.username) }}"
         deletion_date: "{{ now() + 30d }}"
         cancel_url: "{{ config.cancel_deletion_url }}"
     on_success:
@@ -123,7 +130,6 @@ steps:
       user_id: "{{ context.user_id }}"
       severity: warning
       details:
-        reason: "{{ context.reason }}"
         scheduled_for: "{{ now() + 30d }}"
     on_success:
       next: wait_grace_period
@@ -152,10 +158,10 @@ steps:
     action: send_email
     params:
       template: account_deletion_cancelled
-      to: "{{ context.user.email }}"
+      to: "{{ coalesce(context.user_email, context.user.email) }}"
       subject: "Your account deletion has been cancelled"
       data:
-        username: "{{ context.user.username }}"
+        username: "{{ coalesce(context.username, context.user.username) }}"
     on_success:
       next: cancellation_complete
     on_failure:
@@ -184,7 +190,6 @@ steps:
       user_id: "{{ context.user_id }}"
       severity: warning
       details:
-        reason: "{{ context.reason }}"
         requested_by: "{{ context.requested_by }}"
     on_success:
       next: offer_data_export
@@ -211,10 +216,10 @@ steps:
     action: send_email
     params:
       template: data_export_ready
-      to: "{{ context.user.email }}"
+      to: "{{ coalesce(context.user_email, context.user.email) }}"
       subject: "Your data export is ready"
       data:
-        username: "{{ context.user.username }}"
+        username: "{{ coalesce(context.username, context.user.username) }}"
         download_url: "{{ context.export_url }}"
         expires_in: "7 days"
     on_success:
@@ -328,7 +333,6 @@ steps:
       user_id: "{{ context.user_id }}"
       severity: warning
       details:
-        reason: "{{ context.reason }}"
         requested_by: "{{ context.requested_by }}"
         data_anonymized: true
     on_success:

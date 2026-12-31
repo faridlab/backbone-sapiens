@@ -57,10 +57,21 @@ use crate::presentation::http::mfa_routes::{mfa_error_response, ProofRequest};
 // buckets on the client address. Both are durable fixed windows — they hold
 // across restarts and replicas. Change the posture here, not in handlers.
 
-/// Self-service registration: generous for a human, useless for enumeration.
-const REGISTER_IDENTITY_LIMIT: ThrottleLimit =
+/// The forms that send mail to an address anyone may type, together:
+/// self-service registration and the password-reset request. Generous for a
+/// human, useless for enumeration.
+const MAIL_FORMS_IDENTITY_LIMIT: ThrottleLimit =
     ThrottleLimit::identity_const(5, TimeDelta::hours(1));
-const REGISTER_IP_LIMIT: ThrottleLimit = ThrottleLimit::ip_const(20, TimeDelta::hours(1));
+const MAIL_FORMS_IP_LIMIT: ThrottleLimit = ThrottleLimit::ip_const(20, TimeDelta::hours(1));
+/// Prefix of the bucket subjects those two share.
+const MAIL_FORMS_BUCKET: &str = "mail-forms";
+/// The two mail forms also count in the bucket of the bare address or client,
+/// which the login and code forms share, up to the largest number any of those
+/// is let through with. So a few failed sign-ins or codes no longer use up a
+/// person's reset, and all the forms together pass no more often than before.
+const ALL_FORMS_IDENTITY_LIMIT: ThrottleLimit =
+    ThrottleLimit::identity_const(10, TimeDelta::hours(1));
+const ALL_FORMS_IP_LIMIT: ThrottleLimit = ThrottleLimit::ip_const(30, TimeDelta::hours(1));
 /// Login: tight enough to blunt credential stuffing.
 const LOGIN_IDENTITY_LIMIT: ThrottleLimit =
     ThrottleLimit::identity_const(10, TimeDelta::minutes(15));
@@ -69,6 +80,9 @@ const LOGIN_IP_LIMIT: ThrottleLimit = ThrottleLimit::ip_const(30, TimeDelta::min
 const FORGOT_IDENTITY_LIMIT: ThrottleLimit =
     ThrottleLimit::identity_const(3, TimeDelta::hours(1));
 const FORGOT_IP_LIMIT: ThrottleLimit = ThrottleLimit::ip_const(20, TimeDelta::hours(1));
+/// Prefix of that form's bucket subjects, so that signing up does not use up
+/// its counts.
+const FORGOT_BUCKET: &str = "forgot-password";
 /// Reset-code submission: a six-digit code lives 15 minutes, so the address
 /// and the client get a handful of tries each (the service also burns the
 /// pending code after five refusals for an address).
@@ -327,6 +341,27 @@ async fn throttle_gate(
     None
 }
 
+/// The limits a form that mails the submitted address shares with the others.
+async fn mail_forms_gate(
+    svc: &AuthThrottleService,
+    headers: &HeaderMap,
+    email: &str,
+) -> Option<axum::response::Response> {
+    let refused = throttle_gate(
+        svc,
+        headers,
+        Some(MAIL_FORMS_BUCKET),
+        email,
+        MAIL_FORMS_IDENTITY_LIMIT,
+        MAIL_FORMS_IP_LIMIT,
+    )
+    .await;
+    if refused.is_some() {
+        return refused;
+    }
+    throttle_gate(svc, headers, None, email, ALL_FORMS_IDENTITY_LIMIT, ALL_FORMS_IP_LIMIT).await
+}
+
 // ── request payloads ────────────────────────────────────────────────────────
 
 #[derive(Deserialize)]
@@ -432,16 +467,7 @@ async fn register(
     headers: HeaderMap,
     Json(req): Json<RegisterRequest>,
 ) -> axum::response::Response {
-    if let Some(response) = throttle_gate(
-        &state.throttle,
-        &headers,
-        None,
-        &req.email,
-        REGISTER_IDENTITY_LIMIT,
-        REGISTER_IP_LIMIT,
-    )
-    .await
-    {
+    if let Some(response) = mail_forms_gate(&state.throttle, &headers, &req.email).await {
         return response;
     }
 
@@ -995,13 +1021,16 @@ async fn forgot_password(
     if let Some(response) = throttle_gate(
         &state.throttle,
         &headers,
-        None,
+        Some(FORGOT_BUCKET),
         &req.email,
         FORGOT_IDENTITY_LIMIT,
         FORGOT_IP_LIMIT,
     )
     .await
     {
+        return response;
+    }
+    if let Some(response) = mail_forms_gate(&state.throttle, &headers, &req.email).await {
         return response;
     }
 

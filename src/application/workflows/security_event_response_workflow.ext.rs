@@ -185,11 +185,4 @@ impl SecurityEventResponseActions for SecurityEventResponseActionsImpl {
         let event = self.event(id).await?;
         Ok(event.get("resolved_by_user_id").cloned().unwrap_or(Value::Null))
     }
-
-    /// `get_event_resolution_notes(event_id)` — from the event's own row.
-    async fn fn_get_event_resolution_notes(&self, _ctx: &WriteCtx, args: &[Value]) -> ServiceResult<Value> {
-        let id = args.first().and_then(Value::as_str).unwrap_or_default();
-        let event = self.event(id).await?;
-        Ok(event.get("resolution_notes").cloned().unwrap_or(Value::Null))
-    }
 }

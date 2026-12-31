@@ -38,7 +38,7 @@ config:
   persistence: true
 
 context:
-  user: null
+  user_roles: null
 
 steps:
   - name: get_user
@@ -49,13 +49,14 @@ steps:
       id: "{{ context.user_id }}"
     on_success:
       set:
-        user: "{{ result }}"
+        # Only what the steps read: the whole row has the password hash.
+        user_roles: "{{ result.roles }}"
       next: validate_not_admin
 
   - name: validate_not_admin
     type: condition
     conditions:
-      - if: "!context.user.roles.includes('ADMIN')"
+      - if: "!context.user_roles.includes('ADMIN')"
         next: record_suspension
       - else: true
         next: error_cannot_suspend_admin
@@ -74,7 +75,6 @@ steps:
       target_user_id: "{{ context.user_id }}"
       severity: warning
       details:
-        reason: "{{ context.reason }}"
         duration: "{{ context.duration }}"
         allow_appeal: "{{ context.allow_appeal }}"
     on_success:

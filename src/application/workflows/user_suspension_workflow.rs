@@ -90,7 +90,7 @@ pub const USER_SUSPENSION_SPEC: &str = r####"{
   ],
   "context": [
     [
-      "user",
+      "user_roles",
       null
     ]
   ],
@@ -173,13 +173,17 @@ pub const USER_SUSPENSION_SPEC: &str = r####"{
         "next": "validate_not_admin",
         "set": [
           [
-            "user",
+            "user_roles",
             {
               "template": [
                 {
                   "expr": {
                     "path": {
-                      "path": [],
+                      "path": [
+                        {
+                          "key": "roles"
+                        }
+                      ],
                       "root": "result"
                     }
                   }
@@ -229,10 +233,7 @@ pub const USER_SUSPENSION_SPEC: &str = r####"{
                   "path": {
                     "path": [
                       {
-                        "key": "user"
-                      },
-                      {
-                        "key": "roles"
+                        "key": "user_roles"
                       }
                     ],
                     "root": "context"
@@ -313,25 +314,6 @@ pub const USER_SUSPENSION_SPEC: &str = r####"{
           "details",
           {
             "map": [
-              [
-                "reason",
-                {
-                  "template": [
-                    {
-                      "expr": {
-                        "path": {
-                          "path": [
-                            {
-                              "key": "reason"
-                            }
-                          ],
-                          "root": "context"
-                        }
-                      }
-                    }
-                  ]
-                }
-              ],
               [
                 "duration",
                 {

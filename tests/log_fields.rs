@@ -194,3 +194,36 @@ fn the_debug_text_of_a_type_that_carries_a_secret_or_an_address_leaves_it_out() 
         assert!(!text.contains("private-value"), "{text}");
     }
 }
+
+/// The engine writes the parameters of an `audit_log` step to the log, whole.
+#[test]
+fn no_audit_step_of_a_workflow_names_a_private_field() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("schema/workflows");
+    let (mut steps, mut found) = (0, Vec::new());
+    for entry in std::fs::read_dir(folder).expect("the workflows") {
+        let path = entry.expect("read an entry").path();
+        let source = std::fs::read_to_string(&path).expect("read a workflow");
+        let mut in_audit = false;
+        for (n, line) in source.lines().enumerate() {
+            let line = line.trim();
+            if line.starts_with("action: audit_log") {
+                in_audit = true;
+                steps += 1;
+            } else if line.starts_with("- name:") || line.starts_with("on_success:") {
+                in_audit = false;
+            } else if in_audit {
+                let name = line.split(':').next().unwrap_or_default();
+                let name = name.trim_start_matches("original_");
+                // A fixed text, or `reason: "{{ validation_error }}"`, is the module's own.
+                let is_own_text = !line.contains("{{") || line.contains("validation_error");
+                let private =
+                    PRIVATE.contains(&name) || matches!(name, "blocked_ip" | "resolution_notes");
+                if private && !is_own_text {
+                    found.push(format!("{}:{}: {line}", path.display(), n + 1));
+                }
+            }
+        }
+    }
+    assert!(steps > 20, "the scan reads the steps: {steps}");
+    assert!(found.is_empty(), "{}", found.join("\n"));
+}

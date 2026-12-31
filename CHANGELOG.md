@@ -26,9 +26,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `Debug` text of `MfaProof`, `EnrolmentStart`, `IssuedChallenge`, `IssuedTrustKey`,
   `RefreshTokenOwner` and `Claims` leaves out the code, seed, token, key or address they carry.
 
+- **The engine's `PasswordReset` run stored the reset code, a link with it, and the user's password hash**: in
+  its own row (`bb_workflow_instances.context`) and, code and link, in the outbox event that asked for the
+  mail. Now the step that makes the code mails it, as `POST /forgot-password` does, and stores only its hash.
+  **A host that sent this mail itself**, from the `NotificationRequested` event with the trigger
+  `PasswordReset.send_reset_email`, must stop: that event is gone. The code lives 15 minutes, as the mail says;
+  it lived an hour. The account-deletion and suspension runs also kept the whole user row and now keep only
+  what their steps read. A run that is under way ends as before. Rows written before this release keep what
+  they hold; the codes in them have run out, the password hashes have not, so clear `context -> 'user'` of
+  finished runs.
+- The `audit_log` steps of the workflows, which write to the log, no longer name an e-mail address, an IP
+  address, or a reason or note that a person typed.
+
 **At debug level the mail library still logs every mail in full**, with its code, and the mail account's
 password: that is `backbone-email` up to 3.24.0, not this crate. Until a release after it, keep the log
 targets `lettre` and `backbone_email` at `info` or above.
+
+### Fixed
+
+- **The plain-text part of every mail was unreadable.** It held the names of the HTML tags in place of the
+  words, so a person whose mail program shows only text saw no code. It now has the words of the mail.
+- **Signing up, or a few failed sign-ins or codes, used up a person's password reset.** `POST /forgot-password`
+  allows three requests an hour for an address and counted them together with the other public forms: after
+  three sign-ups or wrong codes, or in the first quarter of an hour three failed sign-ins, it answered 429.
+  It now has a count of its own. The totals are no higher: still three resets an hour for an address, five
+  resets and sign-ups together, and ten of all the forms that shared the count; for a client 20, and 30 with
+  the sign-ins. Five sign-ups within an hour therefore still leave no reset.
 
 ## [0.23.0] - 2026-12-31
 

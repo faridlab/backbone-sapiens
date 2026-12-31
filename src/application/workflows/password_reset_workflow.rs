@@ -84,15 +84,15 @@ pub const PASSWORD_RESET_SPEC: &str = r####"{
   ],
   "context": [
     [
-      "user",
+      "user_id",
       null
     ],
     [
-      "reset_token",
+      "username",
       null
     ],
     [
-      "reset_url",
+      "user_status",
       null
     ]
   ],
@@ -139,13 +139,55 @@ pub const PASSWORD_RESET_SPEC: &str = r####"{
         "next": "check_user_active",
         "set": [
           [
-            "user",
+            "user_id",
             {
               "template": [
                 {
                   "expr": {
                     "path": {
-                      "path": [],
+                      "path": [
+                        {
+                          "key": "id"
+                        }
+                      ],
+                      "root": "result"
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          [
+            "username",
+            {
+              "template": [
+                {
+                  "expr": {
+                    "path": {
+                      "path": [
+                        {
+                          "key": "username"
+                        }
+                      ],
+                      "root": "result"
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          [
+            "user_status",
+            {
+              "template": [
+                {
+                  "expr": {
+                    "path": {
+                      "path": [
+                        {
+                          "key": "status"
+                        }
+                      ],
                       "root": "result"
                     }
                   }
@@ -190,7 +232,7 @@ pub const PASSWORD_RESET_SPEC: &str = r####"{
                     "path": {
                       "path": [
                         {
-                          "key": "user"
+                          "key": "user_id"
                         }
                       ],
                       "root": "context"
@@ -209,10 +251,7 @@ pub const PASSWORD_RESET_SPEC: &str = r####"{
                     "path": {
                       "path": [
                         {
-                          "key": "user"
-                        },
-                        {
-                          "key": "status"
+                          "key": "user_status"
                         }
                       ],
                       "root": "context"
@@ -253,10 +292,7 @@ pub const PASSWORD_RESET_SPEC: &str = r####"{
                   "path": {
                     "path": [
                       {
-                        "key": "user"
-                      },
-                      {
-                        "key": "id"
+                        "key": "user_id"
                       }
                     ],
                     "root": "context"
@@ -279,47 +315,8 @@ pub const PASSWORD_RESET_SPEC: &str = r####"{
       "kind": "action",
       "name": "generate_reset_token",
       "on_success": {
-        "next": "send_reset_email",
-        "set": [
-          [
-            "reset_token",
-            {
-              "template": [
-                {
-                  "expr": {
-                    "path": {
-                      "path": [
-                        {
-                          "key": "token"
-                        }
-                      ],
-                      "root": "result"
-                    }
-                  }
-                }
-              ]
-            }
-          ],
-          [
-            "reset_url",
-            {
-              "template": [
-                {
-                  "expr": {
-                    "path": {
-                      "path": [
-                        {
-                          "key": "url"
-                        }
-                      ],
-                      "root": "result"
-                    }
-                  }
-                }
-              ]
-            }
-          ]
-        ]
+        "next": "log_reset_requested",
+        "set": []
       },
       "params": [
         [
@@ -337,10 +334,7 @@ pub const PASSWORD_RESET_SPEC: &str = r####"{
                   "path": {
                     "path": [
                       {
-                        "key": "user"
-                      },
-                      {
-                        "key": "id"
+                        "key": "user_id"
                       }
                     ],
                     "root": "context"
@@ -348,48 +342,6 @@ pub const PASSWORD_RESET_SPEC: &str = r####"{
                 }
               }
             ]
-          }
-        ],
-        [
-          "expires_in",
-          {
-            "lit": "1h"
-          }
-        ],
-        [
-          "ip_address",
-          {
-            "template": [
-              {
-                "expr": {
-                  "path": {
-                    "path": [
-                      {
-                        "key": "ip_address"
-                      }
-                    ],
-                    "root": "context"
-                  }
-                }
-              }
-            ]
-          }
-        ]
-      ]
-    },
-    {
-      "action": "send_email",
-      "kind": "action",
-      "name": "send_reset_email",
-      "on_success": {
-        "next": "log_reset_requested",
-        "set": []
-      },
-      "params": [
-        [
-          "template",
-          {
-            "lit": "password_reset"
           }
         ],
         [
@@ -412,82 +364,9 @@ pub const PASSWORD_RESET_SPEC: &str = r####"{
           }
         ],
         [
-          "subject",
+          "expires_in",
           {
-            "lit": "Reset your password"
-          }
-        ],
-        [
-          "data",
-          {
-            "map": [
-              [
-                "username",
-                {
-                  "template": [
-                    {
-                      "expr": {
-                        "path": {
-                          "path": [
-                            {
-                              "key": "user"
-                            },
-                            {
-                              "key": "username"
-                            }
-                          ],
-                          "root": "context"
-                        }
-                      }
-                    }
-                  ]
-                }
-              ],
-              [
-                "reset_url",
-                {
-                  "template": [
-                    {
-                      "expr": {
-                        "path": {
-                          "path": [
-                            {
-                              "key": "reset_url"
-                            }
-                          ],
-                          "root": "context"
-                        }
-                      }
-                    }
-                  ]
-                }
-              ],
-              [
-                "expires_in",
-                {
-                  "lit": "1 hour"
-                }
-              ],
-              [
-                "ip_address",
-                {
-                  "template": [
-                    {
-                      "expr": {
-                        "path": {
-                          "path": [
-                            {
-                              "key": "ip_address"
-                            }
-                          ],
-                          "root": "context"
-                        }
-                      }
-                    }
-                  ]
-                }
-              ]
-            ]
+            "lit": "15m"
           }
         ]
       ]
@@ -516,10 +395,7 @@ pub const PASSWORD_RESET_SPEC: &str = r####"{
                   "path": {
                     "path": [
                       {
-                        "key": "user"
-                      },
-                      {
-                        "key": "id"
+                        "key": "user_id"
                       }
                     ],
                     "root": "context"
@@ -534,32 +410,6 @@ pub const PASSWORD_RESET_SPEC: &str = r####"{
           {
             "lit": "info"
           }
-        ],
-        [
-          "details",
-          {
-            "map": [
-              [
-                "ip_address",
-                {
-                  "template": [
-                    {
-                      "expr": {
-                        "path": {
-                          "path": [
-                            {
-                              "key": "ip_address"
-                            }
-                          ],
-                          "root": "context"
-                        }
-                      }
-                    }
-                  ]
-                }
-              ]
-            ]
-          }
         ]
       ]
     },
@@ -571,10 +421,7 @@ pub const PASSWORD_RESET_SPEC: &str = r####"{
             "path": {
               "path": [
                 {
-                  "key": "user"
-                },
-                {
-                  "key": "id"
+                  "key": "user_id"
                 }
               ],
               "root": "context"
@@ -612,16 +459,33 @@ pub const PASSWORD_RESET_SPEC: &str = r####"{
             "template": [
               {
                 "expr": {
-                  "path": {
-                    "path": [
+                  "call": {
+                    "args": [
                       {
-                        "key": "user"
+                        "path": {
+                          "path": [
+                            {
+                              "key": "user_id"
+                            }
+                          ],
+                          "root": "context"
+                        }
                       },
                       {
-                        "key": "id"
+                        "path": {
+                          "path": [
+                            {
+                              "key": "user"
+                            },
+                            {
+                              "key": "id"
+                            }
+                          ],
+                          "root": "context"
+                        }
                       }
                     ],
-                    "root": "context"
+                    "name": "coalesce"
                   }
                 }
               }
@@ -692,9 +556,6 @@ pub const PASSWORD_RESET_SPEC: &str = r####"{
                         "path": {
                           "path": [
                             {
-                              "key": "user"
-                            },
-                            {
                               "key": "username"
                             }
                           ],
@@ -763,10 +624,7 @@ pub const PASSWORD_RESET_SPEC: &str = r####"{
                   "path": {
                     "path": [
                       {
-                        "key": "user"
-                      },
-                      {
-                        "key": "id"
+                        "key": "user_id"
                       }
                     ],
                     "root": "context"
@@ -823,51 +681,6 @@ pub const PASSWORD_RESET_SPEC: &str = r####"{
           {
             "lit": "warning"
           }
-        ],
-        [
-          "details",
-          {
-            "map": [
-              [
-                "email",
-                {
-                  "template": [
-                    {
-                      "expr": {
-                        "path": {
-                          "path": [
-                            {
-                              "key": "email"
-                            }
-                          ],
-                          "root": "context"
-                        }
-                      }
-                    }
-                  ]
-                }
-              ],
-              [
-                "ip_address",
-                {
-                  "template": [
-                    {
-                      "expr": {
-                        "path": {
-                          "path": [
-                            {
-                              "key": "ip_address"
-                            }
-                          ],
-                          "root": "context"
-                        }
-                      }
-                    }
-                  ]
-                }
-              ]
-            ]
-          }
         ]
       ]
     },
@@ -895,10 +708,7 @@ pub const PASSWORD_RESET_SPEC: &str = r####"{
                   "path": {
                     "path": [
                       {
-                        "key": "user"
-                      },
-                      {
-                        "key": "id"
+                        "key": "user_id"
                       }
                     ],
                     "root": "context"
@@ -927,10 +737,7 @@ pub const PASSWORD_RESET_SPEC: &str = r####"{
                         "path": {
                           "path": [
                             {
-                              "key": "user"
-                            },
-                            {
-                              "key": "status"
+                              "key": "user_status"
                             }
                           ],
                           "root": "context"
@@ -978,10 +785,7 @@ pub const PASSWORD_RESET_SPEC: &str = r####"{
                   "path": {
                     "path": [
                       {
-                        "key": "user"
-                      },
-                      {
-                        "key": "id"
+                        "key": "user_id"
                       }
                     ],
                     "root": "context"

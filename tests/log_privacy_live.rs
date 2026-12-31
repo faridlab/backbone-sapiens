@@ -115,6 +115,12 @@ async fn next_code(mails: &Mutex<Vec<String>>) -> Result<String, BoxError> {
                 .find(|word| word.len() == 6 && word.bytes().all(|b| b.is_ascii_digit()))
         });
         if let Some(code) = code {
+            // Many people read only the text part, so the code must be in it too.
+            let in_text = taken.iter().any(|mail| {
+                mail.split("Content-Type: ")
+                    .any(|part| part.starts_with("text/plain") && part.contains(code))
+            });
+            assert!(in_text, "the text part has no code: {taken:?}");
             return Ok(code.to_string());
         }
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
@@ -211,10 +217,6 @@ impl Walk {
 
     /// Password reset, with a refused code first.
     async fn reset_password(&mut self) -> TestResult {
-        // The forms count per address too, and this test sends more than a person would.
-        sqlx::query("DELETE FROM sapiens.auth_throttle_buckets")
-            .execute(&self.pool)
-            .await?;
         let body = json!({ "email": EMAIL });
         self.post("/forgot-password", body, StatusCode::OK).await?;
         let code = next_code(&self.mails).await?;

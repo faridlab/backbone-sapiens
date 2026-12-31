@@ -90,7 +90,15 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
   ],
   "context": [
     [
-      "user",
+      "user_email",
+      null
+    ],
+    [
+      "username",
+      null
+    ],
+    [
+      "deleted_at",
       null
     ],
     [
@@ -164,13 +172,58 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
         "next": "validate_request",
         "set": [
           [
-            "user",
+            "user_email",
             {
               "template": [
                 {
                   "expr": {
                     "path": {
-                      "path": [],
+                      "path": [
+                        {
+                          "key": "email"
+                        }
+                      ],
+                      "root": "result"
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          [
+            "username",
+            {
+              "template": [
+                {
+                  "expr": {
+                    "path": {
+                      "path": [
+                        {
+                          "key": "username"
+                        }
+                      ],
+                      "root": "result"
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          [
+            "deleted_at",
+            {
+              "template": [
+                {
+                  "expr": {
+                    "path": {
+                      "path": [
+                        {
+                          "key": "metadata"
+                        },
+                        {
+                          "key": "deleted_at"
+                        }
+                      ],
                       "root": "result"
                     }
                   }
@@ -215,7 +268,7 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
                     "path": {
                       "path": [
                         {
-                          "key": "user"
+                          "key": "user_email"
                         }
                       ],
                       "root": "context"
@@ -233,12 +286,6 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
                   "l": {
                     "path": {
                       "path": [
-                        {
-                          "key": "user"
-                        },
-                        {
-                          "key": "metadata"
-                        },
                         {
                           "key": "deleted_at"
                         }
@@ -437,16 +484,33 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
             "template": [
               {
                 "expr": {
-                  "path": {
-                    "path": [
+                  "call": {
+                    "args": [
                       {
-                        "key": "user"
+                        "path": {
+                          "path": [
+                            {
+                              "key": "user_email"
+                            }
+                          ],
+                          "root": "context"
+                        }
                       },
                       {
-                        "key": "email"
+                        "path": {
+                          "path": [
+                            {
+                              "key": "user"
+                            },
+                            {
+                              "key": "email"
+                            }
+                          ],
+                          "root": "context"
+                        }
                       }
                     ],
-                    "root": "context"
+                    "name": "coalesce"
                   }
                 }
               }
@@ -469,16 +533,33 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
                   "template": [
                     {
                       "expr": {
-                        "path": {
-                          "path": [
+                        "call": {
+                          "args": [
                             {
-                              "key": "user"
+                              "path": {
+                                "path": [
+                                  {
+                                    "key": "username"
+                                  }
+                                ],
+                                "root": "context"
+                              }
                             },
                             {
-                              "key": "username"
+                              "path": {
+                                "path": [
+                                  {
+                                    "key": "user"
+                                  },
+                                  {
+                                    "key": "username"
+                                  }
+                                ],
+                                "root": "context"
+                              }
                             }
                           ],
-                          "root": "context"
+                          "name": "coalesce"
                         }
                       }
                     }
@@ -571,25 +652,6 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
           "details",
           {
             "map": [
-              [
-                "reason",
-                {
-                  "template": [
-                    {
-                      "expr": {
-                        "path": {
-                          "path": [
-                            {
-                              "key": "reason"
-                            }
-                          ],
-                          "root": "context"
-                        }
-                      }
-                    }
-                  ]
-                }
-              ],
               [
                 "scheduled_for",
                 {
@@ -698,16 +760,33 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
             "template": [
               {
                 "expr": {
-                  "path": {
-                    "path": [
+                  "call": {
+                    "args": [
                       {
-                        "key": "user"
+                        "path": {
+                          "path": [
+                            {
+                              "key": "user_email"
+                            }
+                          ],
+                          "root": "context"
+                        }
                       },
                       {
-                        "key": "email"
+                        "path": {
+                          "path": [
+                            {
+                              "key": "user"
+                            },
+                            {
+                              "key": "email"
+                            }
+                          ],
+                          "root": "context"
+                        }
                       }
                     ],
-                    "root": "context"
+                    "name": "coalesce"
                   }
                 }
               }
@@ -730,16 +809,33 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
                   "template": [
                     {
                       "expr": {
-                        "path": {
-                          "path": [
+                        "call": {
+                          "args": [
                             {
-                              "key": "user"
+                              "path": {
+                                "path": [
+                                  {
+                                    "key": "username"
+                                  }
+                                ],
+                                "root": "context"
+                              }
                             },
                             {
-                              "key": "username"
+                              "path": {
+                                "path": [
+                                  {
+                                    "key": "user"
+                                  },
+                                  {
+                                    "key": "username"
+                                  }
+                                ],
+                                "root": "context"
+                              }
                             }
                           ],
-                          "root": "context"
+                          "name": "coalesce"
                         }
                       }
                     }
@@ -836,25 +932,6 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
           "details",
           {
             "map": [
-              [
-                "reason",
-                {
-                  "template": [
-                    {
-                      "expr": {
-                        "path": {
-                          "path": [
-                            {
-                              "key": "reason"
-                            }
-                          ],
-                          "root": "context"
-                        }
-                      }
-                    }
-                  ]
-                }
-              ],
               [
                 "requested_by",
                 {
@@ -978,16 +1055,33 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
             "template": [
               {
                 "expr": {
-                  "path": {
-                    "path": [
+                  "call": {
+                    "args": [
                       {
-                        "key": "user"
+                        "path": {
+                          "path": [
+                            {
+                              "key": "user_email"
+                            }
+                          ],
+                          "root": "context"
+                        }
                       },
                       {
-                        "key": "email"
+                        "path": {
+                          "path": [
+                            {
+                              "key": "user"
+                            },
+                            {
+                              "key": "email"
+                            }
+                          ],
+                          "root": "context"
+                        }
                       }
                     ],
-                    "root": "context"
+                    "name": "coalesce"
                   }
                 }
               }
@@ -1010,16 +1104,33 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
                   "template": [
                     {
                       "expr": {
-                        "path": {
-                          "path": [
+                        "call": {
+                          "args": [
                             {
-                              "key": "user"
+                              "path": {
+                                "path": [
+                                  {
+                                    "key": "username"
+                                  }
+                                ],
+                                "root": "context"
+                              }
                             },
                             {
-                              "key": "username"
+                              "path": {
+                                "path": [
+                                  {
+                                    "key": "user"
+                                  },
+                                  {
+                                    "key": "username"
+                                  }
+                                ],
+                                "root": "context"
+                              }
                             }
                           ],
-                          "root": "context"
+                          "name": "coalesce"
                         }
                       }
                     }
@@ -1527,25 +1638,6 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
           "details",
           {
             "map": [
-              [
-                "reason",
-                {
-                  "template": [
-                    {
-                      "expr": {
-                        "path": {
-                          "path": [
-                            {
-                              "key": "reason"
-                            }
-                          ],
-                          "root": "context"
-                        }
-                      }
-                    }
-                  ]
-                }
-              ],
               [
                 "requested_by",
                 {

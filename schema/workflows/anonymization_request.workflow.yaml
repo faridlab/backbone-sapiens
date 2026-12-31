@@ -249,9 +249,7 @@ steps:
         anonymization_id: "{{ anonymization_id }}"
         target_user_id: "{{ context.user_id }}"
         method: "{{ context.method }}"
-        original_email: "{{ context.original_email }}"
         records_affected: "{{ context.records_affected }}"
-        reason: "{{ context.reason }}"
 
     on_success:
       next: notify_complete

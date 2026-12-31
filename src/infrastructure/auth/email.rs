@@ -184,20 +184,29 @@ fn remove_style_tags(html: &str) -> String {
     result
 }
 
-/// Convert HTML entities to their text equivalents.
+/// Convert HTML entities to their text equivalents. `&amp;` goes last: what it uncovers is text.
 fn decode_html_entities(html: &str) -> String {
     html.replace("&nbsp;", " ")
-        .replace("&amp;", "&")
         .replace("&lt;", "<")
         .replace("&gt;", ">")
+        .replace("&amp;", "&")
 }
 
-/// Strip remaining HTML tags after structured replacements.
+/// Drop every tag and keep the text between them; the end of a paragraph or heading ends a line.
 fn strip_html_tags(html: &str) -> String {
-    html.split('<')
-        .map(|s| s.split('>').next().unwrap_or(s))
-        .collect::<Vec<&str>>()
-        .join("")
+    let mut text = String::with_capacity(html.len());
+    for (n, piece) in html.split('<').enumerate() {
+        // The first piece stands before any tag.
+        let (tag, after) = if n == 0 { ("", piece) } else { piece.split_once('>').unwrap_or((piece, "")) };
+        match tag.split([' ', '/']).next() {
+            Some("br") => text.push('\n'),
+            Some("hr") => text.push_str("\n---\n"),
+            _ if matches!(tag, "/p" | "/h1" | "/h2" | "/div") => text.push('\n'),
+            _ => {}
+        }
+        text.push_str(after);
+    }
+    text
 }
 
 /// Clean up whitespace: trim lines and remove empty lines.
@@ -212,37 +221,9 @@ fn cleanup_whitespace(text: &str) -> String {
 /// Simple HTML to text conversion for email plain text fallback.
 /// Handles common HTML tags for the simple email templates used in this service.
 fn html_to_text(html: &str) -> String {
-    let mut result = html.to_string();
-
-    // Remove style tags with content
-    result = remove_style_tags(&result);
-
-    // Replace common tags with text equivalents
-    result = result
-        .replace("<h2>", "")
-        .replace("</h2>", "\n\n")
-        .replace("<h1>", "")
-        .replace("</h1>", "\n\n")
-        .replace("<p>", "")
-        .replace("</p>", "\n\n")
-        .replace("<strong>", "")
-        .replace("</strong>", "")
-        .replace("<b>", "")
-        .replace("</b>", "")
-        .replace("<br>", "\n")
-        .replace("<br/>", "\n")
-        .replace("<br />", "\n")
-        .replace("<hr>", "\n---\n")
-        .replace("<hr/>", "\n---\n");
-
-    // Decode HTML entities
-    result = decode_html_entities(&result);
-
-    // Strip any remaining HTML tags
-    result = strip_html_tags(&result);
-
-    // Clean up whitespace
-    cleanup_whitespace(&result)
+    let text = strip_html_tags(&remove_style_tags(html));
+    // Decoded after the tags are gone, so that a decoded `<` is never read as one.
+    cleanup_whitespace(&decode_html_entities(&text))
 }
 
 #[cfg(test)]

@@ -891,25 +891,6 @@ pub const IMPERSONATION_REQUEST_SPEC: &str = r####"{
                     }
                   ]
                 }
-              ],
-              [
-                "reason",
-                {
-                  "template": [
-                    {
-                      "expr": {
-                        "path": {
-                          "path": [
-                            {
-                              "key": "reason"
-                            }
-                          ],
-                          "root": "context"
-                        }
-                      }
-                    }
-                  ]
-                }
               ]
             ]
           }

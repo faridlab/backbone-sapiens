@@ -1214,25 +1214,6 @@ pub const USER_ANONYMIZATION_REQUEST_SPEC: &str = r####"{
                 }
               ],
               [
-                "original_email",
-                {
-                  "template": [
-                    {
-                      "expr": {
-                        "path": {
-                          "path": [
-                            {
-                              "key": "original_email"
-                            }
-                          ],
-                          "root": "context"
-                        }
-                      }
-                    }
-                  ]
-                }
-              ],
-              [
                 "records_affected",
                 {
                   "template": [
@@ -1242,25 +1223,6 @@ pub const USER_ANONYMIZATION_REQUEST_SPEC: &str = r####"{
                           "path": [
                             {
                               "key": "records_affected"
-                            }
-                          ],
-                          "root": "context"
-                        }
-                      }
-                    }
-                  ]
-                }
-              ],
-              [
-                "reason",
-                {
-                  "template": [
-                    {
-                      "expr": {
-                        "path": {
-                          "path": [
-                            {
-                              "key": "reason"
                             }
                           ],
                           "root": "context"

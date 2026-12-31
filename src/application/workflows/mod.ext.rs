@@ -102,7 +102,7 @@ pub fn build_background_tasks_with_runtime(
             services.clone(),
             Arc::new(ImpersonationRequestActionsImpl::new(runtime.clone())),
         )),
-        Arc::new(PasswordResetWorkflow::new(services.clone(), Arc::new(PasswordResetActionsImpl))),
+        Arc::new(PasswordResetWorkflow::new(services.clone(), Arc::new(PasswordResetActionsImpl::default()))),
         Arc::new(SecurityEventResponseWorkflow::new(
             services.clone(),
             Arc::new(SecurityEventResponseActionsImpl::new(runtime.clone())),

@@ -43,7 +43,6 @@ functions:
   # Who resolved an event, from the event's own row.
   - get_event_resolved_by
   # The resolution notes of an event, from its own row.
-  - get_event_resolution_notes
 
 context:
   event_id: null
@@ -114,7 +113,6 @@ steps:
         event_id: "{{ context.event_id }}"
         event_type: "{{ context.event_type }}"
         actions_executed: "{{ context.actions_executed }}"
-        blocked_ip: "{{ context.blocked_ip }}"
         account_locked: "{{ context.account_locked }}"
 
     on_success:
@@ -331,7 +329,6 @@ steps:
         event_id: "{{ context.event_id }}"
         event_type: "{{ context.event_type }}"
         resolved_by: "{{ get_event_resolved_by(event_id) }}"
-        resolution_notes: "{{ get_event_resolution_notes(event_id) }}"
 
     on_success:
       next: complete

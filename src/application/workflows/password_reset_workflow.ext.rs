@@ -11,11 +11,20 @@ use backbone_core::write_hooks::WriteCtx;
 use serde_json::{json, Value};
 
 use super::*;
+use crate::infrastructure::auth::email::AuthEmailService;
 
 /// The hand half of the workflow. Its three verbs act on the step's own write
 /// transaction, so they need no services: the engine's database is the step's.
-#[derive(Default)]
-pub struct PasswordResetActionsImpl;
+pub struct PasswordResetActionsImpl {
+    email: Arc<AuthEmailService>,
+}
+
+/// With the mail settings of the environment, as the module builds its own mail adapter.
+impl Default for PasswordResetActionsImpl {
+    fn default() -> Self {
+        Self { email: Arc::new(AuthEmailService::from_env()) }
+    }
+}
 
 #[async_trait]
 impl PasswordResetActions for PasswordResetActionsImpl {
@@ -38,10 +47,19 @@ impl PasswordResetActions for PasswordResetActionsImpl {
     }
 
     /// Mint a reset token: a fresh OTP, its hash stored exactly as
-    /// `create_reset_token` stores it, answered with the token and a URL the
-    /// caller can build on.
+    /// `create_reset_token` stores it, and mail it as `forgot_password` does.
+    ///
+    /// The answer has neither the code nor a link: the engine stores what a step
+    /// answers and what a `send_email` step is given. The mail goes out beside the
+    /// step, so its transaction does not wait for the mail server; should that
+    /// transaction roll back, the mailed code is refused and the retry mails another.
     async fn generate_token(&self, _ctx: &WriteCtx, params: &Value, _wf: &Value) -> ServiceResult<Value> {
         let user = super::super::user_of(params, "user_id")?;
+        let to = params
+            .get("to")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| ServiceError::Validation("the step names no address to mail the code to".into()))?
+            .to_string();
         let expires_in_minutes = params.get("expires_in").and_then(|v| v.as_str()).unwrap_or("60m");
         let minutes: i64 = expires_in_minutes
             .trim_end_matches(['m', 'h', 'd'])
@@ -67,7 +85,9 @@ impl PasswordResetActions for PasswordResetActionsImpl {
         } else {
             return Err(ServiceError::Internal("no write transaction is active for the step".into()));
         }
-        Ok(json!({ "token": otp, "url": format!("/reset-password?token={otp}"), "expires_at": expires.to_rfc3339() }))
+        let email = self.email.clone();
+        tokio::spawn(async move { email.send_password_reset_email(&to, &otp).await });
+        Ok(json!({ "expires_at": expires.to_rfc3339() }))
     }
 
     /// Revoke every session of the user on the step's transaction — the
