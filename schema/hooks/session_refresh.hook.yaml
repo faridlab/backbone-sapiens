@@ -87,6 +87,13 @@ rules:
     message: "cannot be changed by a generic write"
     error_code: field_not_writable
 
+  - id: SESSION-9
+    name: a_replaced_cookie_ends_its_sign_in
+    entity: Session
+    when: update
+    enforced_by: "src/presentation/http/public_auth_routes.rs::token_response, src/application/service/auth_service.rs::end_replaced_sign_in, src/infrastructure/persistence/session_repository.ext.rs::end_sign_in_of_live_token"
+    assert: "a sign-in that sets the refresh cookie ends the sign-in of the live token the same app's cookie held, of whichever account, in a transaction of its own after the new one committed, so two account locks are never held together; a refused or held sign-in, a request from an origin that gets no cookie, and a spent, run-out or unknown token end nothing, and the answer never tells"
+
   - id: SESSION-10
     name: an_app_has_its_own_cookie
     entity: Session

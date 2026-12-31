@@ -1371,6 +1371,23 @@ impl AuthService {
         }
     }
 
+    /// End the sign-in whose refresh token a browser just gave up for a new
+    /// sign-in, of whichever account it was. Call it after the new sign-in
+    /// committed: the two accounts' locks are then never held together.
+    ///
+    /// A token that is spent, has run out or is unknown ends nothing and is not
+    /// an error: a spent one may be anybody's.
+    ///
+    /// # Errors
+    ///
+    /// [`AuthError::Internal`] when the session cannot be read or ended.
+    pub async fn end_replaced_sign_in(&self, token: &str) -> Result<u64, AuthError> {
+        self.session_repo
+            .end_sign_in_of_live_token(&crypto::hash_token(token), SessionEndReason::SignedOut)
+            .await
+            .map_err(AuthError::Internal)
+    }
+
     /// Resolve the active session a refresh token belongs to, for callers that
     /// keep exactly one session alive across a password change.
     ///

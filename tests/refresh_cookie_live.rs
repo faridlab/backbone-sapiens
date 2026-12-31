@@ -1,14 +1,19 @@
 //! The refresh cookie of a browser, on a real Postgres (`DATABASE_URL` names the
-//! server): one cookie per app.
+//! server): which older sign-in a new one ends, and one cookie per app.
 
 use std::sync::{Arc, Once};
+use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::{header, HeaderValue, Request, StatusCode};
 use axum::Router;
-use backbone_sapiens::application::service::ClientInfo;
+use backbone_sapiens::application::service::{
+    ClientInfo, MfaPolicy, MfaPolicyError, MfaRequirement, MfaSubject, OptionalMfa,
+};
+use backbone_sapiens::domain::mfa::totp::{step_at, TotpSeed};
 use backbone_sapiens::infrastructure::auth::crypto;
 use backbone_sapiens::infrastructure::auth::refresh_cookie::RefreshCookies;
+use backbone_sapiens::infrastructure::persistence::SessionRepository;
 use backbone_sapiens::presentation::http::{create_public_auth_routes, PublicAuthState};
 use backbone_sapiens::SapiensModule;
 use backbone_testing::{TestDatabase, TestDb};
@@ -58,6 +63,11 @@ impl Answer {
             .map(|(name, _, _)| name.as_str())
             .collect()
     }
+}
+
+/// One cookie shared by both origins, as a host without named apps has it.
+fn shared() -> RefreshCookies {
+    RefreshCookies::new("/auth".into(), vec![CONSOLE.into(), SELLER.into()])
 }
 
 /// The console keeps the default name; the seller app has its own.
@@ -122,7 +132,20 @@ impl Fixture {
     }
 }
 
+struct EnrolmentRequired;
+
+#[async_trait::async_trait]
+impl MfaPolicy for EnrolmentRequired {
+    async fn requirement(&self, _: &MfaSubject<'_>) -> Result<MfaRequirement, MfaPolicyError> {
+        Ok(MfaRequirement::Required { grace_until: None })
+    }
+}
+
 async fn fixture() -> Result<Fixture, BoxError> {
+    fixture_with(Arc::new(OptionalMfa)).await
+}
+
+async fn fixture_with(policy: Arc<dyn MfaPolicy>) -> Result<Fixture, BoxError> {
     static KEY: Once = Once::new();
     KEY.call_once(|| {
         std::env::set_var("CREDENTIAL_MASTER_KEY", "0123456789abcdef0123456789abcdef");
@@ -132,6 +155,7 @@ async fn fixture() -> Result<Fixture, BoxError> {
     let module = Arc::new(
         SapiensModule::builder()
             .with_database(db.pool().clone())
+            .with_mfa_policy(policy)
             .build()?,
     );
     let hash = crypto::hash_password(PASSWORD)?;
@@ -201,6 +225,256 @@ async fn post(
 
 fn credentials(email: &str) -> Value {
     json!({ "email": email, "password": PASSWORD })
+}
+
+// ── SESSION-9: a new sign-in ends the one whose cookie it replaces ──────────
+
+#[tokio::test]
+async fn session_9_a_sign_in_ends_the_one_whose_cookie_it_replaces() -> TestResult {
+    let f = fixture().await?;
+    let app = f.app(shared());
+    for email in [&f.ada, &f.budi] {
+        let replaced = f.sign_in(&f.ada).await?;
+        let elsewhere = f.sign_in(&f.ada).await?;
+
+        let answer = post(
+            &app,
+            "/login",
+            Some(CONSOLE),
+            &[(PLAIN, &replaced)],
+            credentials(email),
+        )
+        .await?;
+
+        assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
+        assert_eq!(
+            f.state(&replaced).await?,
+            (false, Some("signed_out".into())),
+            "{email}"
+        );
+        assert!(
+            f.live(&elsewhere).await?,
+            "{email}: another sign-in of the person ended"
+        );
+        assert!(
+            f.live(&answer.armed(PLAIN)?).await?,
+            "{email}: the new sign-in ended"
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn session_9_a_request_that_replaces_no_cookie_ends_nothing() -> TestResult {
+    let f = fixture().await?;
+    let app = f.app(shared());
+    let held = f.sign_in(&f.ada).await?;
+    let wrong = json!({ "email": f.ada, "password": "Wrong-passw0rd" });
+
+    for (origin, body, expected) in [
+        (Some(CONSOLE), wrong, StatusCode::UNAUTHORIZED),
+        // The answer to these carries the token in its body, so the cookie stays.
+        (None, credentials(&f.budi), StatusCode::OK),
+        (Some(FOREIGN), credentials(&f.budi), StatusCode::OK),
+    ] {
+        let answer = post(&app, "/login", origin, &[(PLAIN, &held)], body).await?;
+        assert_eq!(answer.status, expected, "{origin:?}: {}", answer.body);
+        assert!(answer.cookies.is_empty(), "{origin:?}");
+        assert!(
+            f.live(&held).await?,
+            "{origin:?} ended the sign-in of the cookie"
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn session_9_a_spent_run_out_or_unknown_cookie_ends_nothing_and_gives_no_hint() -> TestResult
+{
+    let f = fixture().await?;
+    let app = f.app(shared());
+    let spent = f.sign_in(&f.ada).await?;
+    let successor = f
+        .module
+        .auth_service
+        .refresh_token(&spent)
+        .await?
+        .refresh_token;
+    let ran_out = f.sign_in(&f.ada).await?;
+    sqlx::query(
+        "UPDATE sapiens.sessions SET expires_at = NOW() - INTERVAL '1 day' WHERE token_hash = $1",
+    )
+    .bind(crypto::hash_token(&ran_out))
+    .execute(f.pool())
+    .await?;
+
+    for old in [spent.as_str(), ran_out.as_str(), "no-such-token", ""] {
+        let answer = post(
+            &app,
+            "/login",
+            Some(CONSOLE),
+            &[(PLAIN, old)],
+            credentials(&f.budi),
+        )
+        .await?;
+        assert_eq!(answer.status, StatusCode::OK, "{old}: {}", answer.body);
+        let fields: Vec<_> = answer.body.as_object().ok_or("an object")?.keys().collect();
+        assert_eq!(fields, ["access_token", "expires_in"], "{old}");
+        assert_eq!(answer.cookies.len(), 1, "{old}");
+    }
+    assert!(
+        f.live(&successor).await?,
+        "a spent cookie ended its sign-in"
+    );
+    assert_eq!(
+        f.state(&ran_out).await?,
+        (true, None),
+        "a run-out sign-in was recorded as signed out"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn session_9_a_held_sign_in_replaces_the_cookie_at_its_second_step() -> TestResult {
+    let f = fixture().await?;
+    let app = f.app(shared());
+    let held = f.sign_in(&f.ada).await?;
+    let budi: Uuid = sqlx::query_scalar("SELECT id FROM users WHERE email = $1")
+        .bind(&f.budi)
+        .fetch_one(f.pool())
+        .await?;
+    let (mfa, client) = (&f.module.mfa_service, ClientInfo::unknown());
+    let secret = mfa.start_enrolment(budi, None, &client).await?.secret;
+    let codes = mfa
+        .confirm_enrolment(budi, &current_code(&secret)?, &client)
+        .await?;
+    let backup = codes.first().ok_or("backup codes")?.as_str().to_string();
+    let cookie = [(PLAIN, held.as_str())];
+
+    let first = post(&app, "/login", Some(CONSOLE), &cookie, credentials(&f.budi)).await?;
+    let mfa_token = first.body.get("mfa_token").ok_or("a challenge")?;
+    let refused = json!({ "mfa_token": mfa_token, "backup_code": "AAAAA-AAAAA" });
+    let refused = post(&app, "/login/mfa", Some(CONSOLE), &cookie, refused).await?;
+    assert_ne!(refused.status, StatusCode::OK);
+    assert!(
+        f.live(&held).await?,
+        "a sign-in that is not complete ended the older one"
+    );
+
+    let proof = json!({ "mfa_token": mfa_token, "backup_code": backup });
+    let second = post(&app, "/login/mfa", Some(CONSOLE), &cookie, proof).await?;
+
+    assert_eq!(second.status, StatusCode::OK, "{}", second.body);
+    assert!(
+        !f.live(&held).await?,
+        "the older sign-in outlived its cookie"
+    );
+    assert!(f.live(&second.armed(PLAIN)?).await?);
+    Ok(())
+}
+
+#[tokio::test]
+async fn session_9_a_sign_in_completed_by_enrolment_replaces_the_cookie_too() -> TestResult {
+    let f = fixture_with(Arc::new(EnrolmentRequired)).await?;
+    let app = f.app(shared());
+    // Opened as if before the policy: nobody signs in without a second step now.
+    let held = "an-older-refresh-token";
+    SessionRepository::new(f.pool().clone())
+        .create_auth_session(
+            sqlx::query_scalar("SELECT id FROM users WHERE email = $1")
+                .bind(&f.ada)
+                .fetch_one(f.pool())
+                .await?,
+            &crypto::hash_token(held),
+            chrono::Utc::now() + chrono::Duration::days(1),
+            false,
+            &json!({}),
+        )
+        .await?;
+    let cookie = [(PLAIN, held)];
+    let first = post(&app, "/login", Some(CONSOLE), &cookie, credentials(&f.budi)).await?;
+    let mfa_token = first.body.get("mfa_token").ok_or("a challenge")?;
+    let start = json!({ "mfa_token": mfa_token });
+    let start = post(&app, "/login/mfa/enrolment", Some(CONSOLE), &cookie, start).await?;
+    assert!(
+        f.live(held).await?,
+        "a sign-in that is not complete ended the older one"
+    );
+    let secret = start
+        .body
+        .get("secret")
+        .and_then(Value::as_str)
+        .ok_or("a secret")?;
+
+    let proof = json!({ "mfa_token": mfa_token, "code": current_code(secret)? });
+    let done = post(
+        &app,
+        "/login/mfa/enrolment/confirm",
+        Some(CONSOLE),
+        &cookie,
+        proof,
+    )
+    .await?;
+
+    assert_eq!(done.status, StatusCode::OK, "{}", done.body);
+    assert!(
+        !f.live(held).await?,
+        "the older sign-in outlived its cookie"
+    );
+    Ok(())
+}
+
+fn current_code(secret: &str) -> Result<String, BoxError> {
+    let now = u64::try_from(chrono::Utc::now().timestamp())?;
+    let seed = TotpSeed::from_base32(secret).map_err(|_| "the secret is base32")?;
+    Ok(seed.code_at_step(step_at(now)).as_digits())
+}
+
+/// Each browser holds the other person's sign-in, so each new sign-in locks one
+/// account to open and the other to end.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn session_9_two_people_swapping_browsers_do_not_block_each_other() -> TestResult {
+    let f = fixture().await?;
+    let app = f.app(shared());
+    for round in 0..15 {
+        let (of_ada, of_budi) = (f.sign_in(&f.ada).await?, f.sign_in(&f.budi).await?);
+        // The address has its own limit; the test is not about it.
+        sqlx::query("DELETE FROM sapiens.auth_throttle_buckets")
+            .execute(f.pool())
+            .await?;
+        let (ada_cookie, budi_cookie) = ([(PLAIN, of_ada.as_str())], [(PLAIN, of_budi.as_str())]);
+        let both = async {
+            tokio::join!(
+                post(
+                    &app,
+                    "/login",
+                    Some(CONSOLE),
+                    &ada_cookie,
+                    credentials(&f.budi)
+                ),
+                post(
+                    &app,
+                    "/login",
+                    Some(CONSOLE),
+                    &budi_cookie,
+                    credentials(&f.ada)
+                ),
+            )
+        };
+        let (one, two) = tokio::time::timeout(Duration::from_secs(8), both).await?;
+
+        assert_eq!(
+            (one?.status, two?.status),
+            (StatusCode::OK, StatusCode::OK),
+            "round {round}"
+        );
+        assert!(
+            !f.live(&of_ada).await? && !f.live(&of_budi).await?,
+            "round {round}"
+        );
+        assert_eq!(f.live_rows().await?, 2 * (round + 1), "round {round}");
+    }
+    Ok(())
 }
 
 // ── SESSION-10: every app has its own cookie ────────────────────────────────

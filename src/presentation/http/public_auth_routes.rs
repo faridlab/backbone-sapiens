@@ -496,7 +496,7 @@ async fn login(
         Ok(LoginOutcome::Tokens { tokens, mfa_enrolment_due }) => {
             let extra = mfa_enrolment_due
                 .map(|due| serde_json::json!({ "mfa_enrolment_due_at": due.to_rfc3339() }));
-            token_response(&state, &headers, &tokens, req.remember_me, extra)
+            token_response(&state, &headers, &tokens, req.remember_me, extra).await
         }
         // The password is right and a second step is needed: the body carries
         // the challenge and no token. 200, since the first step succeeded.
@@ -542,7 +542,11 @@ async fn login(
 /// refresh token in the body (mobile, CLI) or, for a browser of an armed
 /// cookie mode, in an httpOnly cookie that persists only when remembered.
 /// `extra` fields are merged into the body.
-fn token_response(
+///
+/// The new cookie takes the place of the one the browser sent, so the sign-in
+/// that one belonged to ends: nobody holds its refresh token any more. Only here,
+/// where the sign-in has succeeded and the origin is allowed.
+async fn token_response(
     state: &PublicAuthState,
     headers: &HeaderMap,
     tokens: &LoginResult,
@@ -557,7 +561,14 @@ fn token_response(
         target.extend(fields);
     }
     if let Some(cookies) = state.browser_cookies(headers) {
-        return with_refresh_cookie(cookies, headers, tokens, remember_me, &[], body);
+        let response = with_refresh_cookie(cookies, headers, tokens, remember_me, &[], body);
+        if let (StatusCode::OK, Some(replaced)) = (response.status(), cookies.own(headers)) {
+            // failure-ignored: the person is signed in; the older sign-in then ends by its idle limit.
+            if let Err(err) = state.auth.end_replaced_sign_in(&replaced.token).await {
+                tracing::error!(error = %err, "a new sign-in could not end the one it replaced");
+            }
+        }
+        return response;
     }
     body["refresh_token"] = serde_json::json!(tokens.refresh_token);
     (StatusCode::OK, Json(body)).into_response()
@@ -640,7 +651,7 @@ async fn login_mfa(
     match state.auth.complete_mfa_login(&req.mfa_token, &proof, &client).await {
         Ok(tokens) => {
             let remembered = state.auth.is_remembered(&tokens.refresh_token).await;
-            token_response(&state, &headers, &tokens, remembered, None)
+            token_response(&state, &headers, &tokens, remembered, None).await
         }
         Err(e) => held_sign_in_refusal(&e),
     }
@@ -683,7 +694,7 @@ async fn login_mfa_enrolment_confirm(
         Ok(done) => {
             let remembered = state.auth.is_remembered(&done.tokens.refresh_token).await;
             let extra = serde_json::json!({ "backup_codes": done.backup_codes });
-            token_response(&state, &headers, &done.tokens, remembered, Some(extra))
+            token_response(&state, &headers, &done.tokens, remembered, Some(extra)).await
         }
         Err(e) => held_sign_in_refusal(&e),
     }
