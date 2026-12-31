@@ -44,10 +44,11 @@ use serde::Deserialize;
 use crate::application::service::auth_throttle::{ThrottleDecision, ThrottleLimit};
 use crate::application::service::signup_policy::{InvitationVerifier, SignupMode};
 use crate::application::service::{
-    AuthService, AuthError, AuthThrottleService, ClientInfo, DeviceTrustKeyService, LoginOutcome,
-    LoginResult, RegisterInput, SignupPolicyService,
+    AccessTokenLogout, AuthService, AuthError, AuthThrottleService, ClientInfo, DeviceTrustKeyService,
+    LoginOutcome, LoginResult, RegisterInput, SignupPolicyService,
 };
-use crate::infrastructure::auth::{crypto, refresh_cookie};
+use crate::infrastructure::auth::crypto;
+use crate::infrastructure::auth::refresh_cookie::{PresentedCookie, RefreshCookies};
 use crate::presentation::http::mfa_routes::{mfa_error_response, ProofRequest};
 
 // ── Declared throttle postures (Tier B) ─────────────────────────────────────
@@ -95,6 +96,38 @@ const MFA_CHALLENGE_IDENTITY_LIMIT: ThrottleLimit =
     ThrottleLimit::identity_const(10, TimeDelta::minutes(15));
 const MFA_CHALLENGE_IP_LIMIT: ThrottleLimit = ThrottleLimit::ip_const(30, TimeDelta::minutes(15));
 
+/// A refresh the host may still refuse.
+#[non_exhaustive]
+pub struct RefreshAttempt<'a> {
+    /// The very token the refresh is about to spend, from the body or whichever
+    /// cookie it was read from.
+    pub token: &'a str,
+    /// The request's headers.
+    pub headers: &'a HeaderMap,
+}
+
+/// Why a host refuses a refresh, with the answer the client gets.
+pub enum RefreshRefusal {
+    /// The sign-in is over for this client: the cookie the token came from is
+    /// cleared.
+    SignedOut(axum::response::Response),
+    /// Not now, for example because the host could not tell: the cookie stays,
+    /// so that the client can try again.
+    TryAgain(axum::response::Response),
+}
+
+/// A host's own limits on a session, asked before every refresh spends its
+/// token. A host that puts a layer in front of the router instead has to find
+/// the token itself, and misses it when a cookie is named differently.
+///
+/// The check does not end the refused sign-in; a host that wants it ended does
+/// that itself.
+#[async_trait::async_trait]
+pub trait RefreshCheck: Send + Sync {
+    /// Let the refresh go on, or refuse it.
+    async fn check(&self, attempt: RefreshAttempt<'_>) -> Result<(), RefreshRefusal>;
+}
+
 /// Everything the gated handlers need, wired from the module build. The
 /// invitation verifier is optional: with none wired, `InvitationOnly` mode
 /// refuses every registration (fail-closed by construction) — the portal
@@ -107,11 +140,11 @@ pub struct PublicAuthState {
     #[allow(dead_code)] // reserved for the step-up flow the host mounts later
     device_trust_keys: Arc<DeviceTrustKeyService>,
     invitation_verifier: Option<Arc<dyn InvitationVerifier>>,
-    /// The httpOnly refresh-cookie mode: origins allowed to hold the cookie,
-    /// plus the Path the cookie is scoped to (the host's mount base for
-    /// this router). None (the default) keeps the body-token contract
-    /// exactly as before — cookie mode is opt-in per host.
-    cookie_mode: Option<(Vec<String>, String)>,
+    /// The httpOnly refresh-cookie mode: the origins allowed to hold a cookie,
+    /// its name for each, and its Path. None (the default) keeps the body-token
+    /// contract exactly as before — cookie mode is opt-in per host.
+    cookie_mode: Option<RefreshCookies>,
+    refresh_check: Option<Arc<dyn RefreshCheck>>,
 }
 
 impl PublicAuthState {
@@ -128,6 +161,7 @@ impl PublicAuthState {
             device_trust_keys,
             invitation_verifier: None,
             cookie_mode: None,
+            refresh_check: None,
         }
     }
 
@@ -146,28 +180,40 @@ impl PublicAuthState {
     /// cookie scoped to `path` — the mount base this router answers under —
     /// and never in a response body. The origins list must be exactly the
     /// browser origins the deployment serves; `*` is not an origin.
-    pub fn with_cookie_mode(mut self, origins: Vec<String>, path: String) -> Self {
-        self.cookie_mode = Some((origins, path));
+    pub fn with_cookie_mode(self, origins: Vec<String>, path: String) -> Self {
+        self.with_refresh_cookies(RefreshCookies::unchecked(path, origins))
+    }
+
+    /// Ask `check` before every refresh ([`RefreshCheck`]).
+    #[must_use]
+    pub fn with_refresh_check(mut self, check: Arc<dyn RefreshCheck>) -> Self {
+        self.refresh_check = Some(check);
         self
     }
 
-    /// The cookie Path when cookie mode is armed (Set-Cookie construction
-    /// needs it even on refusals, to clear what may be present).
-    fn cookie_path(&self) -> Option<&str> {
-        self.cookie_mode.as_ref().map(|(_, path)| path.as_str())
+    /// Cookie mode for a host with several browser apps, each with a refresh
+    /// cookie of its own ([`RefreshCookies::with_app`]): signing in to one then
+    /// leaves the others signed in.
+    #[must_use]
+    pub fn with_refresh_cookies(mut self, cookies: RefreshCookies) -> Self {
+        self.cookie_mode = Some(cookies);
+        self
     }
 
-    /// Is this request a browser one this mount trusts with a cookie? The
-    /// `Origin` header is browser-mandatory on cross-origin POSTs and
-    /// absent from mobile/CLI clients, and it must name a configured
+    /// The cookies to answer this request with: `Some` for a browser this mount
+    /// trusts with one. The `Origin` header is browser-mandatory on cross-origin
+    /// POSTs and absent from mobile/CLI clients, and it must name a configured
     /// origin.
-    fn browser_origin(&self, headers: &HeaderMap) -> Option<String> {
-        let (origins, _) = self.cookie_mode.as_ref()?;
-        let origin = headers.get(axum::http::header::ORIGIN)?.to_str().ok()?;
-        origins
-            .iter()
-            .any(|allowed| allowed == origin)
-            .then(|| origin.to_string())
+    fn browser_cookies(&self, headers: &HeaderMap) -> Option<&RefreshCookies> {
+        self.cookie_mode.as_ref().filter(|cookies| cookies.allows(headers))
+    }
+
+    /// The refresh cookies of the app the request comes from.
+    fn presented_cookies(&self, headers: &HeaderMap) -> Vec<PresentedCookie> {
+        match &self.cookie_mode {
+            Some(cookies) => cookies.presented(headers),
+            None => RefreshCookies::unchecked(String::new(), Vec::new()).presented(headers),
+        }
     }
 }
 
@@ -491,7 +537,7 @@ async fn login(
         Ok(LoginOutcome::Tokens { tokens, mfa_enrolment_due }) => {
             let extra = mfa_enrolment_due
                 .map(|due| serde_json::json!({ "mfa_enrolment_due_at": due.to_rfc3339() }));
-            token_response(&state, &headers, &tokens, req.remember_me, extra)
+            token_response(&state, &headers, &tokens, req.remember_me, extra).await
         }
         // The password is right and a second step is needed: the body carries
         // the challenge and no token. 200, since the first step succeeded.
@@ -537,7 +583,13 @@ async fn login(
 /// refresh token in the body (mobile, CLI) or, for a browser of an armed
 /// cookie mode, in an httpOnly cookie that persists only when remembered.
 /// `extra` fields are merged into the body.
-fn token_response(
+///
+/// The new cookie takes the place of the one the browser sent, so the sign-in
+/// that one belonged to ends, also when its token was spent: whoever refreshed
+/// it, this browser has let go of it. Only here, where the sign-in has succeeded
+/// and the origin is allowed. The new sign-in has committed, so the locks of two
+/// accounts are never held together.
+async fn token_response(
     state: &PublicAuthState,
     headers: &HeaderMap,
     tokens: &LoginResult,
@@ -551,27 +603,45 @@ fn token_response(
     if let (Some(serde_json::Value::Object(fields)), Some(target)) = (extra, body.as_object_mut()) {
         target.extend(fields);
     }
-    if state.browser_origin(headers).is_some() {
-        if let Some(path) = state.cookie_path() {
-            let cookie = match refresh_cookie::try_refresh_cookie_header(
-                &tokens.refresh_token,
-                path,
-                // 30 days: the session row's own refresh lifetime.
-                remember_me.then_some(2_592_000_i64),
-            ) {
-                Ok(cookie) => cookie,
-                Err(err) => {
-                    tracing::error!(error = %err, "refresh cookie path cannot be carried in a header; check the auth mount's cookie path");
-                    return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-                }
-            };
-            let mut response = (StatusCode::OK, Json(body)).into_response();
-            response.headers_mut().insert(axum::http::header::SET_COOKIE, cookie);
-            return response;
+    if let Some(cookies) = state.browser_cookies(headers) {
+        let response = with_refresh_cookie(cookies, headers, tokens, remember_me, &[], body);
+        if let (StatusCode::OK, Some(replaced)) = (response.status(), cookies.own(headers)) {
+            // failure-ignored: the person is signed in; the older sign-in then ends by its idle limit.
+            if let Err(err) = state.auth.logout_session(&replaced.token).await {
+                tracing::error!(error = %err, "a new sign-in could not end the one it replaced");
+            }
         }
+        return response;
     }
     body["refresh_token"] = serde_json::json!(tokens.refresh_token);
     (StatusCode::OK, Json(body)).into_response()
+}
+
+/// `body` with the refresh token of `tokens` in the app's cookie, which clears
+/// those of `used` that have another name.
+fn with_refresh_cookie(
+    cookies: &RefreshCookies,
+    headers: &HeaderMap,
+    tokens: &LoginResult,
+    remember_me: bool,
+    used: &[PresentedCookie],
+    body: serde_json::Value,
+) -> axum::response::Response {
+    // 30 days: the session row's own refresh lifetime.
+    let max_age = remember_me.then_some(2_592_000_i64);
+    match cookies.arm(headers, &tokens.refresh_token, max_age, used) {
+        Ok(set) => {
+            let mut response = (StatusCode::OK, Json(body)).into_response();
+            for cookie in set {
+                response.headers_mut().append(axum::http::header::SET_COOKIE, cookie);
+            }
+            response
+        }
+        Err(err) => {
+            tracing::error!(error = %err, "refresh cookie path cannot be carried in a header; check the auth mount's cookie path");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
 }
 
 /// The answer to a refused held sign-in: a dead challenge, a refused code, or
@@ -624,7 +694,7 @@ async fn login_mfa(
     match state.auth.complete_mfa_login(&req.mfa_token, &proof, &client).await {
         Ok(tokens) => {
             let remembered = state.auth.is_remembered(&tokens.refresh_token).await;
-            token_response(&state, &headers, &tokens, remembered, None)
+            token_response(&state, &headers, &tokens, remembered, None).await
         }
         Err(e) => held_sign_in_refusal(&e),
     }
@@ -667,7 +737,7 @@ async fn login_mfa_enrolment_confirm(
         Ok(done) => {
             let remembered = state.auth.is_remembered(&done.tokens.refresh_token).await;
             let extra = serde_json::json!({ "backup_codes": done.backup_codes });
-            token_response(&state, &headers, &done.tokens, remembered, Some(extra))
+            token_response(&state, &headers, &done.tokens, remembered, Some(extra)).await
         }
         Err(e) => held_sign_in_refusal(&e),
     }
@@ -701,59 +771,47 @@ async fn refresh(
         Ok(token) => token,
         Err(response) => return response,
     };
-    let (token, from_cookie) = match body_token {
-        Some(token) => (token, false),
-        None => match refresh_cookie::cookie_value(&headers, refresh_cookie::REFRESH_COOKIE_NAME)
-        {
-            Some(token) => (token, true),
+    let (token, used) = match body_token {
+        Some(token) => (token, None),
+        None => match state.presented_cookies(&headers).into_iter().next() {
+            Some(cookie) => (cookie.token.clone(), Some(cookie)),
             None => return unauthorized("Invalid or expired refresh token"),
         },
     };
-    if from_cookie && state.browser_origin(&headers).is_none() {
+    let browser = state.browser_cookies(&headers);
+    if used.is_some() && browser.is_none() {
         return json_body(StatusCode::FORBIDDEN, "error", "Origin not allowed");
+    }
+    if let Some(check) = &state.refresh_check {
+        let attempt = RefreshAttempt { token: &token, headers: &headers };
+        match check.check(attempt).await {
+            Ok(()) => {}
+            Err(RefreshRefusal::TryAgain(answer)) => return answer,
+            Err(RefreshRefusal::SignedOut(answer)) => {
+                return match browser {
+                    Some(cookies) if used.is_some() => {
+                        clear_cookies(answer, cookies, &headers, used.as_slice())
+                    }
+                    _ => answer,
+                };
+            }
+        }
     }
 
     match state.auth.refresh_token(&token).await {
         Ok(result) => {
-            if state.browser_origin(&headers).is_some() {
-                let Some(path) = state.cookie_path() else {
-                    unreachable!("browser_origin is Some only when cookie mode is armed")
-                };
+            let mut body = serde_json::json!({
+                "access_token": result.access_token,
+                "expires_in": result.expires_in,
+            });
+            if let Some(cookies) = browser {
                 // The family's persistence choice rides the rotation: a
                 // remembered session's cookie keeps its Max-Age here too.
                 let remembered = state.auth.is_remembered(&token).await;
-                let mut response = (
-                    StatusCode::OK,
-                    Json(serde_json::json!({
-                        "access_token": result.access_token,
-                        "expires_in": result.expires_in,
-                    })),
-                )
-                    .into_response();
-                match refresh_cookie::try_refresh_cookie_header(
-                    &result.refresh_token,
-                    path,
-                    remembered.then_some(2_592_000_i64),
-                ) {
-                    Ok(cookie) => {
-                        response.headers_mut().insert(axum::http::header::SET_COOKIE, cookie);
-                    }
-                    Err(err) => {
-                        tracing::error!(error = %err, "refresh cookie path cannot be carried in a header; check the auth mount's cookie path");
-                        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-                    }
-                }
-                return response;
+                return with_refresh_cookie(cookies, &headers, &result, remembered, used.as_slice(), body);
             }
-            (
-                StatusCode::OK,
-                Json(serde_json::json!({
-                    "access_token": result.access_token,
-                    "refresh_token": result.refresh_token,
-                    "expires_in": result.expires_in,
-                })),
-            )
-                .into_response()
+            body["refresh_token"] = serde_json::json!(result.refresh_token);
+            (StatusCode::OK, Json(body)).into_response()
         }
         Err(AuthError::Validation(msg)) => bad_request(&msg),
         Err(_) => axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response(),
@@ -781,10 +839,19 @@ fn logout_scope(bytes: &axum::body::Bytes) -> Result<LogoutScope, serde_json::Er
         .map_or(Ok(LogoutScope::All), LogoutScope::deserialize)
 }
 
+/// The token of an `Authorization: Bearer` header.
+fn bearer_token(headers: &HeaderMap) -> Option<&str> {
+    let raw = headers.get(axum::http::header::AUTHORIZATION)?.to_str().ok()?;
+    let (scheme, token) = raw.split_once(' ')?;
+    scheme.eq_ignore_ascii_case("bearer").then(|| token.trim())
+}
+
 /// POST /logout — revoke sign-ins of the token's owner: all of them, or with
 /// `"scope": "session"` only the one the token belongs to. The token is read
-/// from the body or the cookie, whichever is present. Idempotent and never an
-/// oracle. In cookie mode a request that succeeded clears the cookie; one that
+/// from the body, else from the app's cookie, else it is the access token of the
+/// `Authorization` header, whose `sid` names the sign-in. Idempotent and never an
+/// oracle. An access token that names no sign-in ends nothing and is told so.
+/// In cookie mode a request that succeeded clears the cookie; one that
 /// failed keeps it, so that the client can try again, and a refused `scope`
 /// changes nothing.
 async fn logout(
@@ -795,32 +862,72 @@ async fn logout(
     let Ok(scope) = logout_scope(&bytes) else {
         return bad_request("scope must be \"session\" or \"all\"");
     };
-    let token = body_refresh_token(&bytes)
-        .ok()
-        .flatten()
-        .or_else(|| refresh_cookie::cookie_value(&headers, refresh_cookie::REFRESH_COOKIE_NAME));
-    let revoked = match (token.as_deref(), scope) {
-        (Some(token), LogoutScope::Session) => state.auth.logout_session(token).await.map(drop),
-        (Some(token), LogoutScope::All) => state.auth.logout_everywhere(token).await.map(drop),
-        (None, _) => Ok(()),
+    let body_token = body_refresh_token(&bytes).ok().flatten();
+    let cookies = state.presented_cookies(&headers);
+    let tokens: Vec<&str> = match &body_token {
+        Some(token) => vec![token],
+        None => cookies.iter().map(|cookie| cookie.token.as_str()).collect(),
     };
-    // An unknown token logs "out" successfully — logout is idempotent and must
-    // not confirm which tokens exist.
-    if let Err(err) = revoked {
-        tracing::error!(error = %err, "logout could not revoke");
-        return axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response();
-    }
-    let mut response = accepted("Logged out");
-    if let Some(path) = state.cookie_path() {
-        match refresh_cookie::try_clear_refresh_cookie_header(path) {
-            Ok(cookie) => {
-                response.headers_mut().insert(axum::http::header::SET_COOKIE, cookie);
+    if let (true, Some(access)) = (tokens.is_empty(), bearer_token(&headers)) {
+        let everywhere = matches!(scope, LogoutScope::All);
+        match state.auth.logout_by_access_token(access, everywhere).await {
+            Ok(AccessTokenLogout::Ended(_)) => {}
+            Ok(AccessTokenLogout::NamesNoSignIn) => {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(serde_json::json!({
+                        "error": "Nothing was signed out: this access token does not name its sign-in. Send the refresh token.",
+                        "code": "SIGN_IN_NOT_NAMED",
+                    })),
+                )
+                    .into_response();
             }
-            // The sessions are already revoked; only the stale cookie stays behind.
-            Err(err) => tracing::error!(error = %err, "refresh cookie path cannot be carried in a header; the cookie was not cleared"),
+            Err(err) => return logout_failed(&err),
         }
     }
+    for (position, token) in tokens.into_iter().enumerate() {
+        // The scope is about the first one. A cookie from before the apps had
+        // names may lie beside it and be another person's: only that one
+        // sign-in ends, so that it cannot come back.
+        let revoked = match scope {
+            LogoutScope::All if position == 0 => state.auth.logout_everywhere(token).await,
+            _ => state.auth.logout_session(token).await,
+        };
+        // An unknown token logs "out" successfully — logout is idempotent and must
+        // not confirm which tokens exist.
+        if let Err(err) = revoked {
+            return logout_failed(&err);
+        }
+    }
+    let response = accepted("Logged out");
+    match &state.cookie_mode {
+        Some(mode) => clear_cookies(response, mode, &headers, &cookies),
+        None => response,
+    }
+}
+
+/// `response`, telling the browser to drop its app's cookie and those of `used`.
+fn clear_cookies(
+    mut response: axum::response::Response,
+    mode: &RefreshCookies,
+    headers: &HeaderMap,
+    used: &[PresentedCookie],
+) -> axum::response::Response {
+    match mode.clear(headers, used) {
+        Ok(cleared) => {
+            for cookie in cleared {
+                response.headers_mut().append(axum::http::header::SET_COOKIE, cookie);
+            }
+        }
+        // The session is over either way; only the stale cookie stays behind.
+        Err(err) => tracing::error!(error = %err, "refresh cookie path cannot be carried in a header; the cookie was not cleared"),
+    }
     response
+}
+
+fn logout_failed(err: &AuthError) -> axum::response::Response {
+    tracing::error!(error = %err, "logout could not revoke");
+    StatusCode::INTERNAL_SERVER_ERROR.into_response()
 }
 
 /// POST /verify-email — submit a verification code. Unknown address and wrong
@@ -961,7 +1068,7 @@ async fn change_password(
     let token = req
         .refresh_token
         .clone()
-        .or_else(|| refresh_cookie::cookie_value(&headers, refresh_cookie::REFRESH_COOKIE_NAME));
+        .or_else(|| state.presented_cookies(&headers).into_iter().next().map(|cookie| cookie.token));
     let Some(token) = token else {
         return bad_request("A refresh token is required");
     };

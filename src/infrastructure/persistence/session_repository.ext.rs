@@ -141,6 +141,21 @@ impl SessionRepository {
             .await?)
     }
 
+    /// The account of a sign-in, while the sign-in is live.
+    ///
+    /// # Errors
+    /// The database error.
+    pub async fn owner_of_live_family(&self, family_id: Uuid) -> Result<Option<Uuid>> {
+        let sql = format!(
+            "SELECT user_id FROM {TABLE_NAME} \
+             WHERE family_id = $1 AND revoked_at IS NULL AND expires_at > NOW() LIMIT 1"
+        );
+        Ok(sqlx::query_scalar(&sql)
+            .bind(family_id)
+            .fetch_optional(self.pool())
+            .await?)
+    }
+
     /// The row a token hash names, whatever its state, with the row that
     /// superseded it and the time now. Both rows are locked: the caller holds
     /// the account lock, and a writer that does not take it still waits here.

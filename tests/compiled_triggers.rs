@@ -101,7 +101,8 @@ fn create_user_dto(email: &str, username: &str, password_hash: &str) -> CreateUs
 
 /// One live session row for `user`, the way the auth service's login creates
 /// them (a fresh rotation family, active, unrevoked). `token_hash` is padded
-/// to the 64 hex characters the schema's `@length(64)` demands.
+/// to the 64 hex characters the schema's `@length(64)` demands, and must be
+/// [`unique`]: the table holds each hash once and the database outlives the run.
 async fn insert_live_session(pool: &PgPool, user: Uuid, token: &str) {
     let token_hash = format!("{token:0<64}");
     sqlx::query(
@@ -228,8 +229,8 @@ async fn a_generic_password_change_is_refused_and_the_port_revolves_on_a_write_t
         .create(create_user_dto(&email, &unique("sessionuser"), "hash-old"))
         .await
         .unwrap();
-    insert_live_session(&pool, user.id, "tok-a").await;
-    insert_live_session(&pool, user.id, "tok-b").await;
+    insert_live_session(&pool, user.id, &unique("tok-a")).await;
+    insert_live_session(&pool, user.id, &unique("tok-b")).await;
     assert_eq!(live_sessions(&pool, user.id).await, 2);
 
     // `password_hash` is `field_not_writable` to a generic write: the guard

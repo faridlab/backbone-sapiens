@@ -86,3 +86,40 @@ rules:
     assert: "a generic PUT or PATCH changes none of user_id, token_hash, expires_at, revoked_at, end_reason, family_id and replaced_by, so no write ends, revives, prolongs or hands over a session without the account lock; the revoke and expire transitions and the delete end it"
     message: "cannot be changed by a generic write"
     error_code: field_not_writable
+
+  - id: SESSION-9
+    name: a_replaced_cookie_ends_its_sign_in
+    entity: Session
+    when: update
+    enforced_by: "src/presentation/http/public_auth_routes.rs::token_response, src/application/service/auth_service.rs::logout_session"
+    assert: "a sign-in that sets the refresh cookie ends the sign-in the token in the same app's cookie belongs to, of whichever account and whether the token is live or spent, in a transaction of its own after the new one committed, so two account locks are never held together; a refused or held sign-in, a request from an origin that gets no cookie, and an unknown token end nothing, and the answer never tells"
+
+  - id: SESSION-10
+    name: an_app_has_its_own_cookie
+    entity: Session
+    when: use
+    enforced_by: "src/infrastructure/auth/refresh_cookie.rs::with_app, src/infrastructure/auth/refresh_cookie.rs::presented, src/infrastructure/auth/refresh_cookie.rs::arm"
+    assert: "the host's list says which refresh cookie an allowed origin has, and nothing in a request names one; sign-in, refresh, sign-out and password change use that cookie only, except that once every origin belongs to a named app, a cookie under the default name is from before and goes to the first app that refreshes or signs out with it; beside the app's own cookie a sign-out ends only the one sign-in of the older cookie, whatever its scope, and an empty cookie is no cookie; an entry of the list that is not one exact origin is refused at startup"
+
+  - id: SESSION-11
+    name: an_access_token_signs_out_its_own_sign_in
+    entity: Session
+    when: update
+    enforced_by: "src/presentation/http/public_auth_routes.rs::logout, src/application/service/auth_service.rs::logout_by_access_token"
+    assert: "a sign-out without a refresh token ends the sign-in the access token's sid names, or every sign-in of the account while that one is live; an access token without sid ends nothing and is refused; one that is not valid ends nothing and is answered like any other"
+    message: "Nothing was signed out: this access token does not name its sign-in. Send the refresh token."
+    error_code: SIGN_IN_NOT_NAMED
+
+  - id: SESSION-12
+    name: only_a_transition_sends_the_revoked_event
+    entity: Session
+    when: update
+    enforced_by: "src/application/service/session_write_hooks.rs::after, src/application/triggers/session_triggers.ext.rs::end_sign_in"
+    assert: "SessionRevokedEvent is staged once for each revoke or expire transition, in its transaction, and by no other ending; revoked_at and end_reason on the rows are the record of every ending"
+
+  - id: SESSION-13
+    name: a_host_limit_sees_the_token_that_is_spent
+    entity: Session
+    when: use
+    enforced_by: "src/presentation/http/public_auth_routes.rs::refresh"
+    assert: "a host's check is asked before every refresh about the very token it is about to spend, from the body or whichever cookie it was read from; a refusal spends nothing and is answered as the host says, and only one that ends the sign-in for the client clears the cookie the token came from; the name of a refresh cookie is not public, so no host reads one by itself"

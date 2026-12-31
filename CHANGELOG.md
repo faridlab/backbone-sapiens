@@ -7,6 +7,82 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-31
+
+**Read this first.** Two answers change without any change in a host's code. In cookie mode a sign-in
+now ends the sign-in whose refresh cookie it replaces. A host whose browser apps share one cookie on
+one API host should therefore give each app its own (`RefreshCookies`, below) in the same update:
+until then, signing in to one app does not only replace the other's cookie but signs the other out.
+And `POST /logout` with only an access token now ends sign-ins, where it used to end none. There is
+no migration.
+
+**A host with its own limits on a refresh** (an idle or maximum age, for example) must not look for
+the cookie itself: a layer that reads `sapiens_refresh` finds nothing once the app's cookie has a
+name, and its limits are then skipped without an error. `REFRESH_COOKIE_NAME` and `cookie_value` are
+therefore no longer public, so such a layer stops compiling. Implement `RefreshCheck` and pass it to
+`PublicAuthState::with_refresh_check`: it is asked before every refresh about the very token that is
+about to be spent, and may refuse with an answer of its own.
+
+### Added
+
+- `RefreshCookies` gives every browser app on one API host its own refresh cookie. The host lists the
+  apps and their origins; the request's `Origin` header picks the app, and nothing in a request can
+  name a cookie, so clients change nothing:
+
+  ```rust
+  let cookies = RefreshCookies::new("/auth".into(), vec![])?
+      .with_app("console", vec!["https://console.example.org".into()])?
+      .with_app("seller", vec!["https://seller.example.org".into()])?;
+  state.with_refresh_cookies(cookies)
+  ```
+
+  The cookies are then `sapiens_refresh_console` and `sapiens_refresh_seller`. Origins passed to
+  `new` keep `sapiens_refresh`, and `with_cookie_mode` works as before. A bad app name, an entry
+  that is not one exact origin (`https://host`, no path, no wildcard, no default port), or an origin
+  given to two apps, is refused when the host starts. `with_cookie_mode` still takes any text; an
+  entry that is not an exact origin matches nothing there. Two apps on the same origin cannot be told
+  apart.
+
+  **Sign-ins from before.** Name every app in one update. A cookie called `sapiens_refresh` then goes
+  to the first app that refreshes with it, which stays signed in; the other apps sign in once more.
+  In rare cases both apps sign in once more: when both send the old cookie at nearly the same moment,
+  within the grace for a repeated refresh, they hold tokens of one sign-in, and the next refresh of
+  the first ends it for both.
+  If some origin keeps the default name, that cookie stays that app's, and every named app signs in
+  once. Going back to an older version signs the named apps out.
+- `RefreshCheck`, with `RefreshAttempt` and `RefreshRefusal`: a host's own say in every refresh.
+  `RefreshRefusal::SignedOut` clears the cookie the token came from; `TryAgain` keeps it.
+- `AuthService::logout_by_access_token`, the call behind the sign-out below.
+
+### Changed
+
+- In cookie mode a sign-in that sets the refresh cookie (`/login`, `/login/mfa`,
+  `/login/mfa/enrolment/confirm`) ends the sign-in whose cookie came with the request, of whichever
+  account, also when that cookie's token was already spent: a stolen cookie that somebody else has
+  refreshed is ended too. Nothing ends when the sign-in is refused or still waits for its second
+  step, when the request's origin gets no cookie, or when the token is unknown. The rows say
+  `signed_out`.
+- `POST /logout` without a refresh token uses the access token of the `Authorization: Bearer` header.
+  `"scope": "session"` ends the sign-in its `sid` names; `"all"`, or no scope, ends every sign-in
+  while that one is live. An access token without `sid` ends nothing and gets 400 with the code
+  `SIGN_IN_NOT_NAMED`: send the refresh token instead. One that is invalid or has run out still gets
+  200 and ends nothing. A refresh token in the body or the cookie goes first, as before.
+- A refresh cookie is also found when the client sends its cookies in several `Cookie` headers, and
+  an empty refresh cookie counts as none.
+- `SessionRevokedEvent` is documented as what it is: sent for the `revoke` and `expire` transitions
+  only. A consumer that must know of every ending reads `revoked_at` and `end_reason`.
+
+### Removed
+
+- **Breaking.** `refresh_cookie::REFRESH_COOKIE_NAME` and `refresh_cookie::cookie_value` are private.
+  Limits on a refresh move to `RefreshCheck`; other code that needs the token of the request's app
+  asks `RefreshCookies::presented`, and clears it with `RefreshCookies::clear`.
+- **Breaking.** `SapiensModule::routes()` no longer serves `/profiles`. The table is keyed by
+  `user_id` and the generic routes query a column `id`, so every one of them but the create answered
+  400 or 500. A host that used `POST /profiles` mounts
+  `create_profile_write_routes(module.profile_service.clone())` itself (only its create works); to
+  read a profile, use `ProfileRepository::find_by_user`.
+
 ## [0.22.0] - 2026-12-31
 
 `Session`, `Claims` and the session response have new public fields, so this is not a patch release.

@@ -309,4 +309,22 @@ mod tests {
             StatusCode::UNAUTHORIZED
         );
     }
+    /// Every generic query names an `id` column, and `profiles` is keyed by `user_id`.
+    #[tokio::test]
+    async fn the_default_router_does_not_serve_profiles() {
+        let router = module().routes();
+        let mut caller = AuthContext::new(Uuid::new_v4().to_string());
+        caller.permissions = vec!["profile:read".into(), "profile:create".into()];
+        for (method, path) in [
+            (Method::GET, "/profiles".to_string()),
+            (Method::GET, row_path("/profiles")),
+            (Method::POST, "/profiles".to_string()),
+        ] {
+            assert_eq!(
+                send(&router, method.clone(), &path, Some(caller.clone())).await,
+                StatusCode::NOT_FOUND,
+                "{method} {path}"
+            );
+        }
+    }
 }

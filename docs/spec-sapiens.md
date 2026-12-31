@@ -1788,7 +1788,10 @@ they process the event (or its replayed outbox row), not trust a value frozen at
 
 ### Event: `SessionRevokedEvent`
 
-**Description**: Published when a session is revoked
+**Description**: Published once when an operator moves a session to revoked with the generic
+`revoke` or `expire` transition. No other ending sends it: sign-out, a replaced or replayed
+refresh token, a password or e-mail change, a password reset, suspension, deactivation, deletion and
+an idle or run-out session are told by `revoked_at` and `end_reason` on the session rows
 
 **Publisher**: Session entity
 
@@ -1798,9 +1801,6 @@ they process the event (or its replayed outbox row), not trust a value frozen at
 |-------|------|-------------|
 | `session_id` | uuid | Session ID |
 | `user_id` | uuid | User ID |
-| `revoked_by` | uuid | Who revoked |
-| `reason` | string | Revocation reason |
-| `occurred_at` | timestamp | Event timestamp |
 
 ### Event: `MFADeviceEnrolledEvent`
 
