@@ -79,7 +79,7 @@ impl WriteHooks<ImpersonationSession> for ImpersonationSessionWriteHooks {
         backbone_core::write_hooks::in_trigger(async {
             // `after_create`: after_create (impersonation_session.hook.yaml:187)
             if matches!(change, Change::Created { .. }) && r::holds(&r::ne(r::field(row, "target_user_id"), r::field(row, "admin_id"))) {
-                tracing::info!(target: "backbone::trigger", trigger = "ImpersonationSession.after_create", correlation_id = %write.correlation_id, log_event = "impersonation.started", admin_id = %r::to_json(&r::field(row, "admin_id")), target_user_id = %r::to_json(&r::field(row, "target_user_id")), reason = %r::to_json(&r::field(row, "reason")), max_duration = %r::to_json(&r::field(row, "max_duration_minutes")));
+                tracing::info!(target: "backbone::trigger", trigger = "ImpersonationSession.after_create", correlation_id = %write.correlation_id, log_event = "impersonation.started", admin_id = %r::to_json(&r::field(row, "admin_id")), target_user_id = %r::to_json(&r::field(row, "target_user_id")), max_duration = %r::to_json(&r::field(row, "max_duration_minutes")));
                 self.triggers.after_create__create_audit_log(write, subject).await?;
                 {
                     let mut data = serde_json::Map::new();
@@ -103,7 +103,7 @@ impl WriteHooks<ImpersonationSession> for ImpersonationSessionWriteHooks {
             }
             // `after_terminate`: after transition terminate (impersonation_session.hook.yaml:199)
             if matches!(change, Change::Transitioned { transition, .. } if transition == "terminate") {
-                tracing::info!(target: "backbone::trigger", trigger = "ImpersonationSession.after_terminate", correlation_id = %write.correlation_id, log_event = "impersonation.terminated", admin_id = %r::to_json(&r::field(row, "admin_id")), target_user_id = %r::to_json(&r::field(row, "target_user_id")), terminated_by = %r::to_json(&r::field(row, "terminated_by")), reason = %r::to_json(&r::field(row, "termination_reason")));
+                tracing::info!(target: "backbone::trigger", trigger = "ImpersonationSession.after_terminate", correlation_id = %write.correlation_id, log_event = "impersonation.terminated", admin_id = %r::to_json(&r::field(row, "admin_id")), target_user_id = %r::to_json(&r::field(row, "target_user_id")), terminated_by = %r::to_json(&r::field(row, "terminated_by")));
                 {
                     let mut data = serde_json::Map::new();
                     data.insert("target_user_id".to_string(), r::to_json(&r::field(row, "target_user_id")));
@@ -122,7 +122,7 @@ impl WriteHooks<ImpersonationSession> for ImpersonationSessionWriteHooks {
             }
             // `on_enter active`: on_enter active (impersonation_session.hook.yaml:15)
             if matches!(change, Change::Transitioned { to: Some(to), .. } if to == "active") {
-                tracing::info!(target: "backbone::trigger", trigger = "ImpersonationSession.on_enter active", correlation_id = %write.correlation_id, log_event = "impersonation.started", admin_id = %r::to_json(&r::field(row, "admin_id")), target_user_id = %r::to_json(&r::field(row, "target_user_id")), session_id = %r::to_json(&r::field(row, "session_id")), reason = %r::to_json(&r::field(row, "reason")));
+                tracing::info!(target: "backbone::trigger", trigger = "ImpersonationSession.on_enter active", correlation_id = %write.correlation_id, log_event = "impersonation.started", admin_id = %r::to_json(&r::field(row, "admin_id")), target_user_id = %r::to_json(&r::field(row, "target_user_id")), session_id = %r::to_json(&r::field(row, "session_id")));
                 {
                     let mut payload = serde_json::Map::new();
                     payload.insert("admin_id".to_string(), r::to_json(&r::field(row, "admin_id")));

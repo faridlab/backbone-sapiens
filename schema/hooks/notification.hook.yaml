@@ -163,7 +163,7 @@ triggers:
       - "set: status = 'failed'"
       - "store_failure_details($context.error_details)"
       - "schedule_retry_if_applicable()"
-      - "log(notification.failed, { notification_id: id, error_message: $context.error_message, failed_at: failed_at })"
+      - "log(notification.failed, { notification_id: id, failed_at: failed_at })"
       - "emit: NotificationFailedEvent(id: id, error_message: $context.error_message, failed_at: now() })"
 
   before_delete:

@@ -113,7 +113,7 @@ impl WriteHooks<UserPermission> for UserPermissionWriteHooks {
             // `on_enter inactive`: on_enter inactive (user_permission.hook.yaml:20)
             if matches!(change, Change::Transitioned { to: Some(to), .. } if to == "inactive") {
                 self.triggers.on_enter_inactive__set_revoked_at(write, change.before().unwrap_or(subject), subject).await?;
-                tracing::info!(target: "backbone::trigger", trigger = "UserPermission.on_enter inactive", correlation_id = %write.correlation_id, log_event = "user_permission.revoked", user_id = %r::to_json(&r::field(row, "user_id")), permission_id = %r::to_json(&r::field(row, "permission_id")), revoked_by = %r::to_json(&r::field(row, "revoked_by")), reason = %r::to_json(&r::field(row, "revoked_reason")));
+                tracing::info!(target: "backbone::trigger", trigger = "UserPermission.on_enter inactive", correlation_id = %write.correlation_id, log_event = "user_permission.revoked", user_id = %r::to_json(&r::field(row, "user_id")), permission_id = %r::to_json(&r::field(row, "permission_id")), revoked_by = %r::to_json(&r::field(row, "revoked_by")));
             }
             Ok(())
         })

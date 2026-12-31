@@ -128,11 +128,20 @@ pub struct PublicFormAccepted;
 
 /// The active account a refresh token belongs to (see
 /// [`AuthService::resolve_refresh_token_owner`]).
-#[derive(Debug)]
 pub struct RefreshTokenOwner {
     pub session_id: Uuid,
     pub user_id: Uuid,
     pub email: String,
+}
+
+/// Without the address, so that a debug log does not hold it.
+impl std::fmt::Debug for RefreshTokenOwner {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RefreshTokenOwner")
+            .field("session_id", &self.session_id)
+            .field("user_id", &self.user_id)
+            .finish_non_exhaustive()
+    }
 }
 
 /// What a sign-out with an access token did.
@@ -797,7 +806,7 @@ impl AuthService {
         .map_err(AuthError::Internal)?;
         let tokens = self.sign_and_commit(tx, &current, &roles, &session, refresh_token).await?;
 
-        info!("User {} logged in", user.email);
+        info!("User {} logged in", user.id);
         Ok(tokens)
     }
 

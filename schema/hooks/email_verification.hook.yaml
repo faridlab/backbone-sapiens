@@ -16,7 +16,7 @@ states:
       initial: true
       on_enter:
         - "send_email(verification, email)"
-        - "log(email_verification.created, { token_id: id, user_id: user_id, email: email, type: token_type })"
+        - "log(email_verification.created, { token_id: id, user_id: user_id, type: token_type })"
 
     verified:
       final: true
@@ -31,14 +31,14 @@ states:
       on_enter:
         - "set: archived = true"
         - "set: archived_at = now()"
-        - "log(email_verification.expired, { token_id: id, user_id: user_id, email: email })"
+        - "log(email_verification.expired, { token_id: id, user_id: user_id })"
 
     revoked:
       final: true
       on_enter:
         - "set: archived = true"
         - "set: archived_at = now()"
-        - "log(email_verification.revoked, { token_id: id, user_id: user_id, reason: $context.reason })"
+        - "log(email_verification.revoked, { token_id: id, user_id: user_id })"
 
   transitions:
     verify:
@@ -49,7 +49,7 @@ states:
       on_failure:
         - "set: attempts = attempts + 1"
         - "revoke_if: attempts >= max_attempts"
-        - "log(email_verification.failed_verification, { token_id: id, attempt: attempts, ip: $context.ip_address })"
+        - "log(email_verification.failed_verification, { token_id: id, attempt: attempts })"
 
     expire:
       from: [pending, verified]
@@ -190,7 +190,7 @@ triggers:
     actions:
       - "send_email(verification, email)"
       - "schedule_job(cleanup_expired_tokens, run_at: expires_at + 1.hour)"
-      - "log(email_verification.created, { token_id: id, user_id: user_id, email: email, type: token_type })"
+      - "log(email_verification.created, { token_id: id, user_id: user_id, type: token_type })"
       - "emit: EmailVerificationCreatedEvent(token_id: id, user_id: user_id, email: email, type: token_type, expires_at: expires_at })"
 
   after_verify:
@@ -202,7 +202,7 @@ triggers:
       - "handle_password_reset_workflow() if token_type == 'password_reset'"
       - "handle_account_reactivation_workflow() if token_type == 'account_reactivation'"
       - "delete_expired_tokens(user_id, token_type)"
-      - "log(email_verification.verified, { token_id: id, user_id: user_id, verified_by: $context.verified_by, ip_address: $context.ip_address })"
+      - "log(email_verification.verified, { token_id: id, user_id: user_id, verified_by: $context.verified_by })"
       - "emit: EmailVerifiedEvent(token_id: id, user_id: user_id, email: email, type: token_type, verified_at: now() })"
 
   after_failed_verification:
@@ -211,7 +211,7 @@ triggers:
       - "increment: failed_attempts on User where id == user_id"
       - "lock_user_if_max_attempts() if attempts >= max_attempts"
       - "revoke_if: attempts >= max_attempts"
-      - "log(email_verification.failed_verification, { token_id: id, user_id: user_id, attempt: attempts, ip_address: $context.ip_address, reason: $context.failure_reason })"
+      - "log(email_verification.failed_verification, { token_id: id, user_id: user_id, attempt: attempts, reason: $context.failure_reason })"
       - "emit: EmailVerificationFailedEvent(token_id: id, user_id: user_id, attempts: attempts, ip_address: $context.ip_address, reason: $context.failure_reason })"
     if: "attempts < max_attempts"
 
@@ -219,7 +219,7 @@ triggers:
     actions:
       - "set: archived = true"
       - "set: archived_at = now()"
-      - "log(email_verification.expired, { token_id: id, user_id: user_id, email: email })"
+      - "log(email_verification.expired, { token_id: id, user_id: user_id })"
       - "send_email(verification_expired, email)"
       - "emit: EmailVerificationExpiredEvent(token_id: id, user_id: user_id, email: email })"
 

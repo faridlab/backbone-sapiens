@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **The log held personal data.** Every sign-in wrote the person's e-mail address, and so did every mail
+  sent, refused or, without a mail server, dropped. The hook triggers wrote more: the address of an account
+  on sign-up, address change and deletion; the client's IP address; the name and fingerprint of a device;
+  the link to a finished data export; the person's id at an OAuth provider; and texts people type, such as
+  the reason for an impersonation. No line holds any of it now. They name the user or the row by its id, and
+  the row has the rest. Logs written before this release still hold the data: delete them, or keep them no
+  longer than you may keep the addresses.
+
+  The names of the log events (`log_event`) stay. **A dashboard or alert that reads one of these fields must
+  read the id instead:** `email`, `old_email`, `new_email`, `ip_address`, `device_name`, `file_url`,
+  `justification`, `reason` and `error_message` are gone; `device_fingerprint` became `device_trust_id`, and
+  `provider_user_id` became `link_id`.
+- A mail that could not be sent is logged with the kind of failure and the server's reply code, without the
+  server's words, which often repeat the address.
+- The `Debug` text of `MfaProof`, `EnrolmentStart`, `IssuedChallenge`, `IssuedTrustKey`,
+  `RefreshTokenOwner` and `Claims` leaves out the code, seed, token, key or address they carry.
+
+**At debug level the mail library still logs every mail in full**, with its code, and the mail account's
+password: that is `backbone-email` up to 3.24.0, not this crate. Until a release after it, keep the log
+targets `lettre` and `backbone_email` at `info` or above.
+
 ## [0.23.0] - 2026-12-31
 
 **Read this first.** Two answers change without any change in a host's code. In cookie mode a sign-in

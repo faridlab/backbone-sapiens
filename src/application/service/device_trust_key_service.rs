@@ -31,12 +31,22 @@ pub const SCOPE_MFA_STEP_UP: &str = "mfa:step_up";
 
 /// An issued trusted-device key: the plaintext key is returned ONCE at issue
 /// time; only its hash is persisted.
-#[derive(Debug)]
 pub struct IssuedTrustKey {
     pub key_id: Uuid,
     pub key: String,
     pub scope: String,
     pub expires_at: DateTime<Utc>,
+}
+
+/// Without the key, so that a debug log does not hold it.
+impl std::fmt::Debug for IssuedTrustKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("IssuedTrustKey")
+            .field("key_id", &self.key_id)
+            .field("scope", &self.scope)
+            .field("expires_at", &self.expires_at)
+            .finish_non_exhaustive()
+    }
 }
 
 /// A key that verified on presentation.

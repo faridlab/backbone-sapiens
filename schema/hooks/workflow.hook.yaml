@@ -291,7 +291,7 @@ triggers:
       - "set: error_message = $context.error_message"
       - "handle_workflow_failure()"
       - "notify_administrators()"
-      - "log(workflow.failed, { workflow_id: id, error_message: error_message, failed_at: failed_at })"
+      - "log(workflow.failed, { workflow_id: id, failed_at: failed_at })"
       - "emit: WorkflowFailedEvent(id: id, error_message: $context.error_message, failed_at: now() })"
 
   after_workflow_timeout:

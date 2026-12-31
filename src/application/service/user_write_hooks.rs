@@ -187,7 +187,7 @@ impl WriteHooks<User> for UserWriteHooks {
                 }
                 self.triggers.after_create__create_profile(write, subject).await?;
                 self.triggers.after_create__create_user_settings(write, subject).await?;
-                tracing::info!(target: "backbone::trigger", trigger = "User.after_create", correlation_id = %write.correlation_id, log_event = "user.created", user_id = %r::to_json(&r::field(row, "id")), email = %r::to_json(&r::field(row, "email")));
+                tracing::info!(target: "backbone::trigger", trigger = "User.after_create", correlation_id = %write.correlation_id, log_event = "user.created", user_id = %r::to_json(&r::field(row, "id")));
             }
             // `after_update_email`: after_update email (user.hook.yaml:250)
             if matches!(change, Change::Updated { .. } | Change::Transitioned { .. }) && change.field_changed("email") && r::holds(&r::eq(r::field(row, "status"), r::text("active"))) {
@@ -220,7 +220,7 @@ impl WriteHooks<User> for UserWriteHooks {
                 self.triggers.after_update_email__set_email_verified(write, change.before().unwrap_or(subject), subject).await?;
                 self.triggers.after_update_email__set_status(write, change.before().unwrap_or(subject), subject).await?;
                 self.triggers.after_update_email__invalidate_all_sessions(write, change.before().unwrap_or(subject), subject).await?;
-                tracing::info!(target: "backbone::trigger", trigger = "User.after_update_email", correlation_id = %write.correlation_id, log_event = "user.email_changed", user_id = %r::to_json(&r::field(row, "id")), old_email = %r::to_json(&r::field(old_row, "email")), new_email = %r::to_json(&r::field(row, "email")));
+                tracing::info!(target: "backbone::trigger", trigger = "User.after_update_email", correlation_id = %write.correlation_id, log_event = "user.email_changed", user_id = %r::to_json(&r::field(row, "id")));
                 {
                     let mut payload = serde_json::Map::new();
                     payload.insert("user_id".to_string(), r::to_json(&r::field(row, "id")));
@@ -283,7 +283,7 @@ impl WriteHooks<User> for UserWriteHooks {
                     };
                     write.stage(request.record("User", &aggregate_id, company, write)).await?;
                 }
-                tracing::info!(target: "backbone::trigger", trigger = "User.after_delete", correlation_id = %write.correlation_id, log_event = "user.deleted", user_id = %r::to_json(&r::field(row, "id")), email = %r::to_json(&r::field(row, "email")));
+                tracing::info!(target: "backbone::trigger", trigger = "User.after_delete", correlation_id = %write.correlation_id, log_event = "user.deleted", user_id = %r::to_json(&r::field(row, "id")));
                 self.triggers.after_delete__emit_user_deleted_event(write, subject).await?;
             }
             // `on_enter pending_verification`: on_enter pending_verification (user.hook.yaml:15)
@@ -301,7 +301,7 @@ impl WriteHooks<User> for UserWriteHooks {
                     };
                     write.stage(request.record("User", &aggregate_id, company, write)).await?;
                 }
-                tracing::info!(target: "backbone::trigger", trigger = "User.on_enter pending_verification", correlation_id = %write.correlation_id, log_event = "user.registered", user_id = %r::to_json(&r::field(row, "id")), email = %r::to_json(&r::field(row, "email")));
+                tracing::info!(target: "backbone::trigger", trigger = "User.on_enter pending_verification", correlation_id = %write.correlation_id, log_event = "user.registered", user_id = %r::to_json(&r::field(row, "id")));
             }
             // `on_enter active`: on_enter active (user.hook.yaml:21)
             if matches!(change, Change::Transitioned { to: Some(to), .. } if to == "active") {

@@ -109,7 +109,7 @@ impl WriteHooks<UserOAuthLink> for UserOAuthLinkWriteHooks {
                 // `before_delete`: before_delete (user_oauth_link.hook.yaml:188)
                 if matches!(change, Change::Deleted { hard: false, .. }) {
                     self.triggers.before_delete__validate_not_last_auth_method(write, change.subject()).await?;
-                    tracing::info!(target: "backbone::trigger", trigger = "UserOAuthLink.before_delete", correlation_id = %write.correlation_id, log_event = "oauth_link.deleting", user_id = %r::to_json(&r::field(row, "user_id")), provider_user_id = %r::to_json(&r::field(row, "provider_user_id")));
+                    tracing::info!(target: "backbone::trigger", trigger = "UserOAuthLink.before_delete", correlation_id = %write.correlation_id, log_event = "oauth_link.deleting", user_id = %r::to_json(&r::field(row, "user_id")), link_id = %r::to_json(&r::field(row, "id")));
                 }
             }
             Ok(())
@@ -144,7 +144,7 @@ impl WriteHooks<UserOAuthLink> for UserOAuthLinkWriteHooks {
             // `after_create`: after_create (user_oauth_link.hook.yaml:171)
             if matches!(change, Change::Created { .. }) {
                 self.triggers.after_create__sync_oauth_profile(write, subject).await?;
-                tracing::info!(target: "backbone::trigger", trigger = "UserOAuthLink.after_create", correlation_id = %write.correlation_id, log_event = "oauth_link.linked", user_id = %r::to_json(&r::field(row, "user_id")), provider_user_id = %r::to_json(&r::field(row, "provider_user_id")));
+                tracing::info!(target: "backbone::trigger", trigger = "UserOAuthLink.after_create", correlation_id = %write.correlation_id, log_event = "oauth_link.linked", user_id = %r::to_json(&r::field(row, "user_id")), link_id = %r::to_json(&r::field(row, "id")));
                 self.triggers.after_create__emit_o_auth_link_created_event(write, subject).await?;
             }
             // `after_update_sync_enabled_true`: after_update sync_enabled -> true (user_oauth_link.hook.yaml:177)
@@ -155,14 +155,14 @@ impl WriteHooks<UserOAuthLink> for UserOAuthLinkWriteHooks {
             // `after_update_is_primary_true`: after_update is_primary -> true (user_oauth_link.hook.yaml:182)
             if matches!(change, Change::Updated { .. } | Change::Transitioned { .. }) && change.field_changed("is_primary") && r::holds(&r::eq(r::field(row, "is_primary"), r::Val::Bool(true))) {
                 self.triggers.after_update_is_primary_true__set_other_links_as_non_primary(write, change.before().unwrap_or(subject), subject).await?;
-                tracing::info!(target: "backbone::trigger", trigger = "UserOAuthLink.after_update_is_primary_true", correlation_id = %write.correlation_id, log_event = "oauth_link.made_primary", user_id = %r::to_json(&r::field(row, "user_id")), provider_user_id = %r::to_json(&r::field(row, "provider_user_id")));
+                tracing::info!(target: "backbone::trigger", trigger = "UserOAuthLink.after_update_is_primary_true", correlation_id = %write.correlation_id, log_event = "oauth_link.made_primary", user_id = %r::to_json(&r::field(row, "user_id")), link_id = %r::to_json(&r::field(row, "id")));
                 self.triggers.after_update_is_primary_true__emit_o_auth_link_made_primary_event(write, change.before().unwrap_or(subject), subject).await?;
             }
             // `after_delete`: after_delete (user_oauth_link.hook.yaml:193)
             if matches!(change, Change::Deleted { hard: false, .. }) {
                 self.triggers.after_delete__revoke_oauth_tokens(write, subject).await?;
                 self.triggers.after_delete__notify_oauth_link_unlinked(write, subject).await?;
-                tracing::info!(target: "backbone::trigger", trigger = "UserOAuthLink.after_delete", correlation_id = %write.correlation_id, log_event = "oauth_link.unlinked", user_id = %r::to_json(&r::field(row, "user_id")), provider_user_id = %r::to_json(&r::field(row, "provider_user_id")));
+                tracing::info!(target: "backbone::trigger", trigger = "UserOAuthLink.after_delete", correlation_id = %write.correlation_id, log_event = "oauth_link.unlinked", user_id = %r::to_json(&r::field(row, "user_id")), link_id = %r::to_json(&r::field(row, "id")));
                 self.triggers.after_delete__emit_o_auth_link_deleted_event(write, subject).await?;
             }
             // `on_enter pending_verification`: on_enter pending_verification (user_oauth_link.hook.yaml:15)
@@ -174,13 +174,13 @@ impl WriteHooks<UserOAuthLink> for UserOAuthLinkWriteHooks {
             // `on_enter active`: on_enter active (user_oauth_link.hook.yaml:22)
             if matches!(change, Change::Transitioned { to: Some(to), .. } if to == "active") {
                 self.triggers.on_enter_active__sync_oauth_profile(write, change.before().unwrap_or(subject), subject).await?;
-                tracing::info!(target: "backbone::trigger", trigger = "UserOAuthLink.on_enter active", correlation_id = %write.correlation_id, log_event = "oauth_link.linked", user_id = %r::to_json(&r::field(row, "user_id")), provider_user_id = %r::to_json(&r::field(row, "provider_user_id")));
+                tracing::info!(target: "backbone::trigger", trigger = "UserOAuthLink.on_enter active", correlation_id = %write.correlation_id, log_event = "oauth_link.linked", user_id = %r::to_json(&r::field(row, "user_id")), link_id = %r::to_json(&r::field(row, "id")));
                 self.triggers.on_enter_active__emit_o_auth_link_created_event(write, change.before().unwrap_or(subject), subject).await?;
             }
             // `on_enter revoked`: on_enter revoked (user_oauth_link.hook.yaml:28)
             if matches!(change, Change::Transitioned { to: Some(to), .. } if to == "revoked") {
                 self.triggers.on_enter_revoked__revoke_oauth_tokens(write, change.before().unwrap_or(subject), subject).await?;
-                tracing::info!(target: "backbone::trigger", trigger = "UserOAuthLink.on_enter revoked", correlation_id = %write.correlation_id, log_event = "oauth_link.unlinked", user_id = %r::to_json(&r::field(row, "user_id")), provider_user_id = %r::to_json(&r::field(row, "provider_user_id")));
+                tracing::info!(target: "backbone::trigger", trigger = "UserOAuthLink.on_enter revoked", correlation_id = %write.correlation_id, log_event = "oauth_link.unlinked", user_id = %r::to_json(&r::field(row, "user_id")), link_id = %r::to_json(&r::field(row, "id")));
                 self.triggers.on_enter_revoked__emit_o_auth_link_deleted_event(write, change.before().unwrap_or(subject), subject).await?;
             }
             Ok(())

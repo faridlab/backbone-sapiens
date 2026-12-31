@@ -95,7 +95,7 @@ impl WriteHooks<PasswordResetToken> for PasswordResetTokenWriteHooks {
             }
             // `on_enter false`: on_enter false (password_reset_token.hook.yaml)
             if matches!(change, Change::Transitioned { to: Some(to), .. } if to == "false") {
-                tracing::info!(target: "backbone::trigger", trigger = "PasswordResetToken.on_enter false", correlation_id = %write.correlation_id, log_event = "password_reset.token_created", user_id = %r::to_json(&r::field(row, "user_id")), ip_address = %r::to_json(&r::field(row, "ip_address")));
+                tracing::info!(target: "backbone::trigger", trigger = "PasswordResetToken.on_enter false", correlation_id = %write.correlation_id, log_event = "password_reset.token_created", user_id = %r::to_json(&r::field(row, "user_id")));
             }
             // `on_enter true`: on_enter true (password_reset_token.hook.yaml)
             if matches!(change, Change::Transitioned { to: Some(to), .. } if to == "true") {

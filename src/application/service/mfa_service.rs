@@ -116,7 +116,7 @@ impl MfaError {
 }
 
 /// What proves the second factor.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub enum MfaProof {
     /// A code from the authenticator app.
     Code(String),
@@ -124,8 +124,18 @@ pub enum MfaProof {
     BackupCode(String),
 }
 
+/// Without the code, so that a debug log does not hold it.
+impl std::fmt::Debug for MfaProof {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Code(_) => "Code(..)",
+            Self::BackupCode(_) => "BackupCode(..)",
+        })
+    }
+}
+
 /// An enrolment waiting for its first code.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct EnrolmentStart {
     /// The pending device.
     pub device_id: Uuid,
@@ -133,6 +143,15 @@ pub struct EnrolmentStart {
     pub secret: String,
     /// The `otpauth://` URL, for a QR code.
     pub otpauth_url: String,
+}
+
+/// Without the seed, so that a debug log does not hold it.
+impl std::fmt::Debug for EnrolmentStart {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EnrolmentStart")
+            .field("device_id", &self.device_id)
+            .finish_non_exhaustive()
+    }
 }
 
 /// A user's two-factor state.
@@ -147,12 +166,21 @@ pub struct MfaStatus {
 }
 
 /// A challenge handed to the client: the token to present at the next step.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct IssuedChallenge {
     /// The secret token; only its hash is stored.
     pub token: String,
     /// Seconds until it expires.
     pub expires_in: i32,
+}
+
+/// Without the token, so that a debug log does not hold it.
+impl std::fmt::Debug for IssuedChallenge {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("IssuedChallenge")
+            .field("expires_in", &self.expires_in)
+            .finish_non_exhaustive()
+    }
 }
 
 /// A completed challenge: whose sign-in it was, and its remember-me choice.

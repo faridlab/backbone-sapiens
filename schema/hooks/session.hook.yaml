@@ -124,7 +124,7 @@ events:
 triggers:
   after_create:
     actions:
-      - "log(session.created, { session_id: id, user_id: user_id, device_type: device_type, ip_address: ip_address })"
+      - "log(session.created, { session_id: id, user_id: user_id, device_type: device_type })"
       - "emit: SessionCreatedEvent(session_id: id, user_id: user_id)"
 
   after_update_last_activity:

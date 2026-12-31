@@ -16,7 +16,7 @@ states:
       initial: true
       on_enter:
         - "send_email(verification, email)"
-        - "log(user.registered, { user_id: id, email: email })"
+        - "log(user.registered, { user_id: id })"
 
     active:
       on_enter:
@@ -240,7 +240,7 @@ triggers:
       - "send_email(verification, email)"
       - "create: Profile(user_id: id, first_name: $input.first_name ?? '')"
       - "create: UserSettings(user_id: id, theme: system, language: en, timezone: UTC)"
-      - "log(user.created, { user_id: id, email: email })"
+      - "log(user.created, { user_id: id })"
       # No `emit:` here: the user-created fact is already staged, with its own
       # wire shape (`UserCreated`, and a duplicate-email suppression guard), by
       # the hand `UserLifecycleOutboxPublisher` the module build attaches; a
@@ -254,7 +254,7 @@ triggers:
       - "set: email_verified = false"
       - "set: status = pending_verification"
       - "trigger: invalidate_all_sessions"
-      - "log(user.email_changed, { user_id: id, old_email: $old.email, new_email: email })"
+      - "log(user.email_changed, { user_id: id })"
       - "emit: UserEmailChangedEvent(user_id: id, old_email: $old.email, new_email: email)"
     if: "status == 'active'"
 
@@ -282,7 +282,7 @@ triggers:
       - "delete: Profile(user_id: id)"
       - "delete: UserSettings(user_id: id)"
       - "send_email(account_deleted, email)"
-      - "log(user.deleted, { user_id: id, email: email })"
+      - "log(user.deleted, { user_id: id })"
       - "emit: UserDeletedEvent(user_id: id, reason: $context.deletion_reason)"
 
   after_login:
@@ -290,14 +290,14 @@ triggers:
       - "set: last_login = now()"
       - "set: failed_login_attempts = 0"
       - "set: locked_until = null"
-      - "log(auth.login_success, { user_id: id, ip: $context.ip_address })"
+      - "log(auth.login_success, { user_id: id })"
       - "emit: UserLoggedInEvent(user_id: id, session_id: $context.session_id, ip_address: $context.ip_address)"
 
   after_login_failed:
     actions:
       - "set: failed_login_attempts = failed_login_attempts + 1"
       - "set: locked_until = now() + 15.minutes"
-      - "log(auth.login_failed, { user_id: id, attempt: failed_login_attempts, ip: $context.ip_address, severity: warning })"
+      - "log(auth.login_failed, { user_id: id, attempt: failed_login_attempts, severity: warning })"
       - "emit: LoginFailedEvent(email_or_username: $context.identifier, reason: $context.failure_reason, ip_address: $context.ip_address)"
     if: "failed_login_attempts >= 5"
 

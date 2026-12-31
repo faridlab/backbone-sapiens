@@ -129,12 +129,12 @@ events:
 triggers:
   after_create:
     actions:
-      - "log(security.event_created, { event_type: event_type, severity: severity, user_id: user_id, source_ip: source_ip })"
+      - "log(security.event_created, { event_type: event_type, severity: severity, user_id: user_id })"
       - "emit: SecurityEventCreatedEvent(event_id: id, event_type: event_type, severity: severity, user_id: user_id, ip_address: source_ip)"
 
   after_resolve:
     actions:
-      - "log(security.event_resolved, { event_id: id, resolved_by: resolved_by, resolution_note: resolution_note })"
+      - "log(security.event_resolved, { event_id: id, resolved_by: resolved_by })"
       - "emit: SecurityEventResolvedEvent(event_id: id, resolved_by: resolved_by, resolution_note: resolution_note)"
 
   scheduled_stale_cleanup:

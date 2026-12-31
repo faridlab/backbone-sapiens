@@ -159,8 +159,8 @@ impl GenericEventHandler<UserDomainEvent> for EmailNotificationHandler {
             UserDomainEvent::PasswordChanged { user_id, .. } => {
                 tracing::info!(user_id = %user_id, "Would send password change notification");
             }
-            UserDomainEvent::AccountLocked { user_id, reason, .. } => {
-                tracing::warn!(user_id = %user_id, reason = %reason, "Would send account locked notification");
+            UserDomainEvent::AccountLocked { user_id, .. } => {
+                tracing::warn!(user_id = %user_id, "Would send account locked notification");
             }
             _ => {}
         }

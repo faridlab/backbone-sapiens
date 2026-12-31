@@ -140,7 +140,7 @@ impl WorkflowWriteHooks {
                 self.triggers.after_workflow_fail__set_error_message(write, subject).await?;
                 self.triggers.after_workflow_fail__handle_workflow_failure(write, subject).await?;
                 self.triggers.after_workflow_fail__notify_administrators(write, subject).await?;
-                tracing::info!(target: "backbone::trigger", trigger = "Workflow.after_workflow_fail", correlation_id = %write.correlation_id, log_event = "workflow.failed", workflow_id = %r::to_json(&r::field(row, "id")), error_message = %r::to_json(&r::field(row, "error_message")), failed_at = %r::to_json(&r::field(row, "failed_at")));
+                tracing::info!(target: "backbone::trigger", trigger = "Workflow.after_workflow_fail", correlation_id = %write.correlation_id, log_event = "workflow.failed", workflow_id = %r::to_json(&r::field(row, "id")), failed_at = %r::to_json(&r::field(row, "failed_at")));
                 self.triggers.after_workflow_fail__emit_workflow_failed_event(write, subject).await?;
             }
             Ok(())

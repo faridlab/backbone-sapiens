@@ -135,7 +135,7 @@ triggers:
   after_create:
     actions:
       - "set_auto_expiry_based_on_trust_level()"
-      - "log(device_trust.created, { user_id: user_id, device_fingerprint: device_fingerprint, device_name: device_name, trust_level: trust_level })"
+      - "log(device_trust.created, { user_id: user_id, device_trust_id: id, trust_level: trust_level })"
       - "emit: DeviceTrustedEvent(user_id: user_id, device_fingerprint: device_fingerprint, trust_level: trust_level })"
 
   after_verify:
@@ -144,29 +144,29 @@ triggers:
       - "increment_usage_count()"
       - "update_ip_address($context.ip_address)"
       - "update_location($context.location)"
-      - "log(device_trust.verified, { user_id: user_id, device_fingerprint: device_fingerprint, ip_address: $context.ip_address })"
+      - "log(device_trust.verified, { user_id: user_id, device_trust_id: id })"
       - "emit: DeviceVerifiedEvent(user_id: user_id, device_fingerprint: device_fingerprint, verified_at: now() })"
 
   after_risk_score_update:
     actions:
       - "if risk_score > 0.8: require_mfa_for_device()"
       - "if risk_score > 0.9: revoke_device_trust()"
-      - "log(device_trust.risk_updated, { user_id: user_id, device_fingerprint: device_fingerprint, new_risk_score: risk_score })"
+      - "log(device_trust.risk_updated, { user_id: user_id, device_trust_id: id, new_risk_score: risk_score })"
 
   after_trust_level_change:
     actions:
       - "update_expiry_based_on_new_trust_level()"
-      - "log(device_trust.level_changed, { user_id: user_id, device_fingerprint: device_fingerprint, new_level: trust_level })"
+      - "log(device_trust.level_changed, { user_id: user_id, device_trust_id: id, new_level: trust_level })"
       - "emit: DeviceTrustLevelChangedEvent(user_id: user_id, device_fingerprint: device_fingerprint, new_level: trust_level })"
 
   before_delete:
     actions:
-      - "log(device_trust.revoking, { user_id: user_id, device_fingerprint: device_fingerprint })"
+      - "log(device_trust.revoking, { user_id: user_id, device_trust_id: id })"
 
   after_delete:
     actions:
       - "invalidate_sessions_for_device(device_fingerprint)"
-      - "log(device_trust.revoked, { user_id: user_id, device_fingerprint: device_fingerprint })"
+      - "log(device_trust.revoked, { user_id: user_id, device_trust_id: id })"
       - "emit: DeviceTrustRevokedEvent(user_id: user_id, device_fingerprint: device_fingerprint, revoked_at: now() })"
 
 # =============================================================================

@@ -2,7 +2,7 @@
 //!
 //! Wraps the backbone-email SMTP service with auth-specific email templates.
 
-use backbone_email::{EmailAddress, EmailMessage, EmailService, SmtpEmailService};
+use backbone_email::{EmailAddress, EmailError, EmailMessage, EmailService, SmtpEmailService};
 use chrono::Utc;
 use tracing::{error, info, warn};
 
@@ -41,7 +41,8 @@ impl AuthEmailService {
         }
     }
 
-    /// Send an email. Falls back to logging if SMTP is unavailable.
+    /// Send an email. Without SMTP it is dropped with a log line. No line says who the mail was for
+    /// or what it held: a developer who needs the code reads it in a local mail catcher.
     async fn send(&self, to: &str, subject: &str, html: &str) {
         // Also add plain text version for better deliverability
         let text = html_to_text(html);
@@ -60,17 +61,14 @@ impl AuthEmailService {
         match &self.smtp {
             Some(svc) => match svc.send(message).await {
                 Ok(report) => {
-                    info!("Email sent to {} [id={}]", to, report.message_id);
+                    info!("Email sent [id={}]", report.message_id);
                 }
                 Err(e) => {
-                    error!("Failed to send email to {}: {}", to, e);
+                    error!("Failed to send email: {}", failure_without_address(&e));
                 }
             },
             None => {
-                info!(
-                    "Email service not configured — logged email to={} subject={}",
-                    to, subject
-                );
+                warn!("Email service not configured; an email was not sent");
             }
         }
     }
@@ -88,8 +86,6 @@ impl AuthEmailService {
 
     /// Send password reset OTP email.
     pub async fn send_password_reset_email(&self, to: &str, otp: &str) {
-        // Security: Don't log OTP in plain text - only log recipient
-        info!("Sending password reset email to {}", to);
         let otp_code = format!("<p>Your password reset code is:</p>{}<p>This code expires in <strong>15 minutes</strong>.</p>{}",
             OTP_CODE_STYLE.replace("{}", otp),
             EMAIL_FOOTER_PASSWORD_RESET
@@ -110,6 +106,17 @@ impl AuthEmailService {
         let html = format!("{}<h2>Password Changed</h2>{}{}", EMAIL_CONTAINER_START, body, EMAIL_CONTAINER_END);
         let subject = format!("Your password was changed — {}", self.from_name);
         self.send(to, &subject, &html).await;
+    }
+}
+
+/// What went wrong, without the words of the mail server: they often repeat the recipient's address.
+fn failure_without_address(error: &EmailError) -> &str {
+    match error {
+        // "permanent error (550): 5.1.1 <someone@example.com> unknown": the part before the colon
+        // is the mail library's own.
+        EmailError::SmtpSend(text) => text.split(':').next().unwrap_or_default(),
+        EmailError::InvalidEmail(_) => "an address is not valid",
+        _ => "the email could not be written",
     }
 }
 
@@ -150,7 +157,7 @@ fn init_smtp() -> Option<SmtpEmailService> {
         }
         Err(e) => {
             warn!(
-                "Email service unavailable: {}. Emails will be logged only.",
+                "Email service unavailable: {}. Emails will not be sent.",
                 e
             );
             None
@@ -237,3 +244,7 @@ fn html_to_text(html: &str) -> String {
     // Clean up whitespace
     cleanup_whitespace(&result)
 }
+
+#[cfg(test)]
+#[path = "email_tests.rs"]
+mod tests;

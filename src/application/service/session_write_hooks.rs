@@ -140,7 +140,7 @@ impl WriteHooks<Session> for SessionWriteHooks {
         backbone_core::write_hooks::in_trigger(async {
             // `after_create`: after_create (session.hook.yaml:125)
             if matches!(change, Change::Created { .. }) {
-                tracing::info!(target: "backbone::trigger", trigger = "Session.after_create", correlation_id = %write.correlation_id, log_event = "session.created", session_id = %r::to_json(&r::field(row, "id")), user_id = %r::to_json(&r::field(row, "user_id")), device_type = %r::to_json(&r::field(row, "device_type")), ip_address = %r::to_json(&r::field(row, "ip_address")));
+                tracing::info!(target: "backbone::trigger", trigger = "Session.after_create", correlation_id = %write.correlation_id, log_event = "session.created", session_id = %r::to_json(&r::field(row, "id")), user_id = %r::to_json(&r::field(row, "user_id")), device_type = %r::to_json(&r::field(row, "device_type")));
                 {
                     let mut payload = serde_json::Map::new();
                     payload.insert("session_id".to_string(), r::to_json(&r::field(row, "id")));

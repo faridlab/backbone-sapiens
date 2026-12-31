@@ -21,7 +21,7 @@ states:
       final: true
       on_enter:
         - "set: revoked_at = now()"
-        - "log(user_permission.revoked, { user_id: user_id, permission_id: permission_id, revoked_by: revoked_by, reason: revoked_reason })"
+        - "log(user_permission.revoked, { user_id: user_id, permission_id: permission_id, revoked_by: revoked_by })"
 
   transitions:
     revoke:

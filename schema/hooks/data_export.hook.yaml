@@ -27,7 +27,7 @@ states:
       on_enter:
         - "set: completed_at = now()"
         - "set: file_url = generate_export_file_url()"
-        - "log(data_export.completed, { id: id, file_url: file_url, file_size_bytes: file_size_bytes })"
+        - "log(data_export.completed, { id: id, file_size_bytes: file_size_bytes })"
         - "emit: DataExportCompletedEvent(user_id: user_id, export_id: id, file_url: file_url, expires_at: expires_at)"
         - "send_email(data_export_ready, user.email, { download_url: file_url, expires_at: expires_at })"
 
@@ -35,7 +35,7 @@ states:
       final: true
       on_enter:
         - "set: completed_at = now()"
-        - "log(data_export.failed, { id: id, error_message: error_message })"
+        - "log(data_export.failed, { id: id })"
         - "emit: DataExportFailedEvent(user_id: user_id, export_id: id, error: error_message)"
 
     expired:
@@ -177,7 +177,7 @@ events:
 triggers:
   after_create:
     actions:
-      - "log(data_export.requested, { user_id: user_id, requested_by: requested_by, format: format, justification: justification })"
+      - "log(data_export.requested, { user_id: user_id, requested_by: requested_by, format: format })"
       - "emit: DataExportRequestedEvent(user_id: user_id, requested_by: requested_by, format: format, includes: includes)"
       - "enqueue: process_data_export(id)"
 

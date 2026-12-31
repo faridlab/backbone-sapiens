@@ -83,7 +83,7 @@ impl WriteHooks<DataExport> for DataExportWriteHooks {
         backbone_core::write_hooks::in_trigger(async {
             // `after_create`: after_create (data_export.hook.yaml:178)
             if matches!(change, Change::Created { .. }) {
-                tracing::info!(target: "backbone::trigger", trigger = "DataExport.after_create", correlation_id = %write.correlation_id, log_event = "data_export.requested", user_id = %r::to_json(&r::field(row, "user_id")), requested_by = %r::to_json(&r::field(row, "requested_by")), format = %r::to_json(&r::field(row, "format")), justification = %r::to_json(&r::field(row, "justification")));
+                tracing::info!(target: "backbone::trigger", trigger = "DataExport.after_create", correlation_id = %write.correlation_id, log_event = "data_export.requested", user_id = %r::to_json(&r::field(row, "user_id")), requested_by = %r::to_json(&r::field(row, "requested_by")), format = %r::to_json(&r::field(row, "format")));
                 self.triggers.after_create__emit_data_export_requested_event(write, subject).await?;
                 self.triggers.after_create__enqueue_process_data_export(write, subject).await?;
             }
@@ -114,7 +114,7 @@ impl WriteHooks<DataExport> for DataExportWriteHooks {
             if matches!(change, Change::Transitioned { to: Some(to), .. } if to == "completed") {
                 self.triggers.on_enter_completed__set_completed_at(write, change.before().unwrap_or(subject), subject).await?;
                 self.triggers.on_enter_completed__set_file_url(write, change.before().unwrap_or(subject), subject).await?;
-                tracing::info!(target: "backbone::trigger", trigger = "DataExport.on_enter completed", correlation_id = %write.correlation_id, log_event = "data_export.completed", id = %r::to_json(&r::field(row, "id")), file_url = %r::to_json(&r::field(row, "file_url")));
+                tracing::info!(target: "backbone::trigger", trigger = "DataExport.on_enter completed", correlation_id = %write.correlation_id, log_event = "data_export.completed", id = %r::to_json(&r::field(row, "id")));
                 {
                     let mut payload = serde_json::Map::new();
                     payload.insert("user_id".to_string(), r::to_json(&r::field(row, "user_id")));
