@@ -322,7 +322,6 @@ impl SapiensModule {
             create_system_settings_routes,
             create_temporary_permission_routes,
             create_user_routes,
-            create_profile_routes,
             create_user_role_routes,
             create_user_saml_link_routes,
             create_user_settings_routes,
@@ -391,7 +390,9 @@ impl SapiensModule {
             .merge(create_system_settings_routes(self.system_settings_service.clone()))
             .merge(create_temporary_permission_routes(self.temporary_permission_service.clone()))
             .merge(create_user_routes(self.user_service.clone()))
-            .merge(create_profile_routes(self.profile_service.clone()))
+            // Profiles are not served: the generic routes name an `id` column,
+            // and this table is keyed by `user_id`, so all of them but the
+            // create would fail. Read one with `ProfileRepository::find_by_user`.
             .merge(create_user_role_routes(self.user_role_service.clone()))
             .merge(create_user_saml_link_routes(self.user_saml_link_service.clone()))
             .merge(create_user_settings_routes(self.user_settings_service.clone()))
