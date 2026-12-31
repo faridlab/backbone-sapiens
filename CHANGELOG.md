@@ -45,6 +45,9 @@ about to be spent, and may refuse with an answer of its own.
 
   **Sign-ins from before.** Name every app in one update. A cookie called `sapiens_refresh` then goes
   to the first app that refreshes with it, which stays signed in; the other apps sign in once more.
+  In rare cases both apps sign in once more: when both send the old cookie at nearly the same moment,
+  within the grace for a repeated refresh, they hold tokens of one sign-in, and the next refresh of
+  the first ends it for both.
   If some origin keeps the default name, that cookie stays that app's, and every named app signs in
   once. Going back to an older version signs the named apps out.
 - `RefreshCheck`, with `RefreshAttempt` and `RefreshRefusal`: a host's own say in every refresh.
