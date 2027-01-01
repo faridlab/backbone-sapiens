@@ -36,11 +36,6 @@ const EMAIL: &str = "siti.rahma@reader.example";
 /// The mail server refuses this address and repeats it in its answer.
 const REFUSED_EMAIL: &str = "budi.refused@reader.example";
 
-/// Libraries below this module whose own lines are not judged here. `backbone-email` up to 3.24.0
-/// logs the mail and builds lettre with its logging on; drop both when this crate requires a
-/// release without that.
-const NOT_JUDGED: &[&str] = &[" lettre::", " backbone_email::"];
-
 #[derive(Clone, Default)]
 struct Captured(Arc<Mutex<Vec<u8>>>);
 
@@ -360,10 +355,7 @@ async fn the_sign_in_flows_log_no_personal_data_and_no_secret() -> TestResult {
     walk.change_address().await?;
 
     let log = String::from_utf8(captured.0.lock().map_err(|_| "poisoned")?.clone())?;
-    let judged: Vec<&str> = log
-        .lines()
-        .filter(|line| !NOT_JUDGED.iter().any(|library| line.contains(library)))
-        .collect();
+    let judged: Vec<&str> = log.lines().collect();
     for expected in [
         "logged in",
         "Failed to send email: permanent error (550)",

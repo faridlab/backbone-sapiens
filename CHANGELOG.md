@@ -83,9 +83,9 @@ must add them.
 - The `audit_log` steps of the workflows, which write to the log, no longer name an e-mail address, an IP
   address, or a reason or note that a person typed.
 
-**At debug level the mail library still logs every mail in full**, with its code, and the mail account's
-password: that is `backbone-email` up to 3.24.0, not this crate. Until a release after it, keep the log
-targets `lettre` and `backbone_email` at `info` or above.
+- **Needs `backbone-email` 3.25 or later.** Up to 3.24 it logged every mail in full at debug level, with its
+  code, and the mail account's password. It also blocked a thread of the server while it sent, which with the
+  mails that now go out after the answer could hold up other answers for as long as the mail server took.
 
 ### Fixed
 

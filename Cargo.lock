@@ -405,9 +405,9 @@ dependencies = [
 
 [[package]]
 name = "backbone-email"
-version = "3.24.0"
+version = "3.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "38c0f49595ebe622722d5c7767c70202722ccacd19bb700f518965c3d23777d7"
+checksum = "71d04e15ee61d3669bb813da69b684acb462b45a1c03a8efe15f55d38f3eb11c"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1936,7 +1936,6 @@ dependencies = [
  "quoted_printable",
  "socket2 0.6.5",
  "tokio",
- "tracing",
  "url",
 ]
 
