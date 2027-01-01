@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.0] - 2027-01-01
+
 ### Security
 
 - **The log held personal data.** Every sign-in wrote the person's e-mail address, and so did every mail
@@ -97,13 +99,15 @@ must add them.
   date, without one at its last step, after the sessions, roles and profile were gone. Both steps wrote fields
   that the user service refuses. They now write them in the step's own transaction. **A host that
   sends `AccountDeletionRequestedEvent` gets real deletions from now on.** Runs that failed before stay failed
-  and nobody is told: look for them (`workflow = 'AccountDeletion' AND status = 'failed'` in
-  `bb_workflow_instances`) and ask for those deletions again. An account that is not active can be deleted too and keeps its status.
+  and nobody is told: look for them (`workflow = 'AccountDeletion' AND status IN ('failed', 'compensated')` in
+  `bb_workflow_instances`; a run that broke at a step ends as `compensated`) and ask for those deletions again. An account that is not active can be deleted too and keeps its status.
 - **A suspension never ended.** The step that lifts it looked for the user under a wrong name and failed, after
   the time was up and when an administrator lifted it in the workflow. **Suspensions with a duration now really
   end, and those that are still waiting end at their time.** Look through them before you update
   (`workflow = 'UserSuspension' AND status = 'waiting'`) if somebody should stay suspended. Runs that failed
-  before stay failed, and their users stay suspended until somebody lifts it.
+  before stay failed, and their users stay suspended until somebody lifts it. The check for
+  administrators reads the global roles: an organisation's own `ADMIN` can be suspended. The one that keeps the
+  last administrator takes a row lock, so the host's database role needs `UPDATE` on `roles`.
 - **A run lifts only its own suspension.** The run is noted in the user's metadata (`suspended_by_run`); the last
   suspension counts, also when it is shorter. So a timer no longer ends a permanent suspension that came after
   it, one made by hand outside the workflow, or brings a deleted account back. `UserUnsuspendedEvent` now also
