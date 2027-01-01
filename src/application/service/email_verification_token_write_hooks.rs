@@ -159,7 +159,7 @@ impl WriteHooks<EmailVerificationToken> for EmailVerificationTokenWriteHooks {
                     write.stage(request.record("EmailVerificationToken", &aggregate_id, company, write)).await?;
                 }
                 self.triggers.after_create__schedule_job_cleanup_expired_tokens(write, subject).await?;
-                tracing::info!(target: "backbone::trigger", trigger = "EmailVerificationToken.after_create", correlation_id = %write.correlation_id, log_event = "email_verification.created", token_id = %r::to_json(&r::field(row, "id")), user_id = %r::to_json(&r::field(row, "user_id")), email = %r::to_json(&r::field(row, "email")), type_ = %r::to_json(&r::field(row, "token_type")));
+                tracing::info!(target: "backbone::trigger", trigger = "EmailVerificationToken.after_create", correlation_id = %write.correlation_id, log_event = "email_verification.created", token_id = %r::to_json(&r::field(row, "id")), user_id = %r::to_json(&r::field(row, "user_id")), type_ = %r::to_json(&r::field(row, "token_type")));
                 self.triggers.after_create__emit_email_verification_created_event(write, subject).await?;
             }
             // `after_verify`: after transition verify (email_verification.hook.yaml:196)
@@ -178,7 +178,7 @@ impl WriteHooks<EmailVerificationToken> for EmailVerificationTokenWriteHooks {
             if matches!(change, Change::Transitioned { transition, .. } if transition == "expire") {
                 self.triggers.after_expire__set_archived(write, change.before().unwrap_or(subject), subject).await?;
                 self.triggers.after_expire__set_archived_at(write, change.before().unwrap_or(subject), subject).await?;
-                tracing::info!(target: "backbone::trigger", trigger = "EmailVerificationToken.after_expire", correlation_id = %write.correlation_id, log_event = "email_verification.expired", token_id = %r::to_json(&r::field(row, "id")), user_id = %r::to_json(&r::field(row, "user_id")), email = %r::to_json(&r::field(row, "email")));
+                tracing::info!(target: "backbone::trigger", trigger = "EmailVerificationToken.after_expire", correlation_id = %write.correlation_id, log_event = "email_verification.expired", token_id = %r::to_json(&r::field(row, "id")), user_id = %r::to_json(&r::field(row, "user_id")));
                 {
                     let mut data = serde_json::Map::new();
                     let body: Option<String> = None;
@@ -209,7 +209,7 @@ impl WriteHooks<EmailVerificationToken> for EmailVerificationTokenWriteHooks {
                     };
                     write.stage(request.record("EmailVerificationToken", &aggregate_id, company, write)).await?;
                 }
-                tracing::info!(target: "backbone::trigger", trigger = "EmailVerificationToken.on_enter pending", correlation_id = %write.correlation_id, log_event = "email_verification.created", token_id = %r::to_json(&r::field(row, "id")), user_id = %r::to_json(&r::field(row, "user_id")), email = %r::to_json(&r::field(row, "email")), type_ = %r::to_json(&r::field(row, "token_type")));
+                tracing::info!(target: "backbone::trigger", trigger = "EmailVerificationToken.on_enter pending", correlation_id = %write.correlation_id, log_event = "email_verification.created", token_id = %r::to_json(&r::field(row, "id")), user_id = %r::to_json(&r::field(row, "user_id")), type_ = %r::to_json(&r::field(row, "token_type")));
             }
             // `on_enter verified`: on_enter verified (email_verification.hook.yaml:21)
             if matches!(change, Change::Transitioned { to: Some(to), .. } if to == "verified") {
@@ -232,7 +232,7 @@ impl WriteHooks<EmailVerificationToken> for EmailVerificationTokenWriteHooks {
             if matches!(change, Change::Transitioned { to: Some(to), .. } if to == "expired") {
                 self.triggers.on_enter_expired__set_archived(write, change.before().unwrap_or(subject), subject).await?;
                 self.triggers.on_enter_expired__set_archived_at(write, change.before().unwrap_or(subject), subject).await?;
-                tracing::info!(target: "backbone::trigger", trigger = "EmailVerificationToken.on_enter expired", correlation_id = %write.correlation_id, log_event = "email_verification.expired", token_id = %r::to_json(&r::field(row, "id")), user_id = %r::to_json(&r::field(row, "user_id")), email = %r::to_json(&r::field(row, "email")));
+                tracing::info!(target: "backbone::trigger", trigger = "EmailVerificationToken.on_enter expired", correlation_id = %write.correlation_id, log_event = "email_verification.expired", token_id = %r::to_json(&r::field(row, "id")), user_id = %r::to_json(&r::field(row, "user_id")));
             }
             // `on_enter revoked`: on_enter revoked (email_verification.hook.yaml:36)
             if matches!(change, Change::Transitioned { to: Some(to), .. } if to == "revoked") {

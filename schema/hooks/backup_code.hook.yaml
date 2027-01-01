@@ -128,7 +128,7 @@ triggers:
       - "set: used_user_agent = $context.user_agent"
       - "increment: usage_count in User where id == user_id"
       - "update: last_mfa_used = now() in User where id == user_id"
-      - "log(backup_code.used, { user_id: user_id, batch_id: batch_id, code_index: code_index, ip_address: $context.ip_address })"
+      - "log(backup_code.used, { user_id: user_id, batch_id: batch_id, code_index: code_index })"
       - "emit: BackupCodeUsedEvent(code_id: id, user_id: user_id, batch_id: batch_id, code_index: code_index, used_at: now() })"
       - "regenerate_if_needed(batch_id)"
 

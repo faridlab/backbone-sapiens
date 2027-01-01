@@ -15,7 +15,7 @@ states:
     active:
       initial: true
       on_enter:
-        - "log(saml_link.created, { user_id: user_id, provider_id: provider_id, saml_user_id: saml_user_id })"
+        - "log(saml_link.created, { user_id: user_id, provider_id: provider_id })"
         - "emit: SAMLLinkCreatedEvent(user_id: user_id, provider_id: provider_id, saml_user_id: saml_user_id)"
 
     inactive:
@@ -139,7 +139,7 @@ events:
 triggers:
   after_create:
     actions:
-      - "log(saml_link.created, { user_id: user_id, provider_id: provider_id, saml_user_id: saml_user_id, saml_email: saml_email })"
+      - "log(saml_link.created, { user_id: user_id, provider_id: provider_id })"
       - "emit: SAMLLinkCreatedEvent(user_id: user_id, provider_id: provider_id, saml_user_id: saml_user_id)"
       - "invalidate_user_auth_cache(user_id)"
 

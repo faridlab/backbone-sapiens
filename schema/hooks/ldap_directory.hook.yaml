@@ -29,7 +29,7 @@ states:
 
     error:
       on_enter:
-        - "log(ldap_directory.error, { directory_name: name, last_error: last_error })"
+        - "log(ldap_directory.error, { directory_name: name })"
 
   transitions:
     activate:

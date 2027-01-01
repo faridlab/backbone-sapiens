@@ -3,6 +3,8 @@
 //! can get a new verification code, and an unverified account says so at
 //! sign-in, while no answer tells a stranger which addresses have an account.
 
+use std::time::Duration;
+
 use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
 use axum::Router;
@@ -95,6 +97,18 @@ impl Fixture {
         .bind(email)
         .fetch_all(self.pool())
         .await?)
+    }
+
+    /// The pending codes once they are others than `old`: a code is stored after the answer.
+    async fn codes_other_than(&self, email: &str, old: &[String]) -> Result<Vec<String>, BoxError> {
+        for _ in 0..250 {
+            let codes = self.codes(email).await?;
+            if !codes.is_empty() && codes != old {
+                return Ok(codes);
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        Err(format!("{email} got no new code").into())
     }
 
     /// Replace the code only its owner's mailbox holds by one the test knows.
@@ -262,9 +276,8 @@ async fn a_new_code_replaces_the_old_one_and_verifies() -> TestResult {
 
     let answer = f.resend(email).await?;
     assert_eq!(answer.0, StatusCode::OK, "{}", answer.1);
-    let codes = f.codes(email).await?;
-    assert_eq!(codes.len(), 1);
-    assert_ne!(codes[0], crypto::hash_token("111111"));
+    let old = [crypto::hash_token("111111")];
+    assert_eq!(f.codes_other_than(email, &old).await?.len(), 1);
 
     f.know_code(email, "222222").await?;
     assert_eq!(f.verify(email, "222222").await?.0, StatusCode::OK);
@@ -279,11 +292,13 @@ async fn asking_again_at_once_keeps_the_code_that_was_just_mailed() -> TestResul
     let mailed = f.codes(email).await?;
 
     f.resend(email).await?;
+    // Long enough for a new code to be stored, many times over.
+    tokio::time::sleep(Duration::from_millis(500)).await;
     assert_eq!(f.codes(email).await?, mailed);
 
     f.age_code(email).await?;
     f.resend(email).await?;
-    assert_ne!(f.codes(email).await?, mailed);
+    f.codes_other_than(email, &mailed).await?;
     Ok(())
 }
 

@@ -72,7 +72,7 @@ impl DeviceTrustWriteHooks {
                 self.triggers.after_verify__increment_usage_count(write, subject).await?;
                 self.triggers.after_verify__update_ip_address(write, subject).await?;
                 self.triggers.after_verify__update_location(write, subject).await?;
-                tracing::info!(target: "backbone::trigger", trigger = "DeviceTrust.after_verify", correlation_id = %write.correlation_id, log_event = "device_trust.verified", user_id = %r::to_json(&r::field(row, "user_id")), device_fingerprint = %r::to_json(&r::field(row, "device_fingerprint")));
+                tracing::info!(target: "backbone::trigger", trigger = "DeviceTrust.after_verify", correlation_id = %write.correlation_id, log_event = "device_trust.verified", user_id = %r::to_json(&r::field(row, "user_id")), device_trust_id = %r::to_json(&r::field(row, "id")));
                 self.triggers.after_verify__emit_device_verified_event(write, subject).await?;
             }
             Ok(())
@@ -104,7 +104,7 @@ impl DeviceTrustWriteHooks {
             if true {
                 self.triggers.after_risk_score_update__if_risk_score(write, subject).await?;
                 self.triggers.after_risk_score_update__if_risk_score_2(write, subject).await?;
-                tracing::info!(target: "backbone::trigger", trigger = "DeviceTrust.after_risk_score_update", correlation_id = %write.correlation_id, log_event = "device_trust.risk_updated", user_id = %r::to_json(&r::field(row, "user_id")), device_fingerprint = %r::to_json(&r::field(row, "device_fingerprint")), new_risk_score = %r::to_json(&r::field(row, "risk_score")));
+                tracing::info!(target: "backbone::trigger", trigger = "DeviceTrust.after_risk_score_update", correlation_id = %write.correlation_id, log_event = "device_trust.risk_updated", user_id = %r::to_json(&r::field(row, "user_id")), device_trust_id = %r::to_json(&r::field(row, "id")), new_risk_score = %r::to_json(&r::field(row, "risk_score")));
             }
             Ok(())
         })
@@ -134,7 +134,7 @@ impl DeviceTrustWriteHooks {
             // `after_trust_level_change`: hand-fired (device_trust.hook.yaml:156)
             if true {
                 self.triggers.after_trust_level_change__update_expiry_based_on_new_trust_level(write, subject).await?;
-                tracing::info!(target: "backbone::trigger", trigger = "DeviceTrust.after_trust_level_change", correlation_id = %write.correlation_id, log_event = "device_trust.level_changed", user_id = %r::to_json(&r::field(row, "user_id")), device_fingerprint = %r::to_json(&r::field(row, "device_fingerprint")), new_level = %r::to_json(&r::field(row, "trust_level")));
+                tracing::info!(target: "backbone::trigger", trigger = "DeviceTrust.after_trust_level_change", correlation_id = %write.correlation_id, log_event = "device_trust.level_changed", user_id = %r::to_json(&r::field(row, "user_id")), device_trust_id = %r::to_json(&r::field(row, "id")), new_level = %r::to_json(&r::field(row, "trust_level")));
                 self.triggers.after_trust_level_change__emit_device_trust_level_changed_event(write, subject).await?;
             }
             Ok(())
@@ -173,7 +173,7 @@ impl WriteHooks<DeviceTrust> for DeviceTrustWriteHooks {
                 let row = &serde_json::to_value(change.subject()).map_err(|e| ServiceError::Internal(format!("a row could not be read for its triggers: {e}")))?;
                 // `before_delete`: before_delete (device_trust.hook.yaml:162)
                 if matches!(change, Change::Deleted { hard: false, .. }) {
-                    tracing::info!(target: "backbone::trigger", trigger = "DeviceTrust.before_delete", correlation_id = %write.correlation_id, log_event = "device_trust.revoking", user_id = %r::to_json(&r::field(row, "user_id")), device_fingerprint = %r::to_json(&r::field(row, "device_fingerprint")));
+                    tracing::info!(target: "backbone::trigger", trigger = "DeviceTrust.before_delete", correlation_id = %write.correlation_id, log_event = "device_trust.revoking", user_id = %r::to_json(&r::field(row, "user_id")), device_trust_id = %r::to_json(&r::field(row, "id")));
                 }
             }
             Ok(())
@@ -204,13 +204,13 @@ impl WriteHooks<DeviceTrust> for DeviceTrustWriteHooks {
             // `after_create`: after_create (device_trust.hook.yaml:135)
             if matches!(change, Change::Created { .. }) {
                 self.triggers.after_create__set_auto_expiry_based_on_trust_level(write, subject).await?;
-                tracing::info!(target: "backbone::trigger", trigger = "DeviceTrust.after_create", correlation_id = %write.correlation_id, log_event = "device_trust.created", user_id = %r::to_json(&r::field(row, "user_id")), device_fingerprint = %r::to_json(&r::field(row, "device_fingerprint")), device_name = %r::to_json(&r::field(row, "device_name")), trust_level = %r::to_json(&r::field(row, "trust_level")));
+                tracing::info!(target: "backbone::trigger", trigger = "DeviceTrust.after_create", correlation_id = %write.correlation_id, log_event = "device_trust.created", user_id = %r::to_json(&r::field(row, "user_id")), device_trust_id = %r::to_json(&r::field(row, "id")), trust_level = %r::to_json(&r::field(row, "trust_level")));
                 self.triggers.after_create__emit_device_trusted_event(write, subject).await?;
             }
             // `after_delete`: after_delete (device_trust.hook.yaml:166)
             if matches!(change, Change::Deleted { hard: false, .. }) {
                 self.triggers.after_delete__invalidate_sessions_for_device(write, subject).await?;
-                tracing::info!(target: "backbone::trigger", trigger = "DeviceTrust.after_delete", correlation_id = %write.correlation_id, log_event = "device_trust.revoked", user_id = %r::to_json(&r::field(row, "user_id")), device_fingerprint = %r::to_json(&r::field(row, "device_fingerprint")));
+                tracing::info!(target: "backbone::trigger", trigger = "DeviceTrust.after_delete", correlation_id = %write.correlation_id, log_event = "device_trust.revoked", user_id = %r::to_json(&r::field(row, "user_id")), device_trust_id = %r::to_json(&r::field(row, "id")));
                 self.triggers.after_delete__emit_device_trust_revoked_event(write, subject).await?;
             }
             Ok(())

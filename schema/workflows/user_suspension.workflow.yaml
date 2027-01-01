@@ -11,6 +11,10 @@
 # "not your own account" rule against the event's requester. Status mapping:
 # the old `archived` terminal (nothing more will happen, the user stays
 # suspended) ends `expired` — the instance's own 90-day deadline passed.
+#
+# A run ends its own suspension only. The suspend verb notes the run in the
+# user's metadata, a later suspension replaces the note, and the unsuspend verb
+# leaves the user alone when the note is not its own.
 
 name: UserSuspension
 description: |
@@ -37,8 +41,8 @@ config:
   timeout: 90d
   persistence: true
 
-context:
-  user: null
+functions:
+  - has_role
 
 steps:
   - name: get_user
@@ -49,13 +53,17 @@ steps:
       id: "{{ context.user_id }}"
     on_success:
       set:
-        user: "{{ result }}"
+        # The engine keeps each step's answer as `result`; this one is the whole row,
+        # with the password hash. The steps need only that there is such a user, and the
+        # id as the database writes it: the waits compare it as text.
+        user_id: "{{ result.id }}"
+        result: null
       next: validate_not_admin
 
   - name: validate_not_admin
     type: condition
     conditions:
-      - if: "!context.user.roles.includes('ADMIN')"
+      - if: "!has_role(user_id, 'admin')"
         next: record_suspension
       - else: true
         next: error_cannot_suspend_admin
@@ -74,7 +82,6 @@ steps:
       target_user_id: "{{ context.user_id }}"
       severity: warning
       details:
-        reason: "{{ context.reason }}"
         duration: "{{ context.duration }}"
         allow_appeal: "{{ context.allow_appeal }}"
     on_success:
@@ -101,11 +108,16 @@ steps:
 
 
 
-  # Temporary suspension path
+  # Temporary suspension path. Lifting the suspension by hand ends this wait too;
+  # otherwise the timer would still be set when the user is suspended again.
   - name: schedule_unsuspension
     type: wait
     wait_for:
+      event: UserUnsuspendedEvent
+      condition: "event.user_id == context.user_id"
       timeout: "{{ context.duration }}"
+    on_event:
+      next: log_unsuspension
     on_timeout:
       next: auto_unsuspend
 

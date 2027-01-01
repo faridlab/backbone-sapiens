@@ -405,9 +405,9 @@ dependencies = [
 
 [[package]]
 name = "backbone-email"
-version = "3.7.0"
+version = "3.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "77de8ae71ddbda1dce0bb9be0408c297b51f6e1765bf3d9561f5d03dc2f0f4f8"
+checksum = "71d04e15ee61d3669bb813da69b684acb462b45a1c03a8efe15f55d38f3eb11c"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -477,7 +477,7 @@ dependencies = [
 
 [[package]]
 name = "backbone-sapiens"
-version = "0.23.0"
+version = "0.24.0"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -1098,7 +1098,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1936,7 +1936,6 @@ dependencies = [
  "quoted_printable",
  "socket2 0.6.5",
  "tokio",
- "tracing",
  "url",
 ]
 
@@ -2755,7 +2754,7 @@ dependencies = [
  "once_cell",
  "socket2 0.5.10",
  "tracing",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3050,7 +3049,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3716,10 +3715,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "once_cell",
  "rustix",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

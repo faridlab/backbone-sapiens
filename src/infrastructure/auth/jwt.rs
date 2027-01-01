@@ -42,7 +42,7 @@ impl JwtConfig {
 }
 
 /// JWT claims structure — inserted into request extensions by the auth middleware.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Claims {
     pub sub: String,        // Subject (user ID)
     pub exp: usize,         // Expiration time
@@ -56,6 +56,21 @@ pub struct Claims {
     /// issued before the claim existed, or by a host that opened no session.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sid: Option<Uuid>,
+}
+
+/// Without the address, so that a debug log does not hold it.
+impl std::fmt::Debug for Claims {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Claims")
+            .field("sub", &self.sub)
+            .field("exp", &self.exp)
+            .field("iat", &self.iat)
+            .field("iss", &self.iss)
+            .field("aud", &self.aud)
+            .field("roles", &self.roles)
+            .field("sid", &self.sid)
+            .finish_non_exhaustive()
+    }
 }
 
 /// JWT service for token generation and validation.

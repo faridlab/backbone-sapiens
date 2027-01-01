@@ -31,12 +31,22 @@ pub const SCOPE_MFA_STEP_UP: &str = "mfa:step_up";
 
 /// An issued trusted-device key: the plaintext key is returned ONCE at issue
 /// time; only its hash is persisted.
-#[derive(Debug)]
 pub struct IssuedTrustKey {
     pub key_id: Uuid,
     pub key: String,
     pub scope: String,
     pub expires_at: DateTime<Utc>,
+}
+
+/// Without the key, so that a debug log does not hold it.
+impl std::fmt::Debug for IssuedTrustKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("IssuedTrustKey")
+            .field("key_id", &self.key_id)
+            .field("scope", &self.scope)
+            .field("expires_at", &self.expires_at)
+            .finish_non_exhaustive()
+    }
 }
 
 /// A key that verified on presentation.
@@ -137,6 +147,22 @@ impl DeviceTrustKeyService {
         .execute(&self.pool)
         .await?;
         Ok(res.rows_affected())
+    }
+
+    /// Delete every key of a user for good, on the caller's open write transaction, when the
+    /// account itself is deleted. Answers how many there were.
+    ///
+    /// # Errors
+    /// The database error.
+    pub(crate) async fn delete_all_for_user_on_tx(
+        conn: &mut sqlx::PgConnection,
+        user_id: Uuid,
+    ) -> Result<u64, sqlx::Error> {
+        let deleted = sqlx::query("DELETE FROM sapiens.device_trust_keys WHERE user_id = $1")
+            .bind(user_id)
+            .execute(conn)
+            .await?;
+        Ok(deleted.rows_affected())
     }
 
     /// Revoke every outstanding key for a user. Called from the password

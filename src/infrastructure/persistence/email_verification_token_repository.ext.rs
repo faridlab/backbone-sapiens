@@ -99,6 +99,18 @@ impl EmailVerificationTokenRepository {
         .await?;
         Ok(row.map(|(t,)| t))
     }
+    /// Delete every token of a user for good, on the caller's open write transaction: a token
+    /// keeps the address it was sent to. Answers how many there were.
+    ///
+    /// # Errors
+    /// The database error.
+    pub(crate) async fn delete_all_for_user_on_tx(
+        conn: &mut sqlx::PgConnection,
+        user_id: Uuid,
+    ) -> Result<u64, sqlx::Error> {
+        let sql = format!("DELETE FROM {TABLE_NAME} WHERE user_id = $1");
+        Ok(sqlx::query(&sql).bind(user_id).execute(conn).await?.rows_affected())
+    }
     /// Revoke all pending tokens for a given user.
     pub async fn revoke_pending_for_user(&self, user_id: Uuid) -> Result<()> {
         let sql = format!(

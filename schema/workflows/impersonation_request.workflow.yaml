@@ -182,7 +182,6 @@ steps:
       details:
         session_id: "{{ session_id }}"
         max_duration_minutes: "{{ context.max_duration_minutes }}"
-        reason: "{{ context.reason }}"
 
     on_success:
       next: monitor_session

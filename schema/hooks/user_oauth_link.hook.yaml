@@ -22,14 +22,14 @@ states:
     active:
       on_enter:
         - "sync_oauth_profile()"
-        - "log(oauth_link.linked, { user_id: user_id, provider: oauth_provider.provider_name, provider_user_id: provider_user_id })"
+        - "log(oauth_link.linked, { user_id: user_id, provider: oauth_provider.provider_name, link_id: id })"
         - "emit: OAuthLinkCreatedEvent(link_id: id, user_id: user_id, provider: oauth_provider.provider_name, provider_user_id: provider_user_id })"
 
     revoked:
       final: true
       on_enter:
         - "revoke_oauth_tokens()"
-        - "log(oauth_link.unlinked, { user_id: user_id, provider: oauth_provider.provider_name, provider_user_id: provider_user_id, reason: $context.reason })"
+        - "log(oauth_link.unlinked, { user_id: user_id, provider: oauth_provider.provider_name, link_id: id })"
         - "emit: OAuthLinkDeletedEvent(link_id: id, user_id: user_id, provider: oauth_provider.provider_name, provider_user_id: provider_user_id })"
 
   transitions:
@@ -171,7 +171,7 @@ triggers:
   after_create:
     actions:
       - "sync_oauth_profile()"
-      - "log(oauth_link.linked, { user_id: user_id, provider: oauth_provider.provider_name, provider_user_id: provider_user_id, ip_address: $context.ip_address })"
+      - "log(oauth_link.linked, { user_id: user_id, provider: oauth_provider.provider_name, link_id: id })"
       - "emit: OAuthLinkCreatedEvent(link_id: id, user_id: user_id, provider: oauth_provider.provider_name, provider_user_id: provider_user_id })"
 
   after_update_sync_enabled_true:
@@ -182,19 +182,19 @@ triggers:
   after_update_is_primary_true:
     actions:
       - "set_other_links_as_non_primary(user_id)"
-      - "log(oauth_link.made_primary, { user_id: user_id, provider: oauth_provider.provider_name, provider_user_id: provider_user_id })"
+      - "log(oauth_link.made_primary, { user_id: user_id, provider: oauth_provider.provider_name, link_id: id })"
       - "emit: OAuthLinkMadePrimaryEvent(link_id: id, user_id: user_id, provider: oauth_provider.provider_name })"
 
   before_delete:
     actions:
       - "validate_not_last_auth_method(user_id)"
-      - "log(oauth_link.deleting, { user_id: user_id, provider: oauth_provider.provider_name, provider_user_id: provider_user_id })"
+      - "log(oauth_link.deleting, { user_id: user_id, provider: oauth_provider.provider_name, link_id: id })"
 
   after_delete:
     actions:
       - "revoke_oauth_tokens()"
       - "notify_oauth_link_unlinked()"
-      - "log(oauth_link.unlinked, { user_id: user_id, provider: oauth_provider.provider_name, provider_user_id: provider_user_id, reason: $context.reason })"
+      - "log(oauth_link.unlinked, { user_id: user_id, provider: oauth_provider.provider_name, link_id: id })"
       - "emit: OAuthLinkDeletedEvent(link_id: id, user_id: user_id, provider: oauth_provider.provider_name, provider_user_id: provider_user_id })"
 
   after_sync:

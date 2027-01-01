@@ -1,6 +1,6 @@
 [package]
 name = "backbone-sapiens"
-version = "0.23.0"
+version = "0.24.0"
 edition = "2021"
 description = "Sapiens Bounded Context: User Management Module for Backbone Framework"
 license = "MIT OR Apache-2.0"
@@ -26,7 +26,8 @@ backbone-core = { version = "3.21.0", features = ["postgres"] }
 backbone-orm = { version = "3.21.0" }
 backbone-auth = { version = "3.0.0" }
 backbone-messaging = { version = "3.0.0" }
-backbone-email = { version = "3.0.0" }
+# backbone-email >= 3.25 logs no mail and sends without blocking the thread it is called on.
+backbone-email = { version = "3.25.0" }
 backbone-outbox = { version = "3.21.0", features = ["write-tx"] }
 
 # Core dependencies

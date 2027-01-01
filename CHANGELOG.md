@@ -7,6 +7,122 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.0] - 2027-01-01
+
+### Security
+
+- **The log held personal data.** Every sign-in wrote the person's e-mail address, and so did every mail
+  sent, refused or, without a mail server, dropped. The hook triggers wrote more: the address of an account
+  on sign-up, address change and deletion; the client's IP address; the name and fingerprint of a device;
+  the link to a finished data export; the person's id at an OAuth provider; and texts people type, such as
+  the reason for an impersonation. No line holds any of it now. They name the user or the row by its id, and
+  the row has the rest. Logs written before this release still hold the data: delete them, or keep them no
+  longer than you may keep the addresses.
+
+  The names of the log events (`log_event`) stay. **A dashboard or alert that reads one of these fields must
+  read the id instead:** `email`, `old_email`, `new_email`, `ip_address`, `device_name`, `file_url`,
+  `justification`, `reason` and `error_message` are gone; `device_fingerprint` became `device_trust_id`, and
+  `provider_user_id` became `link_id`.
+- A mail that could not be sent is logged with the kind of failure and the server's reply code, without the
+  server's words, which often repeat the address.
+- The `Debug` text of `MfaProof`, `EnrolmentStart`, `IssuedChallenge`, `IssuedTrustKey`,
+  `RefreshTokenOwner` and `Claims` leaves out the code, seed, token, key or address they carry.
+
+- **The engine's `PasswordReset` run stored the reset code, a link with it, and the user's password hash**: in
+  its own row (`bb_workflow_instances.context`) and, code and link, in the outbox event that asked for the
+  mail. Now the step that makes the code mails it, as `POST /forgot-password` does, and stores only its hash.
+  **A host that sent this mail itself**, from the `NotificationRequested` event with the trigger
+  `PasswordReset.send_reset_email`, must stop: that event is gone. The code lives 15 minutes, as the mail says;
+  it lived an hour. The account-deletion and suspension runs also kept the whole user row and now keep only
+  what their steps read. A run that is waiting goes on as before; the few caught between two other steps end
+  without a reset or a deletion, and the person asks again. Rows written before this release keep what
+  they hold; the codes in them have run out, the password hashes have not, so clear `context -> 'user'` and
+  `context -> 'result'` of finished runs.
+- **The engine also kept the answer of every step, as `context -> 'result'`**: the whole user row with the
+  password hash, after the steps that read or suspend a user, in the runs `AccountDeletion`,
+  `UserSuspension`, `PasswordReset` and `UserAnonymizationRequest`. A run that failed there kept it for good.
+  Those steps now leave nothing there, and `suspend_user` and `unsuspend_user` answer only the id and the
+  status.
+- **The time of an answer told whether an address has an account.** `POST /forgot-password`,
+  `/resend-verification` and `/register` waited for the mail server, and for the code to be stored, only when
+  there was a mail to send. They now answer after the lookup of the account (`/register` after the account
+  is made) and do the rest afterwards; a failure is logged with the user's id. **A test that reads the code
+  or the mail right after the answer must wait for it.** A process that stops in that moment sends no mail,
+  and the person asks again.
+- **A password reset left the codes of other mails valid**, so an older mail could change the password once
+  more within its 15 minutes. A reset now spends every code of the account.
+- The suspension workflow refused nobody: the check that an administrator cannot be suspended read a field
+  users do not have. It now reads the roles of the user and refuses one who has `ADMIN` or `SUPER_ADMIN`.
+- **Who counts as an administrator in a workflow** is now one question to the database: a live user who holds
+  `ADMIN` or `SUPER_ADMIN`. It read only the first 100 roles of a user and did not know `SUPER_ADMIN`. When the
+  roles cannot be read, the step fails and nothing is done. This holds for deletion, suspension, data export,
+  anonymization and impersonation.
+- **The `AccountDeletion` workflow checks who asks.** The event names the requester (`requested_by`), and the
+  workflow believed it. Now the user confirms with the password, an administrator may delete the account of
+  somebody else, and every other requester is refused: a user without that role, an unknown one, or none. Ids are
+  compared as ids, so one in capitals is the same person and still needs the password. **What the module cannot
+  know is whether the event is true:** the host must put the signed-in user into `requested_by`, never a value
+  from the request. The same goes for `suspended_by`, where the module refuses only a user who suspends
+  themself, and for `PasswordConfirmedEvent`, which the host sends after it has checked the password.
+- **A deletion waits 30 days unless the event says `skip_grace_period: true`.** A missing or empty value used to
+  delete the user's own account at once.
+- **The last administrator cannot be deleted.** The workflow refuses when it is asked and again when the time
+  comes, and only administrators with an active account count.
+- **More is removed with an account:** the e-mail verification codes, which hold the address, and the keys of
+  remembered devices. More than 100 roles, sessions or codes are all removed; the rest stayed before. The run no
+  longer keeps the name and address after it ends, whether the account was deleted or not. An open verification
+  code no longer changes an account that is deleted.
+- **`change_password` left the reset codes of earlier mails valid**, so one of them could change the password
+  again within its 15 minutes. It now spends them with the change.
+- **A mail server that hangs costs the person an attempt.** The forms answer before the mail is sent, and a
+  send gives up after its limit (60 seconds by default), so a mail can be lost while the request has already
+  been counted against the hourly limit. Mails still waiting when the process stops are lost the same way.
+  The log says so; the person has to ask again.
+- **Two or more requests at the same moment can still each send a verification mail.** `/resend-verification`
+  keeps two minutes between two mails, but looks before it writes, so parallel requests pass together. The
+  limits on the public forms bound how many. This release leaves it as it is.
+
+`AccountDeletionActions` has the new methods `revoke_user_roles`, `fn_same_user`, `fn_has_role` and
+`fn_is_last_administrator`, and `UserSuspensionActions` has `fn_has_role`. An implementation outside this crate
+must add them.
+
+- The `audit_log` steps of the workflows, which write to the log, no longer name an e-mail address, an IP
+  address, or a reason or note that a person typed.
+
+- **Needs `backbone-email` 3.25 or later.** Up to 3.24 it logged every mail in full at debug level, with its
+  code, and the mail account's password. It also blocked a thread of the server while it sent, which with the
+  mails that now go out after the answer could hold up other answers for as long as the mail server took.
+
+### Fixed
+
+- **The `AccountDeletion` workflow deleted nobody.** Each run failed: with a grace period when it noted the
+  date, without one at its last step, after the sessions, roles and profile were gone. Both steps wrote fields
+  that the user service refuses. They now write them in the step's own transaction. **A host that
+  sends `AccountDeletionRequestedEvent` gets real deletions from now on.** Runs that failed before stay failed
+  and nobody is told: look for them (`workflow = 'AccountDeletion' AND status IN ('failed', 'compensated')` in
+  `bb_workflow_instances`; a run that broke at a step ends as `compensated`) and ask for those deletions again. An account that is not active can be deleted too and keeps its status.
+- **A suspension never ended.** The step that lifts it looked for the user under a wrong name and failed, after
+  the time was up and when an administrator lifted it in the workflow. **Suspensions with a duration now really
+  end, and those that are still waiting end at their time.** Look through them before you update
+  (`workflow = 'UserSuspension' AND status = 'waiting'`) if somebody should stay suspended. Runs that failed
+  before stay failed, and their users stay suspended until somebody lifts it. The check for
+  administrators reads the global roles: an organisation's own `ADMIN` can be suspended. The one that keeps the
+  last administrator takes a row lock, so the host's database role needs `UPDATE` on `roles`.
+- **A run lifts only its own suspension.** The run is noted in the user's metadata (`suspended_by_run`); the last
+  suspension counts, also when it is shorter. So a timer no longer ends a permanent suspension that came after
+  it, one made by hand outside the workflow, or brings a deleted account back. `UserUnsuspendedEvent` now also
+  ends a suspension with a duration. A suspension from an earlier version has no such note: its run lifts it if
+  it is the last run that suspended the user and nobody has suspended the user again with this version. If a
+  user was suspended again by hand before the update, the older run cannot tell and lifts that one too.
+- **The plain-text part of every mail was unreadable.** It held the names of the HTML tags in place of the
+  words, so a person whose mail program shows only text saw no code. It now has the words of the mail.
+- **Signing up, or a few failed sign-ins or codes, used up a person's password reset.** `POST /forgot-password`
+  allows three requests an hour for an address and counted them together with the other public forms: after
+  three sign-ups or wrong codes, or in the first quarter of an hour three failed sign-ins, it answered 429.
+  It now has a count of its own. The totals are no higher: still three resets an hour for an address, five
+  resets and sign-ups together, and ten of all the forms that shared the count; for a client 20, and 30 with
+  the sign-ins. Five sign-ups within an hour therefore still leave no reset.
+
 ## [0.23.0] - 2026-12-31
 
 **Read this first.** Two answers change without any change in a host's code. In cookie mode a sign-in

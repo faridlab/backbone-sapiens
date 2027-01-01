@@ -2,7 +2,7 @@
 //!
 //! Wraps the backbone-email SMTP service with auth-specific email templates.
 
-use backbone_email::{EmailAddress, EmailMessage, EmailService, SmtpEmailService};
+use backbone_email::{EmailAddress, EmailError, EmailMessage, EmailService, SmtpEmailService};
 use chrono::Utc;
 use tracing::{error, info, warn};
 
@@ -41,7 +41,8 @@ impl AuthEmailService {
         }
     }
 
-    /// Send an email. Falls back to logging if SMTP is unavailable.
+    /// Send an email. Without SMTP it is dropped with a log line. No line says who the mail was for
+    /// or what it held: a developer who needs the code reads it in a local mail catcher.
     async fn send(&self, to: &str, subject: &str, html: &str) {
         // Also add plain text version for better deliverability
         let text = html_to_text(html);
@@ -60,17 +61,14 @@ impl AuthEmailService {
         match &self.smtp {
             Some(svc) => match svc.send(message).await {
                 Ok(report) => {
-                    info!("Email sent to {} [id={}]", to, report.message_id);
+                    info!("Email sent [id={}]", report.message_id);
                 }
                 Err(e) => {
-                    error!("Failed to send email to {}: {}", to, e);
+                    error!("Failed to send email: {}", failure_without_address(&e));
                 }
             },
             None => {
-                info!(
-                    "Email service not configured — logged email to={} subject={}",
-                    to, subject
-                );
+                warn!("Email service not configured; an email was not sent");
             }
         }
     }
@@ -88,8 +86,6 @@ impl AuthEmailService {
 
     /// Send password reset OTP email.
     pub async fn send_password_reset_email(&self, to: &str, otp: &str) {
-        // Security: Don't log OTP in plain text - only log recipient
-        info!("Sending password reset email to {}", to);
         let otp_code = format!("<p>Your password reset code is:</p>{}<p>This code expires in <strong>15 minutes</strong>.</p>{}",
             OTP_CODE_STYLE.replace("{}", otp),
             EMAIL_FOOTER_PASSWORD_RESET
@@ -110,6 +106,17 @@ impl AuthEmailService {
         let html = format!("{}<h2>Password Changed</h2>{}{}", EMAIL_CONTAINER_START, body, EMAIL_CONTAINER_END);
         let subject = format!("Your password was changed — {}", self.from_name);
         self.send(to, &subject, &html).await;
+    }
+}
+
+/// What went wrong, without the words of the mail server: they often repeat the recipient's address.
+fn failure_without_address(error: &EmailError) -> &str {
+    match error {
+        // "permanent error (550): 5.1.1 <someone@example.com> unknown": the part before the colon
+        // is the mail library's own.
+        EmailError::SmtpSend(text) => text.split(':').next().unwrap_or_default(),
+        EmailError::InvalidEmail(_) => "an address is not valid",
+        _ => "the email could not be written",
     }
 }
 
@@ -150,7 +157,7 @@ fn init_smtp() -> Option<SmtpEmailService> {
         }
         Err(e) => {
             warn!(
-                "Email service unavailable: {}. Emails will be logged only.",
+                "Email service unavailable: {}. Emails will not be sent.",
                 e
             );
             None
@@ -177,20 +184,29 @@ fn remove_style_tags(html: &str) -> String {
     result
 }
 
-/// Convert HTML entities to their text equivalents.
+/// Convert HTML entities to their text equivalents. `&amp;` goes last: what it uncovers is text.
 fn decode_html_entities(html: &str) -> String {
     html.replace("&nbsp;", " ")
-        .replace("&amp;", "&")
         .replace("&lt;", "<")
         .replace("&gt;", ">")
+        .replace("&amp;", "&")
 }
 
-/// Strip remaining HTML tags after structured replacements.
+/// Drop every tag and keep the text between them; the end of a paragraph or heading ends a line.
 fn strip_html_tags(html: &str) -> String {
-    html.split('<')
-        .map(|s| s.split('>').next().unwrap_or(s))
-        .collect::<Vec<&str>>()
-        .join("")
+    let mut text = String::with_capacity(html.len());
+    for (n, piece) in html.split('<').enumerate() {
+        // The first piece stands before any tag.
+        let (tag, after) = if n == 0 { ("", piece) } else { piece.split_once('>').unwrap_or((piece, "")) };
+        match tag.split([' ', '/']).next() {
+            Some("br") => text.push('\n'),
+            Some("hr") => text.push_str("\n---\n"),
+            _ if matches!(tag, "/p" | "/h1" | "/h2" | "/div") => text.push('\n'),
+            _ => {}
+        }
+        text.push_str(after);
+    }
+    text
 }
 
 /// Clean up whitespace: trim lines and remove empty lines.
@@ -205,35 +221,11 @@ fn cleanup_whitespace(text: &str) -> String {
 /// Simple HTML to text conversion for email plain text fallback.
 /// Handles common HTML tags for the simple email templates used in this service.
 fn html_to_text(html: &str) -> String {
-    let mut result = html.to_string();
-
-    // Remove style tags with content
-    result = remove_style_tags(&result);
-
-    // Replace common tags with text equivalents
-    result = result
-        .replace("<h2>", "")
-        .replace("</h2>", "\n\n")
-        .replace("<h1>", "")
-        .replace("</h1>", "\n\n")
-        .replace("<p>", "")
-        .replace("</p>", "\n\n")
-        .replace("<strong>", "")
-        .replace("</strong>", "")
-        .replace("<b>", "")
-        .replace("</b>", "")
-        .replace("<br>", "\n")
-        .replace("<br/>", "\n")
-        .replace("<br />", "\n")
-        .replace("<hr>", "\n---\n")
-        .replace("<hr/>", "\n---\n");
-
-    // Decode HTML entities
-    result = decode_html_entities(&result);
-
-    // Strip any remaining HTML tags
-    result = strip_html_tags(&result);
-
-    // Clean up whitespace
-    cleanup_whitespace(&result)
+    let text = strip_html_tags(&remove_style_tags(html));
+    // Decoded after the tags are gone, so that a decoded `<` is never read as one.
+    cleanup_whitespace(&decode_html_entities(&text))
 }
+
+#[cfg(test)]
+#[path = "email_tests.rs"]
+mod tests;

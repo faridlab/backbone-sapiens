@@ -15,7 +15,7 @@ states:
     active:
       initial: true
       on_enter:
-        - "log(impersonation.started, { admin_id: admin_id, target_user_id: target_user_id, session_id: session_id, reason: reason })"
+        - "log(impersonation.started, { admin_id: admin_id, target_user_id: target_user_id, session_id: session_id })"
         - "emit: ImpersonationStartedEvent(admin_id: admin_id, target_user_id: target_user_id, session_id: session_id, reason: reason, max_duration_minutes: max_duration_minutes)"
         - "notify(admin_id, impersonation_started, { target_user_id: target_user_id })"
 
@@ -186,7 +186,7 @@ events:
 triggers:
   after_create:
     actions:
-      - "log(impersonation.started, { admin_id: admin_id, target_user_id: target_user_id, reason: reason, max_duration: max_duration_minutes })"
+      - "log(impersonation.started, { admin_id: admin_id, target_user_id: target_user_id, max_duration: max_duration_minutes })"
       - "create: AuditLog(user_id: admin_id, action: 'impersonation_started', resource_type: 'user', resource_id: target_user_id.toString(), details: { reason: reason, max_duration_minutes: max_duration_minutes })"
       - "notify(target_user_id, account_impersonated, { admin_id: admin_id })"
     if: "target_user_id != admin_id"
@@ -198,7 +198,7 @@ triggers:
 
   after_terminate:
     actions:
-      - "log(impersonation.terminated, { admin_id: admin_id, target_user_id: target_user_id, terminated_by: terminated_by, reason: termination_reason })"
+      - "log(impersonation.terminated, { admin_id: admin_id, target_user_id: target_user_id, terminated_by: terminated_by })"
       - "notify(admin_id, impersonation_terminated, { target_user_id: target_user_id, reason: termination_reason })"
 
   scheduled_expiry_check:

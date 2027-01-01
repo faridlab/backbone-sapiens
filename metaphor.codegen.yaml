@@ -266,6 +266,7 @@ user_owned:
   - "src/exports/types.rs"
   - "src/infrastructure/auth/crypto.rs"
   - "src/infrastructure/auth/email.rs"
+  - "src/infrastructure/auth/email_tests.rs"
   - "src/infrastructure/auth/jwt.rs"
   - "src/infrastructure/auth/mod.rs"
   - "src/infrastructure/auth/refresh_cookie.rs"

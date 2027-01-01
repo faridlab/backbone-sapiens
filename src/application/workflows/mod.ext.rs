@@ -102,7 +102,7 @@ pub fn build_background_tasks_with_runtime(
             services.clone(),
             Arc::new(ImpersonationRequestActionsImpl::new(runtime.clone())),
         )),
-        Arc::new(PasswordResetWorkflow::new(services.clone(), Arc::new(PasswordResetActionsImpl))),
+        Arc::new(PasswordResetWorkflow::new(services.clone(), Arc::new(PasswordResetActionsImpl::default()))),
         Arc::new(SecurityEventResponseWorkflow::new(
             services.clone(),
             Arc::new(SecurityEventResponseActionsImpl::new(runtime.clone())),
@@ -129,6 +129,17 @@ pub fn id_of(params: &serde_json::Value) -> ServiceResult<uuid::Uuid> {
         .ok_or_else(|| ServiceError::Validation("the step names no record id".into()))
 }
 
+/// The transaction the engine opened for the step.
+pub(crate) fn step_tx() -> ServiceResult<std::sync::Arc<backbone_orm::WriteTx>> {
+    backbone_orm::current_write_tx()
+        .ok_or_else(|| ServiceError::Internal("no write transaction is active for the step".into()))
+}
+
+/// The argument `at` of a workflow function, as a uuid; `None` when it is missing or no uuid.
+pub(crate) fn uuid_arg(args: &[serde_json::Value], at: usize) -> Option<uuid::Uuid> {
+    args.get(at).and_then(serde_json::Value::as_str).and_then(|s| uuid::Uuid::parse_str(s).ok())
+}
+
 /// The `user_id` parameter of a step, as a uuid.
 pub fn user_of(params: &serde_json::Value, key: &str) -> ServiceResult<uuid::Uuid> {
     params
@@ -150,22 +161,18 @@ pub fn fields_of(params: &serde_json::Value) -> std::collections::HashMap<String
 }
 
 /// Whether `user` holds a role named `role` (case-insensitive), from the
-/// module's own role tables.
+/// module's own role tables. Every check for `admin` means an administrator, so
+/// it is also true for `SUPER_ADMIN`.
+///
+/// # Errors
+/// A database error: a role that cannot be read is not a "no", as one caller refuses on a "yes".
 pub async fn user_has_role(runtime: &WorkflowRuntime, user: uuid::Uuid, role: &str) -> ServiceResult<bool> {
-    let mut filters = std::collections::HashMap::new();
-    filters.insert("user_id".to_string(), user.to_string());
-    let (grants, _) = runtime.user_role.list(1, 100, filters).await?;
-    for grant in &grants {
-        let value = serde_json::to_value(grant).map_err(|e| ServiceError::Internal(e.to_string()))?;
-        if let Some(role_id) = value.get("role_id").and_then(|v| v.as_str()) {
-            if let Ok(Some(held)) = runtime.role.get_by_id(role_id).await {
-                if held.name.eq_ignore_ascii_case(role) {
-                    return Ok(true);
-                }
-            }
-        }
-    }
-    Ok(false)
+    use crate::infrastructure::persistence::UserRepository;
+    let wanted = role.to_uppercase();
+    let names = if wanted == "ADMIN" { UserRepository::ADMINISTRATOR_ROLES.to_vec() } else { vec![wanted.as_str()] };
+    UserRepository::holds_a_role(runtime.profile_repository.pool(), user, &names)
+        .await
+        .map_err(|e| ServiceError::Internal(format!("read the roles of the user: {e}")))
 }
 
 /// The e-mail address of a user of this module.

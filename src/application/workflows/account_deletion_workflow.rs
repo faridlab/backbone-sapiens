@@ -21,12 +21,16 @@
 //!     async fn mark_deletion_scheduled(&self, ctx: &WriteCtx, params: &Value, wf: &Value) -> ServiceResult<Value> { todo!() }
 //!     async fn clear_deletion_schedule(&self, ctx: &WriteCtx, params: &Value, wf: &Value) -> ServiceResult<Value> { todo!() }
 //!     async fn generate_data_export(&self, ctx: &WriteCtx, params: &Value, wf: &Value) -> ServiceResult<Value> { todo!() }
+//!     async fn revoke_user_roles(&self, ctx: &WriteCtx, params: &Value, wf: &Value) -> ServiceResult<Value> { todo!() }
 //!     async fn revoke_all_sessions(&self, ctx: &WriteCtx, params: &Value, wf: &Value) -> ServiceResult<Value> { todo!() }
 //!     async fn delete_all_for_user(&self, ctx: &WriteCtx, params: &Value, wf: &Value) -> ServiceResult<Value> { todo!() }
 //!     async fn delete_user_settings(&self, ctx: &WriteCtx, params: &Value, wf: &Value) -> ServiceResult<Value> { todo!() }
 //!     async fn delete_profile(&self, ctx: &WriteCtx, params: &Value, wf: &Value) -> ServiceResult<Value> { todo!() }
 //!     async fn soft_delete_user(&self, ctx: &WriteCtx, params: &Value, wf: &Value) -> ServiceResult<Value> { todo!() }
 //!     async fn schedule_job(&self, ctx: &WriteCtx, params: &Value, wf: &Value) -> ServiceResult<Value> { todo!() }
+//!     async fn fn_has_role(&self, ctx: &WriteCtx, args: &[Value]) -> ServiceResult<Value> { todo!() }
+//!     async fn fn_is_last_administrator(&self, ctx: &WriteCtx, args: &[Value]) -> ServiceResult<Value> { todo!() }
+//!     async fn fn_same_user(&self, ctx: &WriteCtx, args: &[Value]) -> ServiceResult<Value> { todo!() }
 //! }
 //! ```
 
@@ -90,7 +94,15 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
   ],
   "context": [
     [
-      "user",
+      "user_email",
+      null
+    ],
+    [
+      "username",
+      null
+    ],
+    [
+      "deleted_at",
       null
     ],
     [
@@ -164,18 +176,88 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
         "next": "validate_request",
         "set": [
           [
-            "user",
+            "user_id",
             {
               "template": [
                 {
                   "expr": {
                     "path": {
-                      "path": [],
+                      "path": [
+                        {
+                          "key": "id"
+                        }
+                      ],
                       "root": "result"
                     }
                   }
                 }
               ]
+            }
+          ],
+          [
+            "user_email",
+            {
+              "template": [
+                {
+                  "expr": {
+                    "path": {
+                      "path": [
+                        {
+                          "key": "email"
+                        }
+                      ],
+                      "root": "result"
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          [
+            "username",
+            {
+              "template": [
+                {
+                  "expr": {
+                    "path": {
+                      "path": [
+                        {
+                          "key": "username"
+                        }
+                      ],
+                      "root": "result"
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          [
+            "deleted_at",
+            {
+              "template": [
+                {
+                  "expr": {
+                    "path": {
+                      "path": [
+                        {
+                          "key": "metadata"
+                        },
+                        {
+                          "key": "deleted_at"
+                        }
+                      ],
+                      "root": "result"
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          [
+            "result",
+            {
+              "lit": null
             }
           ]
         ]
@@ -205,7 +287,7 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
     {
       "branches": [
         {
-          "next": "check_self_request",
+          "next": "check_last_administrator",
           "set": [],
           "when": {
             "bin": {
@@ -215,7 +297,7 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
                     "path": {
                       "path": [
                         {
-                          "key": "user"
+                          "key": "user_email"
                         }
                       ],
                       "root": "context"
@@ -233,12 +315,6 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
                   "l": {
                     "path": {
                       "path": [
-                        {
-                          "key": "user"
-                        },
-                        {
-                          "key": "metadata"
-                        },
                         {
                           "key": "deleted_at"
                         }
@@ -266,41 +342,98 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
     {
       "branches": [
         {
-          "next": "require_password_confirmation",
+          "next": "log_last_administrator",
           "set": [],
           "when": {
-            "bin": {
-              "l": {
-                "path": {
-                  "path": [
-                    {
-                      "key": "user_id"
-                    }
-                  ],
-                  "root": "context"
+            "call": {
+              "args": [
+                {
+                  "path": {
+                    "path": [
+                      {
+                        "key": "user_id"
+                      }
+                    ],
+                    "root": "context"
+                  }
                 }
-              },
-              "op": "eq",
-              "r": {
-                "path": {
-                  "path": [
-                    {
-                      "key": "requested_by"
-                    }
-                  ],
-                  "root": "context"
-                }
-              }
+              ],
+              "name": "is_last_administrator"
             }
           }
         },
         {
-          "next": "admin_deletion_path",
+          "next": "check_requester",
           "set": []
         }
       ],
       "kind": "condition",
-      "name": "check_self_request"
+      "name": "check_last_administrator"
+    },
+    {
+      "branches": [
+        {
+          "next": "require_password_confirmation",
+          "set": [],
+          "when": {
+            "call": {
+              "args": [
+                {
+                  "path": {
+                    "path": [
+                      {
+                        "key": "user_id"
+                      }
+                    ],
+                    "root": "context"
+                  }
+                },
+                {
+                  "path": {
+                    "path": [
+                      {
+                        "key": "requested_by"
+                      }
+                    ],
+                    "root": "context"
+                  }
+                }
+              ],
+              "name": "same_user"
+            }
+          }
+        },
+        {
+          "next": "check_grace_period",
+          "set": [],
+          "when": {
+            "call": {
+              "args": [
+                {
+                  "path": {
+                    "path": [
+                      {
+                        "key": "requested_by"
+                      }
+                    ],
+                    "root": "context"
+                  }
+                },
+                {
+                  "lit": "admin"
+                }
+              ],
+              "name": "has_role"
+            }
+          }
+        },
+        {
+          "next": "log_requester_refused",
+          "set": []
+        }
+      ],
+      "kind": "condition",
+      "name": "check_requester"
     },
     {
       "event": "PasswordConfirmedEvent",
@@ -336,7 +469,7 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
     {
       "branches": [
         {
-          "next": "start_grace_period",
+          "next": "proceed_with_deletion",
           "set": [],
           "when": {
             "bin": {
@@ -352,13 +485,13 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
               },
               "op": "eq",
               "r": {
-                "lit": false
+                "lit": true
               }
             }
           }
         },
         {
-          "next": "proceed_with_deletion",
+          "next": "start_grace_period",
           "set": []
         }
       ],
@@ -437,16 +570,33 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
             "template": [
               {
                 "expr": {
-                  "path": {
-                    "path": [
+                  "call": {
+                    "args": [
                       {
-                        "key": "user"
+                        "path": {
+                          "path": [
+                            {
+                              "key": "user_email"
+                            }
+                          ],
+                          "root": "context"
+                        }
                       },
                       {
-                        "key": "email"
+                        "path": {
+                          "path": [
+                            {
+                              "key": "user"
+                            },
+                            {
+                              "key": "email"
+                            }
+                          ],
+                          "root": "context"
+                        }
                       }
                     ],
-                    "root": "context"
+                    "name": "coalesce"
                   }
                 }
               }
@@ -469,16 +619,33 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
                   "template": [
                     {
                       "expr": {
-                        "path": {
-                          "path": [
+                        "call": {
+                          "args": [
                             {
-                              "key": "user"
+                              "path": {
+                                "path": [
+                                  {
+                                    "key": "username"
+                                  }
+                                ],
+                                "root": "context"
+                              }
                             },
                             {
-                              "key": "username"
+                              "path": {
+                                "path": [
+                                  {
+                                    "key": "user"
+                                  },
+                                  {
+                                    "key": "username"
+                                  }
+                                ],
+                                "root": "context"
+                              }
                             }
                           ],
-                          "root": "context"
+                          "name": "coalesce"
                         }
                       }
                     }
@@ -572,25 +739,6 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
           {
             "map": [
               [
-                "reason",
-                {
-                  "template": [
-                    {
-                      "expr": {
-                        "path": {
-                          "path": [
-                            {
-                              "key": "reason"
-                            }
-                          ],
-                          "root": "context"
-                        }
-                      }
-                    }
-                  ]
-                }
-              ],
-              [
                 "scheduled_for",
                 {
                   "template": [
@@ -679,11 +827,50 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
       "kind": "action",
       "name": "send_cancellation_email",
       "on_failure": {
-        "next": "cancellation_complete"
+        "next": "cancellation_complete",
+        "set": [
+          [
+            "user_email",
+            {
+              "lit": null
+            }
+          ],
+          [
+            "username",
+            {
+              "lit": null
+            }
+          ],
+          [
+            "user",
+            {
+              "lit": null
+            }
+          ]
+        ]
       },
       "on_success": {
         "next": "cancellation_complete",
-        "set": []
+        "set": [
+          [
+            "user_email",
+            {
+              "lit": null
+            }
+          ],
+          [
+            "username",
+            {
+              "lit": null
+            }
+          ],
+          [
+            "user",
+            {
+              "lit": null
+            }
+          ]
+        ]
       },
       "params": [
         [
@@ -698,16 +885,33 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
             "template": [
               {
                 "expr": {
-                  "path": {
-                    "path": [
+                  "call": {
+                    "args": [
                       {
-                        "key": "user"
+                        "path": {
+                          "path": [
+                            {
+                              "key": "user_email"
+                            }
+                          ],
+                          "root": "context"
+                        }
                       },
                       {
-                        "key": "email"
+                        "path": {
+                          "path": [
+                            {
+                              "key": "user"
+                            },
+                            {
+                              "key": "email"
+                            }
+                          ],
+                          "root": "context"
+                        }
                       }
                     ],
-                    "root": "context"
+                    "name": "coalesce"
                   }
                 }
               }
@@ -730,16 +934,33 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
                   "template": [
                     {
                       "expr": {
-                        "path": {
-                          "path": [
+                        "call": {
+                          "args": [
                             {
-                              "key": "user"
+                              "path": {
+                                "path": [
+                                  {
+                                    "key": "username"
+                                  }
+                                ],
+                                "root": "context"
+                              }
                             },
                             {
-                              "key": "username"
+                              "path": {
+                                "path": [
+                                  {
+                                    "key": "user"
+                                  },
+                                  {
+                                    "key": "username"
+                                  }
+                                ],
+                                "root": "context"
+                              }
                             }
                           ],
-                          "root": "context"
+                          "name": "coalesce"
                         }
                       }
                     }
@@ -759,38 +980,6 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
         "lit": "User cancelled account deletion"
       },
       "status": "cancelled"
-    },
-    {
-      "branches": [
-        {
-          "next": "proceed_with_deletion",
-          "set": [],
-          "when": {
-            "bin": {
-              "l": {
-                "path": {
-                  "path": [
-                    {
-                      "key": "skip_grace_period"
-                    }
-                  ],
-                  "root": "context"
-                }
-              },
-              "op": "eq",
-              "r": {
-                "lit": true
-              }
-            }
-          }
-        },
-        {
-          "next": "start_grace_period",
-          "set": []
-        }
-      ],
-      "kind": "condition",
-      "name": "admin_deletion_path"
     },
     {
       "action": "audit_log",
@@ -837,25 +1026,6 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
           {
             "map": [
               [
-                "reason",
-                {
-                  "template": [
-                    {
-                      "expr": {
-                        "path": {
-                          "path": [
-                            {
-                              "key": "reason"
-                            }
-                          ],
-                          "root": "context"
-                        }
-                      }
-                    }
-                  ]
-                }
-              ],
-              [
                 "requested_by",
                 {
                   "template": [
@@ -884,7 +1054,27 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
       "kind": "action",
       "name": "offer_data_export",
       "on_failure": {
-        "next": "revoke_all_sessions"
+        "next": "revoke_user_roles",
+        "set": [
+          [
+            "user_email",
+            {
+              "lit": null
+            }
+          ],
+          [
+            "username",
+            {
+              "lit": null
+            }
+          ],
+          [
+            "user",
+            {
+              "lit": null
+            }
+          ]
+        ]
       },
       "on_success": {
         "next": "send_data_export_email",
@@ -959,11 +1149,50 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
       "kind": "action",
       "name": "send_data_export_email",
       "on_failure": {
-        "next": "revoke_all_sessions"
+        "next": "revoke_user_roles",
+        "set": [
+          [
+            "user_email",
+            {
+              "lit": null
+            }
+          ],
+          [
+            "username",
+            {
+              "lit": null
+            }
+          ],
+          [
+            "user",
+            {
+              "lit": null
+            }
+          ]
+        ]
       },
       "on_success": {
-        "next": "revoke_all_sessions",
-        "set": []
+        "next": "revoke_user_roles",
+        "set": [
+          [
+            "user_email",
+            {
+              "lit": null
+            }
+          ],
+          [
+            "username",
+            {
+              "lit": null
+            }
+          ],
+          [
+            "user",
+            {
+              "lit": null
+            }
+          ]
+        ]
       },
       "params": [
         [
@@ -978,16 +1207,33 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
             "template": [
               {
                 "expr": {
-                  "path": {
-                    "path": [
+                  "call": {
+                    "args": [
                       {
-                        "key": "user"
+                        "path": {
+                          "path": [
+                            {
+                              "key": "user_email"
+                            }
+                          ],
+                          "root": "context"
+                        }
                       },
                       {
-                        "key": "email"
+                        "path": {
+                          "path": [
+                            {
+                              "key": "user"
+                            },
+                            {
+                              "key": "email"
+                            }
+                          ],
+                          "root": "context"
+                        }
                       }
                     ],
-                    "root": "context"
+                    "name": "coalesce"
                   }
                 }
               }
@@ -1010,16 +1256,33 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
                   "template": [
                     {
                       "expr": {
-                        "path": {
-                          "path": [
+                        "call": {
+                          "args": [
                             {
-                              "key": "user"
+                              "path": {
+                                "path": [
+                                  {
+                                    "key": "username"
+                                  }
+                                ],
+                                "root": "context"
+                              }
                             },
                             {
-                              "key": "username"
+                              "path": {
+                                "path": [
+                                  {
+                                    "key": "user"
+                                  },
+                                  {
+                                    "key": "username"
+                                  }
+                                ],
+                                "root": "context"
+                              }
                             }
                           ],
-                          "root": "context"
+                          "name": "coalesce"
                         }
                       }
                     }
@@ -1051,6 +1314,118 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
                   "lit": "7 days"
                 }
               ]
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "action": "revoke_user_roles",
+      "kind": "action",
+      "name": "revoke_user_roles",
+      "on_success": {
+        "next": "check_roles_revoked",
+        "set": [
+          [
+            "last_administrator",
+            {
+              "template": [
+                {
+                  "expr": {
+                    "path": {
+                      "path": [
+                        {
+                          "key": "last_administrator"
+                        }
+                      ],
+                      "root": "result"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        ]
+      },
+      "params": [
+        [
+          "user_id",
+          {
+            "template": [
+              {
+                "expr": {
+                  "path": {
+                    "path": [
+                      {
+                        "key": "user_id"
+                      }
+                    ],
+                    "root": "context"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "branches": [
+        {
+          "next": "revoke_all_sessions",
+          "set": [],
+          "when": {
+            "bin": {
+              "l": {
+                "path": {
+                  "path": [
+                    {
+                      "key": "last_administrator"
+                    }
+                  ],
+                  "root": "context"
+                }
+              },
+              "op": "eq",
+              "r": {
+                "lit": false
+              }
+            }
+          }
+        },
+        {
+          "next": "clear_refused_schedule",
+          "set": []
+        }
+      ],
+      "kind": "condition",
+      "name": "check_roles_revoked"
+    },
+    {
+      "action": "clear_deletion_schedule",
+      "kind": "action",
+      "name": "clear_refused_schedule",
+      "on_success": {
+        "next": "log_last_administrator",
+        "set": []
+      },
+      "params": [
+        [
+          "id",
+          {
+            "template": [
+              {
+                "expr": {
+                  "path": {
+                    "path": [
+                      {
+                        "key": "user_id"
+                      }
+                    ],
+                    "root": "context"
+                  }
+                }
+              }
             ]
           }
         ]
@@ -1133,7 +1508,7 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
       "kind": "action",
       "name": "delete_password_tokens",
       "on_success": {
-        "next": "delete_sessions",
+        "next": "delete_verification_tokens",
         "set": []
       },
       "params": [
@@ -1141,6 +1516,78 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
           "entity",
           {
             "lit": "PasswordResetToken"
+          }
+        ],
+        [
+          "user_id",
+          {
+            "template": [
+              {
+                "expr": {
+                  "path": {
+                    "path": [
+                      {
+                        "key": "user_id"
+                      }
+                    ],
+                    "root": "context"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "action": "delete_all_for_user",
+      "kind": "action",
+      "name": "delete_verification_tokens",
+      "on_success": {
+        "next": "delete_device_keys",
+        "set": []
+      },
+      "params": [
+        [
+          "entity",
+          {
+            "lit": "EmailVerificationToken"
+          }
+        ],
+        [
+          "user_id",
+          {
+            "template": [
+              {
+                "expr": {
+                  "path": {
+                    "path": [
+                      {
+                        "key": "user_id"
+                      }
+                    ],
+                    "root": "context"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "action": "delete_all_for_user",
+      "kind": "action",
+      "name": "delete_device_keys",
+      "on_success": {
+        "next": "delete_sessions",
+        "set": []
+      },
+      "params": [
+        [
+          "entity",
+          {
+            "lit": "DeviceTrustKey"
           }
         ],
         [
@@ -1265,42 +1712,6 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
       "kind": "action",
       "name": "revoke_user_permissions",
       "on_success": {
-        "next": "revoke_user_roles",
-        "set": []
-      },
-      "params": [
-        [
-          "entity",
-          {
-            "lit": "UserPermission"
-          }
-        ],
-        [
-          "user_id",
-          {
-            "template": [
-              {
-                "expr": {
-                  "path": {
-                    "path": [
-                      {
-                        "key": "user_id"
-                      }
-                    ],
-                    "root": "context"
-                  }
-                }
-              }
-            ]
-          }
-        ]
-      ]
-    },
-    {
-      "action": "delete_all_for_user",
-      "kind": "action",
-      "name": "revoke_user_roles",
-      "on_success": {
         "next": "anonymize_audit_logs",
         "set": []
       },
@@ -1308,7 +1719,7 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
         [
           "entity",
           {
-            "lit": "UserRole"
+            "lit": "UserPermission"
           }
         ],
         [
@@ -1528,25 +1939,6 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
           {
             "map": [
               [
-                "reason",
-                {
-                  "template": [
-                    {
-                      "expr": {
-                        "path": {
-                          "path": [
-                            {
-                              "key": "reason"
-                            }
-                          ],
-                          "root": "context"
-                        }
-                      }
-                    }
-                  ]
-                }
-              ],
-              [
                 "requested_by",
                 {
                   "template": [
@@ -1693,10 +2085,233 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
     {
       "action": "audit_log",
       "kind": "action",
+      "name": "log_requester_refused",
+      "on_success": {
+        "next": "error_requester_refused",
+        "set": [
+          [
+            "user_email",
+            {
+              "lit": null
+            }
+          ],
+          [
+            "username",
+            {
+              "lit": null
+            }
+          ],
+          [
+            "user",
+            {
+              "lit": null
+            }
+          ]
+        ]
+      },
+      "params": [
+        [
+          "action",
+          {
+            "lit": "account_deletion_refused"
+          }
+        ],
+        [
+          "user_id",
+          {
+            "template": [
+              {
+                "expr": {
+                  "path": {
+                    "path": [
+                      {
+                        "key": "user_id"
+                      }
+                    ],
+                    "root": "context"
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        [
+          "severity",
+          {
+            "lit": "error"
+          }
+        ],
+        [
+          "details",
+          {
+            "map": [
+              [
+                "reason",
+                {
+                  "lit": "requester_is_neither_the_user_nor_an_administrator"
+                }
+              ],
+              [
+                "attempted_by",
+                {
+                  "template": [
+                    {
+                      "expr": {
+                        "path": {
+                          "path": [
+                            {
+                              "key": "requested_by"
+                            }
+                          ],
+                          "root": "context"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "compensate": false,
+      "kind": "terminal",
+      "name": "error_requester_refused",
+      "reason": {
+        "lit": "Only the user or an administrator can delete an account"
+      },
+      "status": "failed"
+    },
+    {
+      "action": "audit_log",
+      "kind": "action",
+      "name": "log_last_administrator",
+      "on_success": {
+        "next": "error_last_administrator",
+        "set": [
+          [
+            "user_email",
+            {
+              "lit": null
+            }
+          ],
+          [
+            "username",
+            {
+              "lit": null
+            }
+          ],
+          [
+            "user",
+            {
+              "lit": null
+            }
+          ]
+        ]
+      },
+      "params": [
+        [
+          "action",
+          {
+            "lit": "account_deletion_refused"
+          }
+        ],
+        [
+          "user_id",
+          {
+            "template": [
+              {
+                "expr": {
+                  "path": {
+                    "path": [
+                      {
+                        "key": "user_id"
+                      }
+                    ],
+                    "root": "context"
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        [
+          "severity",
+          {
+            "lit": "error"
+          }
+        ],
+        [
+          "details",
+          {
+            "map": [
+              [
+                "reason",
+                {
+                  "lit": "last_administrator"
+                }
+              ],
+              [
+                "attempted_by",
+                {
+                  "template": [
+                    {
+                      "expr": {
+                        "path": {
+                          "path": [
+                            {
+                              "key": "requested_by"
+                            }
+                          ],
+                          "root": "context"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "compensate": false,
+      "kind": "terminal",
+      "name": "error_last_administrator",
+      "reason": {
+        "lit": "The last administrator cannot be deleted"
+      },
+      "status": "failed"
+    },
+    {
+      "action": "audit_log",
+      "kind": "action",
       "name": "confirmation_timeout",
       "on_success": {
         "next": "timeout_end",
-        "set": []
+        "set": [
+          [
+            "user_email",
+            {
+              "lit": null
+            }
+          ],
+          [
+            "username",
+            {
+              "lit": null
+            }
+          ],
+          [
+            "user",
+            {
+              "lit": null
+            }
+          ]
+        ]
       },
       "params": [
         [
@@ -1776,7 +2391,7 @@ pub trait AccountDeletionActions: Send + Sync {
         wf: &Value,
     ) -> ServiceResult<Value>;
 
-    /// The verb `clear_deletion_schedule`, called by step ``handle_cancellation``. `params` are the step's parameters, rendered;
+    /// The verb `clear_deletion_schedule`, called by steps ``handle_cancellation`, `clear_refused_schedule``. `params` are the step's parameters, rendered;
     /// `wf` is the instance's context. The answer is the step's `result`. A refusal the caller can fix
     /// (`Validation`, `NotFound`, `Violations`) is not retried; any other error is.
     async fn clear_deletion_schedule(
@@ -1796,6 +2411,16 @@ pub trait AccountDeletionActions: Send + Sync {
         wf: &Value,
     ) -> ServiceResult<Value>;
 
+    /// The verb `revoke_user_roles`, called by step ``revoke_user_roles``. `params` are the step's parameters, rendered;
+    /// `wf` is the instance's context. The answer is the step's `result`. A refusal the caller can fix
+    /// (`Validation`, `NotFound`, `Violations`) is not retried; any other error is.
+    async fn revoke_user_roles(
+        &self,
+        ctx: &WriteCtx,
+        params: &Value,
+        wf: &Value,
+    ) -> ServiceResult<Value>;
+
     /// The verb `revoke_all_sessions`, called by step ``revoke_all_sessions``. `params` are the step's parameters, rendered;
     /// `wf` is the instance's context. The answer is the step's `result`. A refusal the caller can fix
     /// (`Validation`, `NotFound`, `Violations`) is not retried; any other error is.
@@ -1806,7 +2431,7 @@ pub trait AccountDeletionActions: Send + Sync {
         wf: &Value,
     ) -> ServiceResult<Value>;
 
-    /// The verb `delete_all_for_user`, called by steps ``delete_mfa_devices`, `delete_password_tokens`, `delete_sessions`, `revoke_user_permissions`, `revoke_user_roles``. `params` are the step's parameters, rendered;
+    /// The verb `delete_all_for_user`, called by steps ``delete_mfa_devices`, `delete_password_tokens`, `delete_verification_tokens`, `delete_device_keys`, `delete_sessions`, `revoke_user_permissions``. `params` are the step's parameters, rendered;
     /// `wf` is the instance's context. The answer is the step's `result`. A refusal the caller can fix
     /// (`Validation`, `NotFound`, `Violations`) is not retried; any other error is.
     async fn delete_all_for_user(
@@ -1855,6 +2480,19 @@ pub trait AccountDeletionActions: Send + Sync {
         params: &Value,
         wf: &Value,
     ) -> ServiceResult<Value>;
+
+    /// The function `has_role(..)` an expression of the workflow calls.
+    async fn fn_has_role(&self, ctx: &WriteCtx, args: &[Value]) -> ServiceResult<Value>;
+
+    /// The function `is_last_administrator(..)` an expression of the workflow calls.
+    async fn fn_is_last_administrator(
+        &self,
+        ctx: &WriteCtx,
+        args: &[Value],
+    ) -> ServiceResult<Value>;
+
+    /// The function `same_user(..)` an expression of the workflow calls.
+    async fn fn_same_user(&self, ctx: &WriteCtx, args: &[Value]) -> ServiceResult<Value>;
 }
 
 /// The definition the engine runs.
@@ -1978,6 +2616,16 @@ impl WorkflowDefinition for AccountDeletionWorkflow {
                     .generate_data_export(ctx, call.params, call.context)
                     .await
             }
+            "revoke_user_roles" => {
+                self.actions
+                    .revoke_user_roles(ctx, call.params, call.context)
+                    .await
+            }
+            "clear_refused_schedule" => {
+                self.actions
+                    .clear_deletion_schedule(ctx, call.params, call.context)
+                    .await
+            }
             "revoke_all_sessions" => {
                 self.actions
                     .revoke_all_sessions(ctx, call.params, call.context)
@@ -1989,6 +2637,16 @@ impl WorkflowDefinition for AccountDeletionWorkflow {
                     .await
             }
             "delete_password_tokens" => {
+                self.actions
+                    .delete_all_for_user(ctx, call.params, call.context)
+                    .await
+            }
+            "delete_verification_tokens" => {
+                self.actions
+                    .delete_all_for_user(ctx, call.params, call.context)
+                    .await
+            }
+            "delete_device_keys" => {
                 self.actions
                     .delete_all_for_user(ctx, call.params, call.context)
                     .await
@@ -2009,11 +2667,6 @@ impl WorkflowDefinition for AccountDeletionWorkflow {
                     .await
             }
             "revoke_user_permissions" => {
-                self.actions
-                    .delete_all_for_user(ctx, call.params, call.context)
-                    .await
-            }
-            "revoke_user_roles" => {
                 self.actions
                     .delete_all_for_user(ctx, call.params, call.context)
                     .await
@@ -2040,6 +2693,9 @@ impl WorkflowDefinition for AccountDeletionWorkflow {
     )]
     async fn function(&self, ctx: &WriteCtx, name: &str, args: &[Value]) -> ServiceResult<Value> {
         match name {
+            "has_role" => self.actions.fn_has_role(ctx, args).await,
+            "is_last_administrator" => self.actions.fn_is_last_administrator(ctx, args).await,
+            "same_user" => self.actions.fn_same_user(ctx, args).await,
             other => Err(ServiceError::Internal(format!(
                 "function `{other}` is not declared by AccountDeletion"
             ))),

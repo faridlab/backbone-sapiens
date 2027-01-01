@@ -11,7 +11,7 @@ use std::sync::Arc;
 use anyhow::Result;
 use chrono::{Duration, Utc};
 use sqlx::{Acquire, PgPool};
-use tracing::{error, info, warn};
+use tracing::{error, info, warn, Instrument};
 use uuid::Uuid;
 
 use crate::application::service::auth_throttle::{AuthThrottleService, ThrottleLimit};
@@ -128,11 +128,20 @@ pub struct PublicFormAccepted;
 
 /// The active account a refresh token belongs to (see
 /// [`AuthService::resolve_refresh_token_owner`]).
-#[derive(Debug)]
 pub struct RefreshTokenOwner {
     pub session_id: Uuid,
     pub user_id: Uuid,
     pub email: String,
+}
+
+/// Without the address, so that a debug log does not hold it.
+impl std::fmt::Debug for RefreshTokenOwner {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RefreshTokenOwner")
+            .field("session_id", &self.session_id)
+            .field("user_id", &self.user_id)
+            .finish_non_exhaustive()
+    }
 }
 
 /// What a sign-out with an access token did.
@@ -797,7 +806,7 @@ impl AuthService {
         .map_err(AuthError::Internal)?;
         let tokens = self.sign_and_commit(tx, &current, &roles, &session, refresh_token).await?;
 
-        info!("User {} logged in", user.email);
+        info!("User {} logged in", user.id);
         Ok(tokens)
     }
 
@@ -915,10 +924,10 @@ impl AuthService {
         })
         .await;
 
-        // Send email (outside transaction)
-        self.email
-            .send_verification_email(&input.email, &otp)
-            .await;
+        // The mail goes out after the answer: a slow mail server must not tell a caller of the
+        // public form that the address was new.
+        let (email, to) = (self.email.clone(), input.email.clone());
+        after_the_answer(async move { email.send_verification_email(&to, &otp).await });
 
         Ok(RegisterResult {
             user_id,
@@ -1066,15 +1075,19 @@ impl AuthService {
 
         // Verifying the address activates only an account awaiting verification. A suspended
         // or deactivated account keeps its status: only an administrator's verb restores it.
-        sqlx::query(
+        // A deleted account is not touched, and its code answers as an unknown one does.
+        let verified = sqlx::query(
             "UPDATE users SET email_verified = true, \
              status = CASE WHEN status = 'pending_verification' THEN 'active' ELSE status END \
-             WHERE id = $1",
+             WHERE id = $1 AND metadata->>'deleted_at' IS NULL",
         )
             .bind(token_row.user_id)
             .execute(&mut *tx)
             .await
             .map_err(|e| AuthError::Internal(e.into()))?;
+        if verified.rows_affected() == 0 {
+            return Err(AuthError::Validation("Invalid verification code".into()));
+        }
 
         tx.commit()
             .await
@@ -1089,70 +1102,36 @@ impl AuthService {
 
     // ── Resend Verification ─────────────────────────────────────────────────
 
-    /// Resend verification email. Always returns Ok to prevent email enumeration.
-    /// Uses constant-time processing to prevent timing attacks on email enumeration.
+    /// Mail a new verification code to an address that still has to be verified.
+    ///
+    /// Answers the same, and as fast, whatever the address is: the answer waits only for the
+    /// lookup of the account. The code is stored and mailed after it, and a failure of either is
+    /// logged. A process that stops in between mails nothing, and the person asks again.
+    ///
+    /// # Errors
+    /// None today.
     pub async fn resend_verification(&self, email: &str) -> Result<(), AuthError> {
-        // Find user — if not found, still perform constant-time work below
-        // A failed lookup answers like an unknown address (never an enumeration oracle), but is logged.
-        let user_opt = self
-            .user_repo
+        let Some(user) = self.account_to_mail(email).await else {
+            return Ok(());
+        };
+        if user.email_verified {
+            return Ok(());
+        }
+        let (tokens, mailer) = (self.email_token_repo.clone(), self.email.clone());
+        let to = email.to_string();
+        after_the_answer(async move { mail_new_verification_code(&tokens, &mailer, user.id, &to).await });
+        Ok(())
+    }
+
+    /// The account of an address that asks for a mail. A failed lookup is answered like an unknown
+    /// address, never telling which accounts exist, but is logged.
+    async fn account_to_mail(&self, email: &str) -> Option<User> {
+        self.user_repo
             .find_by_email_for_auth(email)
             .await
             .inspect_err(|err| tracing::warn!(error = %err, "user lookup by email failed"))
             .ok()
-            .flatten();
-
-        // Always perform the same cryptographic operations to prevent timing attacks
-        let otp = crypto::generate_otp();
-        let otp_hash = crypto::hash_token(&otp);
-
-        // Only proceed if user exists and isn't verified
-        let Some(user) = user_opt else {
-            // User doesn't exist — silently return (don't reveal)
-            return Ok(());
-        };
-
-        if user.email_verified {
-            return Ok(()); // Already verified — don't reveal
-        }
-
-        // Cooldown check: most recent pending token must be older than 2 min
-        if let Ok(Some(expires_at)) = self
-            .email_token_repo
-            .latest_pending_expires_at(user.id)
-            .await
-        {
-            let created_at = expires_at - Duration::minutes(30);
-            if Utc::now() - created_at < Duration::minutes(2) {
-                return Ok(()); // Cooldown active — don't reveal
-            }
-        }
-
-        // Revoke old pending tokens
-        if let Err(e) = self.email_token_repo.revoke_pending_for_user(user.id).await {
-            warn!("Failed to revoke pending tokens for user {}: {}", user.id, e);
-        }
-
-        // Store new OTP
-        let token_expires = Utc::now() + Duration::minutes(30);
-        let metadata = now_metadata();
-
-        if let Err(e) = self
-            .email_token_repo
-            .create_verification_token(user.id, &otp_hash, email, token_expires, &metadata)
-            .await
-        {
-            // Answered like an unknown address: an error only for a known one
-            // would tell a caller which accounts exist.
-            error!(
-                "Failed to store verification token for user {}: {}; no mail sent",
-                user.id, e
-            );
-            return Ok(());
-        }
-
-        self.email.send_verification_email(email, &otp).await;
-        Ok(())
+            .flatten()
     }
 
     // ── Refresh Token ───────────────────────────────────────────────────────
@@ -1480,52 +1459,21 @@ impl AuthService {
 
     // ── Forgot Password ─────────────────────────────────────────────────────
 
-    /// Send a password reset OTP. Always returns Ok to prevent email enumeration.
-    /// The code is mailed only once it is stored: when the database refuses it,
-    /// nothing is mailed and the failure is logged, with the same `Ok` an
-    /// unknown address gets.
-    /// Uses constant-time processing to prevent timing attacks on email enumeration.
+    /// Mail a code that sets a new password to an address that has an account.
+    ///
+    /// Answers the same, and as fast, whatever the address is: the answer waits only for the
+    /// lookup of the account. The code is stored and mailed after it, and a failure of either is
+    /// logged. A process that stops in between mails nothing, and the person asks again.
+    ///
+    /// # Errors
+    /// None today.
     pub async fn forgot_password(&self, email: &str) -> Result<(), AuthError> {
-        // Always perform the same cryptographic operations to prevent timing attacks
-        let otp = crypto::generate_otp();
-        let otp_hash = crypto::hash_token(&otp);
-        let expires = Utc::now() + Duration::minutes(15);
-        let metadata = now_metadata();
-
-        // Find user — if not found, still performed constant-time work above
-        // A failed lookup answers like an unknown address (never an enumeration oracle), but is logged.
-        let user_opt = self
-            .user_repo
-            .find_by_email_for_auth(email)
-            .await
-            .inspect_err(|err| tracing::warn!(error = %err, "user lookup by email failed"))
-            .ok()
-            .flatten();
-
-        let Some(user) = user_opt else {
-            // User doesn't exist — silently return (don't reveal)
+        let Some(user) = self.account_to_mail(email).await else {
             return Ok(());
         };
-
-        // User exists — store the reset token. A code that was never stored can
-        // never be redeemed, so it is not mailed. The answer stays the one an
-        // unknown address gets: an error only for a known address would tell a
-        // caller which accounts exist, so the failure is logged and the user
-        // asks again.
-        if let Err(e) = self
-            .password_token_repo
-            .create_reset_token(user.id, &otp_hash, expires, &metadata)
-            .await
-        {
-            error!(
-                "Failed to store password reset token for user {}: {}; no reset mail sent",
-                user.id, e
-            );
-            return Ok(());
-        }
-
-        // Email service logs its own success/failure, no need for additional logging here
-        self.email.send_password_reset_email(email, &otp).await;
+        let (tokens, mailer) = (self.password_token_repo.clone(), self.email.clone());
+        let to = email.to_string();
+        after_the_answer(async move { mail_new_reset_code(&tokens, &mailer, user.id, &to).await });
         Ok(())
     }
 
@@ -1607,7 +1555,8 @@ impl AuthService {
             .map_err(|e| AuthError::Internal(e.into()))?;
 
         // Under the account lock: of two requests with one code, the second finds
-        // it used.
+        // it used. An older or newer mail's code must not change the password once
+        // more, so all of them are spent.
         let spent = sqlx::query(
             "UPDATE sapiens.password_reset_tokens SET is_used = true, used_at = NOW() \
              WHERE id = $1 AND is_used = false",
@@ -1619,6 +1568,9 @@ impl AuthService {
         if spent.rows_affected() == 0 {
             return Err(AuthError::Validation(RESET_CODE_REFUSED.into()));
         }
+        PasswordResetTokenRepository::invalidate_unused_on_tx(&mut tx, token_row.user_id)
+            .await
+            .map_err(|e| AuthError::Internal(e.into()))?;
 
         SessionRepository::end_all_for_user_on_tx(
             &mut tx,
@@ -1714,10 +1666,10 @@ impl AuthService {
 
         let new_hash = crypto::hash_password(new_password).map_err(|e| AuthError::Internal(e))?;
 
-        // Transaction: update password + invalidate other sessions + revoke
-        // trusted-device keys. All three land atomically — a password change
-        // can never commit with a remembered device or a stolen session still
-        // alive.
+        // Transaction: update password + spend the open reset codes + invalidate
+        // other sessions + revoke trusted-device keys. All of it lands
+        // atomically — a password change can never commit with a remembered
+        // device, a stolen session or a code from an earlier mail still alive.
         let mut tx = self
             .db_pool
             .begin()
@@ -1742,6 +1694,10 @@ impl AuthService {
                 "Current password is incorrect".into(),
             ));
         }
+
+        PasswordResetTokenRepository::invalidate_unused_on_tx(&mut tx, user_id)
+            .await
+            .map_err(|e| AuthError::Internal(e.into()))?;
 
         let reason = SessionEndReason::CredentialsChanged;
         match keep_session {
@@ -1840,6 +1796,69 @@ impl AuthService {
             .await
             .map_err(|e| AuthError::Internal(e))?;
         Ok(user_to_profile(&user, roles, &raw_meta))
+    }
+}
+
+/// Do `work` without making the caller wait for it, with the log fields of the request.
+fn after_the_answer(work: impl std::future::Future<Output = ()> + Send + 'static) {
+    tokio::spawn(work.in_current_span());
+}
+
+/// Store a new password-reset code for `user` and mail it to `to`. A code that could not be stored
+/// can never be redeemed, so it is not mailed.
+async fn mail_new_reset_code(
+    tokens: &PasswordResetTokenRepository,
+    mailer: &AuthEmailService,
+    user: Uuid,
+    to: &str,
+) {
+    let otp = crypto::generate_otp();
+    let expires = Utc::now() + Duration::minutes(15);
+    match tokens
+        .create_reset_token(user, &crypto::hash_token(&otp), expires, &now_metadata())
+        .await
+    {
+        Ok(_) => mailer.send_password_reset_email(to, &otp).await,
+        Err(e) => error!(
+            "Failed to store password reset token for user {}: {}; no reset mail sent",
+            user, e
+        ),
+    }
+}
+
+/// Replace the pending verification codes of `user` with a new one and mail it to `to`, unless the
+/// last one is less than two minutes old. A code that could not be stored is not mailed.
+async fn mail_new_verification_code(
+    tokens: &EmailVerificationTokenRepository,
+    mailer: &AuthEmailService,
+    user: Uuid,
+    to: &str,
+) {
+    let lifetime = Duration::minutes(30);
+    if let Ok(Some(expires_at)) = tokens.latest_pending_expires_at(user).await {
+        if Utc::now() - (expires_at - lifetime) < Duration::minutes(2) {
+            return;
+        }
+    }
+    if let Err(e) = tokens.revoke_pending_for_user(user).await {
+        warn!("Failed to revoke pending tokens for user {}: {}", user, e);
+    }
+    let otp = crypto::generate_otp();
+    match tokens
+        .create_verification_token(
+            user,
+            &crypto::hash_token(&otp),
+            to,
+            Utc::now() + lifetime,
+            &now_metadata(),
+        )
+        .await
+    {
+        Ok(_) => mailer.send_verification_email(to, &otp).await,
+        Err(e) => error!(
+            "Failed to store verification token for user {}: {}; no mail sent",
+            user, e
+        ),
     }
 }
 

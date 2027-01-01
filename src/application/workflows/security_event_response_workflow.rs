@@ -24,7 +24,6 @@
 //!     async fn escalate_to_lead(&self, ctx: &WriteCtx, params: &Value, wf: &Value) -> ServiceResult<Value> { todo!() }
 //!     async fn check_low_risk_false_positive(&self, ctx: &WriteCtx, params: &Value, wf: &Value) -> ServiceResult<Value> { todo!() }
 //!     async fn auto_resolve_event(&self, ctx: &WriteCtx, params: &Value, wf: &Value) -> ServiceResult<Value> { todo!() }
-//!     async fn fn_get_event_resolution_notes(&self, ctx: &WriteCtx, args: &[Value]) -> ServiceResult<Value> { todo!() }
 //!     async fn fn_get_event_resolved_by(&self, ctx: &WriteCtx, args: &[Value]) -> ServiceResult<Value> { todo!() }
 //!     async fn fn_get_security_team_emails(&self, ctx: &WriteCtx, args: &[Value]) -> ServiceResult<Value> { todo!() }
 //! }
@@ -546,25 +545,6 @@ pub const SECURITY_EVENT_RESPONSE_SPEC: &str = r####"{
                           "path": [
                             {
                               "key": "actions_executed"
-                            }
-                          ],
-                          "root": "context"
-                        }
-                      }
-                    }
-                  ]
-                }
-              ],
-              [
-                "blocked_ip",
-                {
-                  "template": [
-                    {
-                      "expr": {
-                        "path": {
-                          "path": [
-                            {
-                              "key": "blocked_ip"
                             }
                           ],
                           "root": "context"
@@ -1592,32 +1572,6 @@ pub const SECURITY_EVENT_RESPONSE_SPEC: &str = r####"{
                     }
                   ]
                 }
-              ],
-              [
-                "resolution_notes",
-                {
-                  "template": [
-                    {
-                      "expr": {
-                        "call": {
-                          "args": [
-                            {
-                              "path": {
-                                "path": [
-                                  {
-                                    "key": "event_id"
-                                  }
-                                ],
-                                "root": "context"
-                              }
-                            }
-                          ],
-                          "name": "get_event_resolution_notes"
-                        }
-                      }
-                    }
-                  ]
-                }
               ]
             ]
           }
@@ -1774,13 +1728,6 @@ pub trait SecurityEventResponseActions: Send + Sync {
         ctx: &WriteCtx,
         params: &Value,
         wf: &Value,
-    ) -> ServiceResult<Value>;
-
-    /// The function `get_event_resolution_notes(..)` an expression of the workflow calls.
-    async fn fn_get_event_resolution_notes(
-        &self,
-        ctx: &WriteCtx,
-        args: &[Value],
     ) -> ServiceResult<Value>;
 
     /// The function `get_event_resolved_by(..)` an expression of the workflow calls.
@@ -1941,9 +1888,6 @@ impl WorkflowDefinition for SecurityEventResponseWorkflow {
     )]
     async fn function(&self, ctx: &WriteCtx, name: &str, args: &[Value]) -> ServiceResult<Value> {
         match name {
-            "get_event_resolution_notes" => {
-                self.actions.fn_get_event_resolution_notes(ctx, args).await
-            }
             "get_event_resolved_by" => self.actions.fn_get_event_resolved_by(ctx, args).await,
             "get_security_team_emails" => self.actions.fn_get_security_team_emails(ctx, args).await,
             other => Err(ServiceError::Internal(format!(
