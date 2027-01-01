@@ -41,6 +41,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `UserSuspension`, `PasswordReset` and `UserAnonymizationRequest`. A run that failed there kept it for good.
   Those steps now leave nothing there, and `suspend_user` and `unsuspend_user` answer only the id and the
   status.
+- **The time of an answer told whether an address has an account.** `POST /forgot-password`,
+  `/resend-verification` and `/register` waited for the mail server, and for the code to be stored, only when
+  there was a mail to send. They now answer after the lookup of the account (`/register` after the account
+  is made) and do the rest afterwards; a failure is logged with the user's id. **A test that reads the code
+  or the mail right after the answer must wait for it.** A process that stops in that moment sends no mail,
+  and the person asks again.
+- **A password reset left the codes of other mails valid**, so an older mail could change the password once
+  more within its 15 minutes. A reset now spends every code of the account.
 - The suspension workflow refused nobody: the check that an administrator cannot be suspended read a field
   users do not have. It now reads the roles of the user and refuses one who has `ADMIN`. `UserSuspensionActions`
   has a new method for it, `fn_has_role`, which an implementation outside this crate must add.

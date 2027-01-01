@@ -8,12 +8,14 @@
 //!
 //! The module builds its mail adapter from `SMTP_HOST` / `SMTP_PORT`, so the
 //! test points them at a local listener that counts connections: one
-//! connection is one mail attempted. The mail adapter can block its thread while
-//! it sends, so the test runs on a multi-threaded runtime to let the listener
-//! answer.
+//! connection is one mail attempted. The code is stored and mailed after the
+//! answer, so the test waits for both. The mail adapter can block its thread
+//! while it sends, so the test runs on a multi-threaded runtime to let the
+//! listener answer.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -105,6 +107,17 @@ async fn stored_codes(pool: &PgPool, user: Uuid) -> Result<i64, BoxError> {
     )
 }
 
+/// Wait until `mails` attempts were made.
+async fn mailed(counter: &AtomicUsize, mails: usize) -> bool {
+    for _ in 0..250 {
+        if counter.load(Ordering::SeqCst) >= mails {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    false
+}
+
 async fn forgot(app: &Router, ip: &str, email: &str) -> Result<(StatusCode, Value), BoxError> {
     let response = app
         .clone()
@@ -136,12 +149,12 @@ async fn forgot_password_mails_no_code_it_could_not_store_and_answers_the_same()
     // Control: with a working store the code is stored and mailed.
     let (status, answer) = forgot(&app, "10.60.0.1", &healthy_email).await?;
     assert_eq!(status, StatusCode::OK, "{answer}");
+    assert!(mailed(&mails, 1).await, "the stored code is mailed");
     assert_eq!(
         stored_codes(fx.pool(), healthy).await?,
         1,
         "the code is stored"
     );
-    assert_eq!(mails.load(Ordering::SeqCst), 1, "the stored code is mailed");
 
     // Storing now fails for every new row (a rule the database enforces on
     // insert, the way a full disk or a lost connection would refuse it).
@@ -153,6 +166,8 @@ async fn forgot_password_mails_no_code_it_could_not_store_and_answers_the_same()
     .await?;
 
     let (status, refused) = forgot(&app, "10.60.0.2", &broken_email).await?;
+    // Long enough for the mail the control needed, many times over.
+    tokio::time::sleep(Duration::from_millis(700)).await;
     assert_eq!(
         stored_codes(fx.pool(), broken).await?,
         0,

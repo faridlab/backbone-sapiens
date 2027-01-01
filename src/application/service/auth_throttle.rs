@@ -74,8 +74,8 @@ impl ThrottleLimit {
 pub enum ThrottleDecision {
     /// The attempt is within the limit and was counted.
     Allowed,
-    /// The window's budget is exhausted; the attempt was NOT counted (the
-    /// requester is already refused, so it must not also spend budget).
+    /// The window's budget is exhausted. The attempt was counted too, which
+    /// changes nothing: a window ends at its own time, whatever its count.
     Refused,
 }
 

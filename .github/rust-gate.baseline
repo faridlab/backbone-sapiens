@@ -2,8 +2,8 @@
 # Each count may only go down; lower it in the change that removes the findings.
 fmt_files=165
 clippy_errors=0
-clippy_warnings=282
-clippy_pedantic=2757
+clippy_warnings=281
+clippy_pedantic=2753
 unwrap_expect=0
 deny_errors=0
 schema_doctor=30
