@@ -74,20 +74,55 @@ impl Runs {
         .await?)
     }
 
-    /// A user who holds the role `ADMIN`; one for each database.
+    /// A user who holds the role `ADMIN`.
     ///
     /// # Errors
     /// A database error.
     pub async fn admin(&self, name: &str) -> Result<Uuid, BoxError> {
         let user = self.user(name).await?;
+        self.grant(user, "ADMIN").await?;
+        Ok(user)
+    }
+
+    /// Give `user` the role `role`, which is made when there is none.
+    ///
+    /// # Errors
+    /// A database error.
+    pub async fn grant(&self, user: Uuid, role: &str) -> TestResult {
         sqlx::query(
-            "WITH role AS (INSERT INTO roles (name) VALUES ('ADMIN') RETURNING id) \
-             INSERT INTO user_roles (user_id, role_id) SELECT $1, id FROM role",
+            "INSERT INTO roles (name) SELECT $1 WHERE NOT EXISTS (SELECT 1 FROM roles WHERE name = $1)",
+        )
+        .bind(role)
+        .execute(self.pool())
+        .await?;
+        sqlx::query(
+            "INSERT INTO user_roles (user_id, role_id) SELECT $1, id FROM roles WHERE name = $2",
+        )
+        .bind(user)
+        .bind(role)
+        .execute(self.pool())
+        .await?;
+        Ok(())
+    }
+
+    /// Give `user` 150 roles that carry no power, more than one page of a list holds.
+    ///
+    /// # Errors
+    /// A database error.
+    #[allow(
+        dead_code,
+        reason = "each test file compiles this module, and not every one needs many roles"
+    )]
+    pub async fn grant_many(&self, user: Uuid) -> TestResult {
+        sqlx::query(
+            "WITH made AS (INSERT INTO roles (name) \
+                SELECT 'R_' || chr(65 + n / 26) || chr(65 + n % 26) FROM generate_series(0, 149) n RETURNING id) \
+             INSERT INTO user_roles (user_id, role_id) SELECT $1, id FROM made",
         )
         .bind(user)
         .execute(self.pool())
         .await?;
-        Ok(user)
+        Ok(())
     }
 
     /// Deliver `event` to the engine, which runs what it starts or wakes as far as it goes.

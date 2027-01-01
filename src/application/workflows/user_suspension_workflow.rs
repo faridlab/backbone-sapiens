@@ -169,6 +169,25 @@ pub const USER_SUSPENSION_SPEC: &str = r####"{
         "next": "validate_not_admin",
         "set": [
           [
+            "user_id",
+            {
+              "template": [
+                {
+                  "expr": {
+                    "path": {
+                      "path": [
+                        {
+                          "key": "id"
+                        }
+                      ],
+                      "root": "result"
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          [
             "result",
             {
               "lit": null
@@ -425,9 +444,28 @@ pub const USER_SUSPENSION_SPEC: &str = r####"{
       "name": "check_duration"
     },
     {
-      "key": [],
+      "event": "UserUnsuspendedEvent",
+      "key": [
+        {
+          "context": {
+            "path": {
+              "path": [
+                {
+                  "key": "user_id"
+                }
+              ],
+              "root": "context"
+            }
+          },
+          "event_field": "user_id"
+        }
+      ],
       "kind": "wait",
       "name": "schedule_unsuspension",
+      "on_event": {
+        "next": "log_unsuspension",
+        "set": []
+      },
       "on_timeout": {
         "next": "auto_unsuspend",
         "set": []

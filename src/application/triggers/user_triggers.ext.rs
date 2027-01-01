@@ -238,6 +238,11 @@ impl UserTriggers for UserTriggersImpl {
             let revoked = crate::infrastructure::persistence::SessionRepository::end_all_for_user_on_tx(&mut conn, e.id, SessionEndReason::AccountDisabled)
                 .await
                 .map_err(|err| ServiceError::Internal(format!("revoke the user's sessions: {err}")))?;
+            // A new suspension, so a workflow run that waits on an earlier one must not lift it;
+            // the suspension workflow puts its own run here afterwards.
+            crate::infrastructure::persistence::UserRepository::note_suspension_on_tx(&mut conn, e.id, None)
+                .await
+                .map_err(|err| ServiceError::Internal(format!("note a new suspension: {err}")))?;
             tracing::debug!(trigger = "User.on enter suspended", user_id = %e.id, sessions = revoked, "sessions revoked in the write's transaction");
         } else {
             // Hand-fired outside a write (no transaction to join): nothing to

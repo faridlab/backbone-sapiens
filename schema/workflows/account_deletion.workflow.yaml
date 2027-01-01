@@ -36,6 +36,11 @@ config:
   timeout: 120d
   persistence: true
 
+functions:
+  - same_user
+  - has_role
+  - is_last_administrator
+
 context:
   user_email: null
   username: null
@@ -54,6 +59,8 @@ steps:
         # Only what the steps read: the whole row has the password hash.
         # A run that started before this kept the row as `user`; it can wait for
         # weeks, so the later steps still read it from there.
+        # The id as the database writes it: the waits compare it as text.
+        user_id: "{{ result.id }}"
         user_email: "{{ result.email }}"
         username: "{{ result.username }}"
         deleted_at: "{{ result.metadata.deleted_at }}"
@@ -66,17 +73,32 @@ steps:
     conditions:
       # Note: deleted_at is now in metadata.deleted_at
       - if: "context.user_email != null && context.deleted_at == null"
-        next: check_self_request
+        next: check_last_administrator
       - else: true
         next: error_already_deleted
 
-  - name: check_self_request
+  # Nobody could manage the accounts after the last administrator. Asked again in
+  # revoke_user_roles: a grace period later the others can be gone.
+  - name: check_last_administrator
     type: condition
     conditions:
-      - if: "context.user_id == context.requested_by"
-        next: require_password_confirmation
+      - if: "is_last_administrator(context.user_id)"
+        next: log_last_administrator
       - else: true
-        next: admin_deletion_path
+        next: check_requester
+
+  # The event says who asks; whether that person may is decided here. The user
+  # confirms with the password, an administrator acts on the others, and
+  # everybody else is refused, also a requester who is missing or unknown.
+  - name: check_requester
+    type: condition
+    conditions:
+      - if: "same_user(context.user_id, context.requested_by)"
+        next: require_password_confirmation
+      - if: "has_role(context.requested_by, 'admin')"
+        next: check_grace_period
+      - else: true
+        next: log_requester_refused
 
   # Self-deletion path - requires password
   - name: require_password_confirmation
@@ -90,13 +112,14 @@ steps:
     on_timeout:
       next: confirmation_timeout
 
+  # Only an explicit `true` deletes at once; a request that says nothing waits.
   - name: check_grace_period
     type: condition
     conditions:
-      - if: "context.skip_grace_period == false"
-        next: start_grace_period
-      - else: true
+      - if: "context.skip_grace_period == true"
         next: proceed_with_deletion
+      - else: true
+        next: start_grace_period
 
   # Grace period - allows recovery
   - name: start_grace_period
@@ -155,6 +178,8 @@ steps:
     on_success:
       next: send_cancellation_email
 
+  # A run keeps its context after it ends, so the person's name and address are
+  # taken out of it once no step needs them.
   - name: send_cancellation_email
     type: action
     action: send_email
@@ -165,23 +190,19 @@ steps:
       data:
         username: "{{ coalesce(context.username, context.user.username) }}"
     on_success:
+      set: &forget_the_person
+        user_email: null
+        username: null
+        user: null
       next: cancellation_complete
     on_failure:
+      set: *forget_the_person
       next: cancellation_complete
 
   - name: cancellation_complete
     type: terminal
     status: cancelled
     reason: "User cancelled account deletion"
-
-  # Admin deletion path
-  - name: admin_deletion_path
-    type: condition
-    conditions:
-      - if: "context.skip_grace_period == true"
-        next: proceed_with_deletion
-      - else: true
-        next: start_grace_period
 
   # Actual deletion process
   - name: proceed_with_deletion
@@ -211,7 +232,8 @@ steps:
         export_url: "{{ result.download_url }}"
       next: send_data_export_email
     on_failure:
-      next: revoke_all_sessions  # Continue even if export fails
+      set: *forget_the_person
+      next: revoke_user_roles  # Continue even if export fails
 
   - name: send_data_export_email
     type: action
@@ -225,9 +247,39 @@ steps:
         download_url: "{{ context.export_url }}"
         expires_in: "7 days"
     on_success:
-      next: revoke_all_sessions
+      set: *forget_the_person
+      next: revoke_user_roles
     on_failure:
-      next: revoke_all_sessions  # Continue even if email fails
+      set: *forget_the_person
+      next: revoke_user_roles  # Continue even if email fails
+
+  # First of the cascade, because it can still refuse: it takes the roles away
+  # only while another administrator is left, in one transaction.
+  - name: revoke_user_roles
+    type: action
+    action: revoke_user_roles
+    params:
+      user_id: "{{ context.user_id }}"
+    on_success:
+      set:
+        last_administrator: "{{ result.last_administrator }}"
+      next: check_roles_revoked
+
+  - name: check_roles_revoked
+    type: condition
+    conditions:
+      - if: "context.last_administrator == false"
+        next: revoke_all_sessions
+      - else: true
+        next: clear_refused_schedule
+
+  - name: clear_refused_schedule
+    type: action
+    action: clear_deletion_schedule
+    params:
+      id: "{{ context.user_id }}"
+    on_success:
+      next: log_last_administrator
 
   - name: revoke_all_sessions
     type: action
@@ -254,6 +306,24 @@ steps:
     action: delete_all_for_user
     params:
       entity: PasswordResetToken
+      user_id: "{{ context.user_id }}"
+    on_success:
+      next: delete_verification_tokens
+
+  - name: delete_verification_tokens
+    type: action
+    action: delete_all_for_user
+    params:
+      entity: EmailVerificationToken
+      user_id: "{{ context.user_id }}"
+    on_success:
+      next: delete_device_keys
+
+  - name: delete_device_keys
+    type: action
+    action: delete_all_for_user
+    params:
+      entity: DeviceTrustKey
       user_id: "{{ context.user_id }}"
     on_success:
       next: delete_sessions
@@ -289,15 +359,6 @@ steps:
     action: delete_all_for_user
     params:
       entity: UserPermission
-      user_id: "{{ context.user_id }}"
-    on_success:
-      next: revoke_user_roles
-
-  - name: revoke_user_roles
-    type: action
-    action: delete_all_for_user
-    params:
-      entity: UserRole
       user_id: "{{ context.user_id }}"
     on_success:
       next: anonymize_audit_logs
@@ -365,6 +426,44 @@ steps:
     status: failed
     reason: "User already deleted or not found"
 
+  - name: log_requester_refused
+    type: action
+    action: audit_log
+    params:
+      action: account_deletion_refused
+      user_id: "{{ context.user_id }}"
+      severity: error
+      details:
+        reason: requester_is_neither_the_user_nor_an_administrator
+        attempted_by: "{{ context.requested_by }}"
+    on_success:
+      set: *forget_the_person
+      next: error_requester_refused
+
+  - name: error_requester_refused
+    type: terminal
+    status: failed
+    reason: "Only the user or an administrator can delete an account"
+
+  - name: log_last_administrator
+    type: action
+    action: audit_log
+    params:
+      action: account_deletion_refused
+      user_id: "{{ context.user_id }}"
+      severity: error
+      details:
+        reason: last_administrator
+        attempted_by: "{{ context.requested_by }}"
+    on_success:
+      set: *forget_the_person
+      next: error_last_administrator
+
+  - name: error_last_administrator
+    type: terminal
+    status: failed
+    reason: "The last administrator cannot be deleted"
+
   - name: confirmation_timeout
     type: action
     action: audit_log
@@ -375,6 +474,7 @@ steps:
       details:
         reason: password_confirmation_timeout
     on_success:
+      set: *forget_the_person
       next: timeout_end
 
   - name: timeout_end

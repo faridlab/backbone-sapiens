@@ -149,6 +149,22 @@ impl DeviceTrustKeyService {
         Ok(res.rows_affected())
     }
 
+    /// Delete every key of a user for good, on the caller's open write transaction, when the
+    /// account itself is deleted. Answers how many there were.
+    ///
+    /// # Errors
+    /// The database error.
+    pub(crate) async fn delete_all_for_user_on_tx(
+        conn: &mut sqlx::PgConnection,
+        user_id: Uuid,
+    ) -> Result<u64, sqlx::Error> {
+        let deleted = sqlx::query("DELETE FROM sapiens.device_trust_keys WHERE user_id = $1")
+            .bind(user_id)
+            .execute(conn)
+            .await?;
+        Ok(deleted.rows_affected())
+    }
+
     /// Revoke every outstanding key for a user. Called from the password
     /// change and reset paths — a password rotation kills every remembered
     /// device, not just the one that asked.

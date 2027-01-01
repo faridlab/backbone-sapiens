@@ -140,6 +140,111 @@ impl UserRepository {
         .await;
         result.unwrap_or_default().into_iter().map(|(n,)| n).collect()
     }
+    /// The roles that make a user an administrator.
+    pub(crate) const ADMINISTRATOR_ROLES: [&'static str; 2] = ["ADMIN", "SUPER_ADMIN"];
+    /// Whether a live user holds one of the roles `names` (in capitals). A revoked grant or a
+    /// deleted role counts for nothing. Reads in the caller's write transaction when there is one.
+    ///
+    /// # Errors
+    /// The database error.
+    pub(crate) async fn holds_a_role(
+        pool: &PgPool,
+        user_id: Uuid,
+        names: &[&str],
+    ) -> Result<bool, sqlx::Error> {
+        let query = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM users u \
+             JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id \
+             WHERE u.id = $1 AND upper(r.name) = ANY($2) AND u.metadata->>'deleted_at' IS NULL \
+             AND ur.metadata->>'deleted_at' IS NULL AND r.metadata->>'deleted_at' IS NULL)",
+        )
+        .bind(user_id)
+        .bind(names);
+        backbone_orm::company_scope::fetch_one_scalar_scoped(pool, query).await
+    }
+    /// Lock the administrator roles until the transaction ends, so that two of them never take
+    /// each other for the one who is left.
+    ///
+    /// # Errors
+    /// The database error.
+    pub(crate) async fn lock_administrator_roles(conn: &mut sqlx::PgConnection) -> Result<(), sqlx::Error> {
+        sqlx::query("SELECT 1 FROM roles WHERE upper(name) = ANY($1) ORDER BY id FOR NO KEY UPDATE")
+            .bind(&Self::ADMINISTRATOR_ROLES[..])
+            .execute(conn)
+            .await?;
+        Ok(())
+    }
+    /// Whether the user is an administrator and no other administrator can sign in.
+    ///
+    /// # Errors
+    /// The database error.
+    pub(crate) async fn is_last_administrator_on_tx(
+        conn: &mut sqlx::PgConnection,
+        user_id: Uuid,
+    ) -> Result<bool, sqlx::Error> {
+        sqlx::query_scalar(
+            "WITH administrators AS (SELECT u.id, u.status FROM users u \
+                 JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id \
+                 WHERE upper(r.name) = ANY($2) AND u.metadata->>'deleted_at' IS NULL \
+                 AND ur.metadata->>'deleted_at' IS NULL AND r.metadata->>'deleted_at' IS NULL) \
+             SELECT EXISTS (SELECT 1 FROM administrators WHERE id = $1) \
+                AND NOT EXISTS (SELECT 1 FROM administrators WHERE id <> $1 AND status = 'active')",
+        )
+        .bind(user_id)
+        .bind(&Self::ADMINISTRATOR_ROLES[..])
+        .fetch_one(conn)
+        .await
+    }
+    /// Note which run of the suspension workflow suspended the user, or `None` for a suspension
+    /// made without it, so that an earlier run does not take the suspension for its own.
+    ///
+    /// # Errors
+    /// The database error.
+    pub(crate) async fn note_suspension_on_tx(
+        conn: &mut sqlx::PgConnection,
+        user_id: Uuid,
+        run: Option<Uuid>,
+    ) -> Result<(), sqlx::Error> {
+        sqlx::query(
+            "UPDATE users SET metadata = metadata || jsonb_build_object('suspended_by_run', $2::uuid) WHERE id = $1",
+        )
+        .bind(user_id)
+        .bind(run)
+        .execute(conn)
+        .await?;
+        Ok(())
+    }
+    /// Whether the user is live, is suspended, and was suspended by `run`, the event that started
+    /// a run of the suspension workflow.
+    ///
+    /// A suspension made before runs were noted carries no note at all. It belongs to the last
+    /// run that suspended the user.
+    ///
+    /// # Errors
+    /// The database error.
+    pub(crate) async fn is_suspended_by_run_on_tx(
+        conn: &mut sqlx::PgConnection,
+        user_id: Uuid,
+        run: Uuid,
+    ) -> Result<bool, sqlx::Error> {
+        let own: Option<bool> = sqlx::query_scalar(
+            "SELECT CASE WHEN u.metadata ? 'suspended_by_run' \
+                 THEN u.metadata->>'suspended_by_run' IS NOT DISTINCT FROM $2::text \
+                 ELSE $2 IS NOT DISTINCT FROM (SELECT i.trigger_event_id \
+                     FROM sapiens.bb_workflow_instances i \
+                     JOIN sapiens.bb_workflow_steps s ON s.instance_id = i.id \
+                     WHERE i.workflow = 'UserSuspension' AND lower(i.context->>'user_id') = u.id::text \
+                     AND s.step = 'suspend_user' AND s.outcome = 'ok' \
+                     ORDER BY s.finished_at DESC LIMIT 1) END \
+             FROM users u \
+             WHERE u.id = $1 AND u.status = 'suspended' AND u.metadata->>'deleted_at' IS NULL",
+        )
+        .bind(user_id)
+        .bind(run)
+        .fetch_optional(conn)
+        .await?;
+        Ok(own.unwrap_or(false))
+    }
     /// Retrieve the raw metadata JSON blob for a user.
     ///
     /// Returns an empty object `{}` if the user has no metadata or is not found.
