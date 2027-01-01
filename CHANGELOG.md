@@ -72,6 +72,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   code no longer changes an account that is deleted.
 - **`change_password` left the reset codes of earlier mails valid**, so one of them could change the password
   again within its 15 minutes. It now spends them with the change.
+- **A mail server that hangs costs the person an attempt.** The forms answer before the mail is sent, and a
+  send gives up after its limit (60 seconds by default), so a mail can be lost while the request has already
+  been counted against the hourly limit. Mails still waiting when the process stops are lost the same way.
+  The log says so; the person has to ask again.
 - **Two or more requests at the same moment can still each send a verification mail.** `/resend-verification`
   keeps two minutes between two mails, but looks before it writes, so parallel requests pass together. The
   limits on the public forms bound how many. This release leaves it as it is.
