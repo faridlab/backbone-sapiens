@@ -20,6 +20,7 @@
 //! impl UserSuspensionActions for UserSuspensionActionsImpl {
 //!     async fn suspend_user(&self, ctx: &WriteCtx, params: &Value, wf: &Value) -> ServiceResult<Value> { todo!() }
 //!     async fn unsuspend_user(&self, ctx: &WriteCtx, params: &Value, wf: &Value) -> ServiceResult<Value> { todo!() }
+//!     async fn fn_has_role(&self, ctx: &WriteCtx, args: &[Value]) -> ServiceResult<Value> { todo!() }
 //! }
 //! ```
 
@@ -88,12 +89,7 @@ pub const USER_SUSPENSION_SPEC: &str = r####"{
       }
     }
   ],
-  "context": [
-    [
-      "user_roles",
-      null
-    ]
-  ],
+  "context": [],
   "extract": [
     [
       "user_id",
@@ -171,27 +167,7 @@ pub const USER_SUSPENSION_SPEC: &str = r####"{
       "name": "get_user",
       "on_success": {
         "next": "validate_not_admin",
-        "set": [
-          [
-            "user_roles",
-            {
-              "template": [
-                {
-                  "expr": {
-                    "path": {
-                      "path": [
-                        {
-                          "key": "roles"
-                        }
-                      ],
-                      "root": "result"
-                    }
-                  }
-                }
-              ]
-            }
-          ]
-        ]
+        "set": []
       },
       "params": [
         [
@@ -222,23 +198,23 @@ pub const USER_SUSPENSION_SPEC: &str = r####"{
           "set": [],
           "when": {
             "not": {
-              "method": {
+              "call": {
                 "args": [
                   {
-                    "lit": "ADMIN"
+                    "path": {
+                      "path": [
+                        {
+                          "key": "user_id"
+                        }
+                      ],
+                      "root": "context"
+                    }
+                  },
+                  {
+                    "lit": "admin"
                   }
                 ],
-                "name": "includes",
-                "obj": {
-                  "path": {
-                    "path": [
-                      {
-                        "key": "user_roles"
-                      }
-                    ],
-                    "root": "context"
-                  }
-                }
+                "name": "has_role"
               }
             }
           }
@@ -802,6 +778,9 @@ pub trait UserSuspensionActions: Send + Sync {
         params: &Value,
         wf: &Value,
     ) -> ServiceResult<Value>;
+
+    /// The function `has_role(..)` an expression of the workflow calls.
+    async fn fn_has_role(&self, ctx: &WriteCtx, args: &[Value]) -> ServiceResult<Value>;
 }
 
 /// The definition the engine runs.
@@ -942,6 +921,7 @@ impl WorkflowDefinition for UserSuspensionWorkflow {
     )]
     async fn function(&self, ctx: &WriteCtx, name: &str, args: &[Value]) -> ServiceResult<Value> {
         match name {
+            "has_role" => self.actions.fn_has_role(ctx, args).await,
             other => Err(ServiceError::Internal(format!(
                 "function `{other}` is not declared by UserSuspension"
             ))),

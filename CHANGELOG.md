@@ -35,6 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   what their steps read. A run that is under way ends as before. Rows written before this release keep what
   they hold; the codes in them have run out, the password hashes have not, so clear `context -> 'user'` of
   finished runs.
+- The suspension workflow refused nobody: the check that an administrator cannot be suspended read a field
+  users do not have. It now reads the roles of the user and refuses one who has `ADMIN`. `UserSuspensionActions`
+  has a new method for it, `fn_has_role`, which an implementation outside this crate must add.
 - The `audit_log` steps of the workflows, which write to the log, no longer name an e-mail address, an IP
   address, or a reason or note that a person typed.
 
@@ -44,6 +47,13 @@ targets `lettre` and `backbone_email` at `info` or above.
 
 ### Fixed
 
+- **The `AccountDeletion` workflow deleted nobody.** Each run failed: with a grace period when it noted the
+  date, without one at its last step, after the sessions, roles and profile were gone. Both steps wrote fields
+  that the user service refuses. They now write them in the step's own transaction. **A host that
+  sends `AccountDeletionRequestedEvent` gets real deletions from now on.** Runs that failed before stay failed;
+  ask for those deletions again. An account that is not active can be deleted too and keeps its status.
+- **A suspension never ended.** The step that lifts it looked for the user under a wrong name and failed, after
+  the time was up and when an administrator lifted it in the workflow.
 - **The plain-text part of every mail was unreadable.** It held the names of the HTML tags in place of the
   words, so a person whose mail program shows only text saw no code. It now has the words of the mail.
 - **Signing up, or a few failed sign-ins or codes, used up a person's password reset.** `POST /forgot-password`

@@ -172,6 +172,40 @@ impl UserRepository {
         Ok(())
     }
 
+    /// Note in the user's metadata when the account will be deleted, or with `None` take the note
+    /// away, on the caller's open write transaction. Answers whether there is such a user.
+    ///
+    /// # Errors
+    /// A database error.
+    pub async fn note_deletion_schedule_on_tx(
+        conn: &mut sqlx::PgConnection,
+        user_id: Uuid,
+        scheduled_for: Option<&str>,
+    ) -> Result<bool, sqlx::Error> {
+        let sql = format!(
+            "UPDATE {TABLE_NAME} SET metadata = CASE WHEN $2::text IS NULL \
+             THEN metadata - 'deletion_scheduled_at' \
+             ELSE metadata || jsonb_build_object('deletion_scheduled_at', $2::text) END \
+             WHERE id = $1"
+        );
+        let noted = sqlx::query(&sql).bind(user_id).bind(scheduled_for).execute(&mut *conn).await?;
+        Ok(noted.rows_affected() > 0)
+    }
+
+    /// Mark the account deleted and take its password away, on the caller's open write
+    /// transaction. Answers whether there is such a user.
+    ///
+    /// # Errors
+    /// A database error.
+    pub async fn mark_deleted_on_tx(conn: &mut sqlx::PgConnection, user_id: Uuid) -> Result<bool, sqlx::Error> {
+        let sql = format!(
+            "UPDATE {TABLE_NAME} SET password_hash = '', \
+             metadata = metadata || jsonb_build_object('deleted_at', now()) WHERE id = $1"
+        );
+        let marked = sqlx::query(&sql).bind(user_id).execute(&mut *conn).await?;
+        Ok(marked.rows_affected() > 0)
+    }
+
     /// The e-mail address of user `user_id`, read on `conn` (a write transaction's connection,
     /// so the read sees that transaction's rows and fence); `None` when the row is not there
     /// or not visible to it.

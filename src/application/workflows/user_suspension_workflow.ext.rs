@@ -11,9 +11,9 @@ use std::collections::HashMap;
 use async_trait::async_trait;
 use backbone_core::service::{ServiceError, ServiceResult};
 use backbone_core::write_hooks::WriteCtx;
-use serde_json::Value;
+use serde_json::{json, Value};
 
-use super::super::{RuntimeHandle, id_of, user_of};
+use super::super::{RuntimeHandle, user_has_role, user_of};
 use super::*;
 
 /// The hand half of the workflow, acting through the services of the engine it was
@@ -31,7 +31,8 @@ impl UserSuspensionActionsImpl {
 }
 
 impl UserSuspensionActionsImpl {
-    /// Run a User verb as a transition through the generated service.
+    /// Run a User verb as a transition through the generated service. Answers the id and the
+    /// status only: the engine stores what a step answers, and the row has the password hash.
     async fn user_transition(
         &self,
         id: &str,
@@ -41,10 +42,10 @@ impl UserSuspensionActionsImpl {
         let service = &self.rt.get()?.workflows.user;
         let mut fields = HashMap::new();
         fields.insert("status".to_string(), Value::String(status.to_string()));
-        let moved = backbone_core::write_guard::as_transition(verb, service.partial_update(id, fields))
+        backbone_core::write_guard::as_transition(verb, service.partial_update(id, fields))
             .await?
             .ok_or(ServiceError::NotFound)?;
-        serde_json::to_value(&moved).map_err(|e| ServiceError::Internal(e.to_string()))
+        Ok(json!({ "id": id, "status": status }))
     }
 }
 
@@ -64,7 +65,18 @@ impl UserSuspensionActions for UserSuspensionActionsImpl {
 
     /// The machine's `unsuspend` verb (suspended -> active).
     async fn unsuspend_user(&self, _ctx: &WriteCtx, params: &Value, _wf: &Value) -> ServiceResult<Value> {
-        let user = id_of(params)?;
+        let user = user_of(params, "user_id")?;
         self.user_transition(&user.to_string(), "unsuspend", "active").await
+    }
+
+    /// `has_role(user, role)`: the module's own role tables.
+    async fn fn_has_role(&self, _ctx: &WriteCtx, args: &[Value]) -> ServiceResult<Value> {
+        let user = args
+            .first()
+            .and_then(Value::as_str)
+            .and_then(|s| uuid::Uuid::parse_str(s).ok())
+            .ok_or_else(|| ServiceError::Validation("the function names no user id".into()))?;
+        let role = args.get(1).and_then(Value::as_str).unwrap_or_default();
+        Ok(Value::Bool(user_has_role(self.rt.get()?, user, role).await?))
     }
 }

@@ -14,6 +14,8 @@ use serde_json::{json, Value};
 
 use super::super::{RuntimeHandle, fields_of, id_of, user_of};
 use super::*;
+use crate::domain::entity::UserStatus;
+use crate::infrastructure::persistence::UserRepository;
 
 /// The hand half of the workflow, acting through the services of the engine it was
 /// built for (see [`build_background_tasks_with_runtime`](super::super::build_background_tasks_with_runtime)).
@@ -30,31 +32,26 @@ impl AccountDeletionActionsImpl {
 }
 
 impl AccountDeletionActionsImpl {
-    /// Read a user row's metadata as a JSON map.
-    async fn user_meta(&self, rt: &super::super::WorkflowRuntime, id: &str) -> ServiceResult<serde_json::Map<String, Value>> {
-        let user = rt.workflows.user.get_by_id(id).await?.ok_or(ServiceError::NotFound)?;
-        let value = serde_json::to_value(&user).map_err(|e| ServiceError::Internal(e.to_string()))?;
-        Ok(value
-            .get("metadata")
-            .and_then(Value::as_object)
-            .cloned()
-            .unwrap_or_default())
+    /// Write or clear the note of the scheduled deletion, on the step's transaction: `metadata`
+    /// is a column the generic service refuses to change.
+    async fn note_schedule(&self, params: &Value, scheduled_for: Option<&str>) -> ServiceResult<Value> {
+        let id = id_of(params)?;
+        let tx = step_tx()?;
+        let mut conn = tx.conn().await;
+        let noted = UserRepository::note_deletion_schedule_on_tx(&mut conn, id, scheduled_for)
+            .await
+            .map_err(|e| ServiceError::Internal(format!("note the scheduled deletion: {e}")))?;
+        if !noted {
+            return Err(ServiceError::NotFound);
+        }
+        Ok(json!({ "id": id }))
     }
+}
 
-    /// Write the user's metadata, merged over what is stored (the module's own
-    /// home for deleted_at).
-    async fn set_user_meta(
-        &self,
-        rt: &super::super::WorkflowRuntime,
-        id: &str,
-        mut meta: serde_json::Map<String, Value>,
-    ) -> ServiceResult<Value> {
-        meta.insert("updated_at".into(), json!(chrono::Utc::now().to_rfc3339()));
-        let mut fields = HashMap::new();
-        fields.insert("metadata".to_string(), Value::Object(meta));
-        let saved = rt.workflows.user.partial_update(id, fields).await?.ok_or(ServiceError::NotFound)?;
-        serde_json::to_value(&saved).map_err(|e| ServiceError::Internal(e.to_string()))
-    }
+/// The transaction the engine opened for the step.
+fn step_tx() -> ServiceResult<std::sync::Arc<backbone_orm::WriteTx>> {
+    backbone_orm::current_write_tx()
+        .ok_or_else(|| ServiceError::Internal("no write transaction is active for the step".into()))
 }
 
 /// The list+soft-delete loop over a concrete service, spelled once per entity
@@ -80,21 +77,16 @@ impl AccountDeletionActions for AccountDeletionActionsImpl {
     /// Record the scheduled deletion in the user's metadata (the machine has
     /// no `pending_deletion` state; metadata is where deleted_at lives).
     async fn mark_deletion_scheduled(&self, _ctx: &WriteCtx, params: &Value, _wf: &Value) -> ServiceResult<Value> {
-        let id = id_of(params)?.to_string();
-        let scheduled_for = params.get("scheduled_for").cloned().unwrap_or(Value::Null);
-        let rt = self.rt.get()?;
-        let mut meta = self.user_meta(rt, &id).await?;
-        meta.insert("deletion_scheduled_at".into(), scheduled_for);
-        self.set_user_meta(rt, &id, meta).await
+        let scheduled_for = params
+            .get("scheduled_for")
+            .and_then(Value::as_str)
+            .ok_or_else(|| ServiceError::Validation("the step names no scheduled_for".into()))?;
+        self.note_schedule(params, Some(scheduled_for)).await
     }
 
     /// Clear the schedule on cancellation; the user was never deactivated.
     async fn clear_deletion_schedule(&self, _ctx: &WriteCtx, params: &Value, _wf: &Value) -> ServiceResult<Value> {
-        let id = id_of(params)?.to_string();
-        let rt = self.rt.get()?;
-        let mut meta = self.user_meta(rt, &id).await?;
-        meta.remove("deletion_scheduled_at");
-        self.set_user_meta(rt, &id, meta).await
+        self.note_schedule(params, None).await
     }
 
     /// The anonymizing export of a user's own rows, as a JSON blob (the
@@ -190,22 +182,33 @@ impl AccountDeletionActions for AccountDeletionActionsImpl {
         Ok(json!({ "deleted": deleted }))
     }
 
-    /// The final soft delete: the machine's `deactivate` verb, plus the
-    /// anonymized identity (a fresh password-hash placeholder is written by
-    /// the same update; the machine's own on_enter effects apply).
+    /// The final soft delete: the anonymized name and address, with the machine's `deactivate`
+    /// verb (its `on_enter` effects apply) for an account that is active, the only state the verb
+    /// leaves; any other account cannot sign in already and keeps its status. The password and
+    /// `deleted_at` are columns the generic service refuses to change, so they are written beside
+    /// it, in the same transaction.
+    ///
+    /// Answers the id only: the engine stores what a step answers.
     async fn soft_delete_user(&self, _ctx: &WriteCtx, params: &Value, _wf: &Value) -> ServiceResult<Value> {
-        let id = id_of(params)?.to_string();
-        let rt = self.rt.get()?;
-        let mut meta = self.user_meta(rt, &id).await?;
-        meta.insert("deleted_at".into(), json!(chrono::Utc::now().to_rfc3339()));
+        let id = id_of(params)?;
+        let id_text = id.to_string();
+        let users = &self.rt.get()?.workflows.user;
+        let found = users.get_by_id(&id_text).await?.ok_or(ServiceError::NotFound)?;
         let mut fields = fields_of(params);
-        fields.insert("metadata".to_string(), Value::Object(meta));
-        fields.insert("password_hash".to_string(), Value::String(String::new()));
-        fields.insert("status".to_string(), Value::String("inactive".into()));
-        let moved = backbone_core::write_guard::as_transition("deactivate", rt.workflows.user.partial_update(&id, fields))
-            .await?
-            .ok_or(ServiceError::NotFound)?;
-        serde_json::to_value(&moved).map_err(|e| ServiceError::Internal(e.to_string()))
+        let saved = if found.status == UserStatus::Active {
+            fields.insert("status".to_string(), json!("inactive"));
+            let write = users.partial_update(&id_text, fields);
+            backbone_core::write_guard::as_transition("deactivate", write).await?
+        } else {
+            users.partial_update(&id_text, fields).await?
+        };
+        saved.ok_or(ServiceError::NotFound)?;
+        let tx = step_tx()?;
+        let mut conn = tx.conn().await;
+        UserRepository::mark_deleted_on_tx(&mut conn, id)
+            .await
+            .map_err(|e| ServiceError::Internal(format!("mark the account deleted: {e}")))?;
+        Ok(json!({ "id": id }))
     }
 
     /// Record the hard-delete intent (the composing service's scheduler owns

@@ -37,8 +37,8 @@ config:
   timeout: 90d
   persistence: true
 
-context:
-  user_roles: null
+functions:
+  - has_role
 
 steps:
   - name: get_user
@@ -48,15 +48,12 @@ steps:
     params:
       id: "{{ context.user_id }}"
     on_success:
-      set:
-        # Only what the steps read: the whole row has the password hash.
-        user_roles: "{{ result.roles }}"
       next: validate_not_admin
 
   - name: validate_not_admin
     type: condition
     conditions:
-      - if: "!context.user_roles.includes('ADMIN')"
+      - if: "!has_role(user_id, 'admin')"
         next: record_suspension
       - else: true
         next: error_cannot_suspend_admin

@@ -158,10 +158,10 @@ pub async fn user_has_role(runtime: &WorkflowRuntime, user: uuid::Uuid, role: &s
     for grant in &grants {
         let value = serde_json::to_value(grant).map_err(|e| ServiceError::Internal(e.to_string()))?;
         if let Some(role_id) = value.get("role_id").and_then(|v| v.as_str()) {
-            if let Ok(Some(held)) = runtime.role.get_by_id(role_id).await {
-                if held.name.eq_ignore_ascii_case(role) {
-                    return Ok(true);
-                }
+            // A role that cannot be read is an error, not a "no": one caller refuses on a "yes".
+            let held = runtime.role.get_by_id(role_id).await?;
+            if held.is_some_and(|held| held.name.eq_ignore_ascii_case(role)) {
+                return Ok(true);
             }
         }
     }
