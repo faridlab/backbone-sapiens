@@ -298,3 +298,23 @@ async fn a_reset_spends_every_other_code_of_the_account_and_of_no_other() -> Tes
     assert!(!code_is_used(fx.pool(), others).await?);
     Ok(())
 }
+
+#[tokio::test]
+async fn a_changed_password_spends_the_open_codes_of_the_account_and_of_no_other() -> TestResult {
+    let fx = fixture().await?;
+    let (user, email) = seed_user(fx.pool()).await?;
+    let (other, _) = seed_user(fx.pool()).await?;
+    let code = seed_reset_code(fx.pool(), user, "111222").await?;
+    let others = seed_reset_code(fx.pool(), other, "555666").await?;
+
+    let auth = &fx.module.auth_service;
+    let refused = auth.change_password(user, &email, "not-the-password", "Changed-passw0rd1", "Changed-passw0rd1", None).await;
+    assert!(refused.is_err());
+    assert!(!code_is_used(fx.pool(), code).await?, "a refused change spends nothing");
+
+    auth.change_password(user, &email, PASSWORD, "Changed-passw0rd1", "Changed-passw0rd1", None).await?;
+    let (status, body) = post_from(fx.public_router(), "10.80.0.1", reset_body(Some(&email), "111222")).await?;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(!code_is_used(fx.pool(), others).await?);
+    Ok(())
+}

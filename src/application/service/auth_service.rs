@@ -1075,15 +1075,19 @@ impl AuthService {
 
         // Verifying the address activates only an account awaiting verification. A suspended
         // or deactivated account keeps its status: only an administrator's verb restores it.
-        sqlx::query(
+        // A deleted account is not touched, and its code answers as an unknown one does.
+        let verified = sqlx::query(
             "UPDATE users SET email_verified = true, \
              status = CASE WHEN status = 'pending_verification' THEN 'active' ELSE status END \
-             WHERE id = $1",
+             WHERE id = $1 AND metadata->>'deleted_at' IS NULL",
         )
             .bind(token_row.user_id)
             .execute(&mut *tx)
             .await
             .map_err(|e| AuthError::Internal(e.into()))?;
+        if verified.rows_affected() == 0 {
+            return Err(AuthError::Validation("Invalid verification code".into()));
+        }
 
         tx.commit()
             .await
@@ -1662,10 +1666,10 @@ impl AuthService {
 
         let new_hash = crypto::hash_password(new_password).map_err(|e| AuthError::Internal(e))?;
 
-        // Transaction: update password + invalidate other sessions + revoke
-        // trusted-device keys. All three land atomically — a password change
-        // can never commit with a remembered device or a stolen session still
-        // alive.
+        // Transaction: update password + spend the open reset codes + invalidate
+        // other sessions + revoke trusted-device keys. All of it lands
+        // atomically — a password change can never commit with a remembered
+        // device, a stolen session or a code from an earlier mail still alive.
         let mut tx = self
             .db_pool
             .begin()
@@ -1690,6 +1694,10 @@ impl AuthService {
                 "Current password is incorrect".into(),
             ));
         }
+
+        PasswordResetTokenRepository::invalidate_unused_on_tx(&mut tx, user_id)
+            .await
+            .map_err(|e| AuthError::Internal(e.into()))?;
 
         let reason = SessionEndReason::CredentialsChanged;
         match keep_session {
