@@ -65,6 +65,8 @@ steps:
         original_email: "{{ result.email }}"
         original_username: "{{ result.username }}"
         user_exists: "{{ result != null }}"
+        # The engine keeps each step's answer as `result`; this one is the whole row.
+        result: null
       next: validate_request
 
     on_failure:

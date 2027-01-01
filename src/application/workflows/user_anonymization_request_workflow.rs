@@ -238,6 +238,12 @@ pub const USER_ANONYMIZATION_REQUEST_SPEC: &str = r####"{
                 }
               ]
             }
+          ],
+          [
+            "result",
+            {
+              "lit": null
+            }
           ]
         ]
       },

@@ -194,6 +194,12 @@ pub const PASSWORD_RESET_SPEC: &str = r####"{
                 }
               ]
             }
+          ],
+          [
+            "result",
+            {
+              "lit": null
+            }
           ]
         ]
       },
@@ -553,13 +559,33 @@ pub const PASSWORD_RESET_SPEC: &str = r####"{
                   "template": [
                     {
                       "expr": {
-                        "path": {
-                          "path": [
+                        "call": {
+                          "args": [
                             {
-                              "key": "username"
+                              "path": {
+                                "path": [
+                                  {
+                                    "key": "username"
+                                  }
+                                ],
+                                "root": "context"
+                              }
+                            },
+                            {
+                              "path": {
+                                "path": [
+                                  {
+                                    "key": "user"
+                                  },
+                                  {
+                                    "key": "username"
+                                  }
+                                ],
+                                "root": "context"
+                              }
                             }
                           ],
-                          "root": "context"
+                          "name": "coalesce"
                         }
                       }
                     }

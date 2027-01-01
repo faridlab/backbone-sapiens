@@ -57,6 +57,8 @@ steps:
         user_email: "{{ result.email }}"
         username: "{{ result.username }}"
         deleted_at: "{{ result.metadata.deleted_at }}"
+        # The engine keeps each step's answer as `result`; this one is the whole row.
+        result: null
       next: validate_request
 
   - name: validate_request

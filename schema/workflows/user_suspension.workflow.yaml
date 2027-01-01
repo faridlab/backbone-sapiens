@@ -48,6 +48,10 @@ steps:
     params:
       id: "{{ context.user_id }}"
     on_success:
+      set:
+        # The engine keeps each step's answer as `result`; this one is the whole row,
+        # with the password hash. The steps need only that there is such a user.
+        result: null
       next: validate_not_admin
 
   - name: validate_not_admin

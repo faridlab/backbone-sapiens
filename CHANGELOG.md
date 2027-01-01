@@ -32,9 +32,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **A host that sent this mail itself**, from the `NotificationRequested` event with the trigger
   `PasswordReset.send_reset_email`, must stop: that event is gone. The code lives 15 minutes, as the mail says;
   it lived an hour. The account-deletion and suspension runs also kept the whole user row and now keep only
-  what their steps read. A run that is under way ends as before. Rows written before this release keep what
-  they hold; the codes in them have run out, the password hashes have not, so clear `context -> 'user'` of
-  finished runs.
+  what their steps read. A run that is waiting goes on as before; the few caught between two other steps end
+  without a reset or a deletion, and the person asks again. Rows written before this release keep what
+  they hold; the codes in them have run out, the password hashes have not, so clear `context -> 'user'` and
+  `context -> 'result'` of finished runs.
+- **The engine also kept the answer of every step, as `context -> 'result'`**: the whole user row with the
+  password hash, after the steps that read or suspend a user, in the runs `AccountDeletion`,
+  `UserSuspension`, `PasswordReset` and `UserAnonymizationRequest`. A run that failed there kept it for good.
+  Those steps now leave nothing there, and `suspend_user` and `unsuspend_user` answer only the id and the
+  status.
 - The suspension workflow refused nobody: the check that an administrator cannot be suspended read a field
   users do not have. It now reads the roles of the user and refuses one who has `ADMIN`. `UserSuspensionActions`
   has a new method for it, `fn_has_role`, which an implementation outside this crate must add.

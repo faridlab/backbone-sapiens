@@ -230,6 +230,12 @@ pub const ACCOUNT_DELETION_SPEC: &str = r####"{
                 }
               ]
             }
+          ],
+          [
+            "result",
+            {
+              "lit": null
+            }
           ]
         ]
       },

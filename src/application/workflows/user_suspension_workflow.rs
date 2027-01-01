@@ -167,7 +167,14 @@ pub const USER_SUSPENSION_SPEC: &str = r####"{
       "name": "get_user",
       "on_success": {
         "next": "validate_not_admin",
-        "set": []
+        "set": [
+          [
+            "result",
+            {
+              "lit": null
+            }
+          ]
+        ]
       },
       "params": [
         [
